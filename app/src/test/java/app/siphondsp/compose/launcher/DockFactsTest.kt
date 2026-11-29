@@ -44,8 +44,8 @@ class DockFactsTest {
             this[app.siphondsp.model.ThreeWayCrossover.highHighpassIndex] = 3500f
         }
         val facts = dockFacts(HomeStage.XOVERS, v, peq, null, 3)
-        assertEquals("80 / 100 Hz", facts[0].second)
-        assertEquals("3.2k / 3.5k Hz", facts[1].second)
+        assertEquals("80/100 Hz", facts[0].second)
+        assertEquals("3.2k/3.5k Hz", facts[1].second)
     }
 
     @Test

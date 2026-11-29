@@ -1,5 +1,6 @@
 package app.siphondsp.compose.home
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
@@ -127,7 +128,8 @@ fun StageCard(
             Column(Modifier.padding(start = s.dp(4f), top = s.dp(6f)), verticalArrangement = Arrangement.spacedBy(s.dp(3f))) {
                 for ((label, value) in facts) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, color = HomePalette.Caption, fontSize = s.sp(if (large) 18f else 13f), maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(label, color = HomePalette.Caption, fontSize = s.sp(if (large) 18f else 13f), maxLines = 1,
+                            softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(value, color = Color.White, fontSize = s.sp(if (large) 19f else 14f), fontWeight = FontWeight.Medium,
                             fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
                     }
