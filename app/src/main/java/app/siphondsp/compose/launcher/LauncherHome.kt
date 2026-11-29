@@ -1,6 +1,7 @@
 package app.siphondsp.compose.launcher
 
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
@@ -919,7 +920,10 @@ private fun Dock(
         val chainWidth = width - DockButtonsWidth
         // Not yet all the way up, or on the way down, the chain's controls take no taps.
         Box(
-            Modifier.requiredSize(s.dp(width), s.dp(PanelHeight)).align(Alignment.TopStart)
+            Modifier.align(Alignment.TopStart)
+                // Measured at full height and pinned to the top, so only its bottom is clipped while it slides.
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .requiredSize(s.dp(width), s.dp(PanelHeight))
                 .graphicsLayer { alpha = o.coerceIn(0f, 1f) }
                 .blockTouches(!expanded || o < 1f),
         ) {
