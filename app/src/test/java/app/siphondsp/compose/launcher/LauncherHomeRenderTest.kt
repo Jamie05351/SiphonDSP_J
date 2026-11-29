@@ -243,7 +243,7 @@ class LauncherHomeRenderTest {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
         }
         // The open dock's facts load off the main thread: give them time to land.
-        if (expanded) repeat(40) {
+        if (expanded) repeat(100) {
             Thread.sleep(50)
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
         }

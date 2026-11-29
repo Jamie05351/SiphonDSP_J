@@ -49,7 +49,7 @@ internal fun dockFacts(
                 add("bands" to "bypassed")
             } else {
                 // Each split is two filters set independently: the lower band's lowpass and the
-                // upper band's highpass. One figure when they meet, both when they don't.
+                // upper band's highpass. One figure when they meet, both (as "80/100 Hz") when they don't.
                 add("low|mid" to split(values[NativeBmwDspValues.INDEX_LOW_CROSSOVER_FREQ], values[NativeBmwDspValues.INDEX_MID_CROSSOVER_FREQ]))
                 if (crossoverWays >= 3) {
                     add("mid|high" to split(values[ThreeWayCrossover.midLowpassIndex], values[ThreeWayCrossover.highHighpassIndex]))
@@ -119,7 +119,7 @@ private fun signed(v: Double): String = when {
 private fun ms(v: Float): String = "%.2f ms".format(Locale.ROOT, v)
 
 private fun split(lowpass: Float, highpass: Float): String =
-    if (kotlin.math.abs(lowpass - highpass) < 0.5f) hz(lowpass) else "${short(lowpass)} / ${hz(highpass)}"
+    if (kotlin.math.abs(lowpass - highpass) < 0.5f) hz(lowpass) else "${short(lowpass)}/${hz(highpass)}"
 
 private fun short(v: Float): String = if (v >= 1000f) "%.1fk".format(Locale.ROOT, v / 1000f) else "%.0f".format(Locale.ROOT, v)
 
