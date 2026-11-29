@@ -68,6 +68,8 @@ fun StageCard(
     animateArt: Boolean = true,
     /** Label / value pairs under the title (the launcher's dock: the stage's settings at a glance). */
     facts: List<Pair<String, String>> = emptyList(),
+    /** Larger art, name and facts, for a tall tile (the launcher's open panel). */
+    large: Boolean = false,
 ) {
     val s = LocalHomeScale.current
     val shape = RoundedCornerShape(s.dp(16f))
@@ -110,12 +112,12 @@ fun StageCard(
             .padding(s.dp(12f)),
     ) {
         Spacer(Modifier.weight(1f))
-        AnimatedTileArt(art, animateArt, Modifier.fillMaxWidth().height(s.dp(if (facts.isEmpty()) 80f else 56f)))
+        AnimatedTileArt(art, animateArt, Modifier.fillMaxWidth().height(s.dp(if (large) 110f else if (facts.isEmpty()) 80f else 56f)))
         Spacer(Modifier.weight(1f))
         Text(
             text = title,
             color = Color.White,
-            fontSize = s.sp(if (facts.isEmpty()) 22f else 20f),
+            fontSize = s.sp(if (large) 28f else if (facts.isEmpty()) 22f else 20f),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
@@ -125,8 +127,8 @@ fun StageCard(
             Column(Modifier.padding(start = s.dp(4f), top = s.dp(6f)), verticalArrangement = Arrangement.spacedBy(s.dp(3f))) {
                 for ((label, value) in facts) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, color = HomePalette.Caption, fontSize = s.sp(13f), maxLines = 1, modifier = Modifier.weight(1f))
-                        Text(value, color = Color.White, fontSize = s.sp(14f), fontWeight = FontWeight.Medium,
+                        Text(label, color = HomePalette.Caption, fontSize = s.sp(if (large) 18f else 13f), maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(value, color = Color.White, fontSize = s.sp(if (large) 19f else 14f), fontWeight = FontWeight.Medium,
                             fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
                     }
                 }

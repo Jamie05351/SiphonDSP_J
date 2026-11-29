@@ -965,6 +965,7 @@ private fun Dock(
                                 width = cardWidth,
                                 animateArt = animateTiles,
                                 facts = facts[stage].orEmpty(),
+                                large = true,
                             )
                         }
                     }
