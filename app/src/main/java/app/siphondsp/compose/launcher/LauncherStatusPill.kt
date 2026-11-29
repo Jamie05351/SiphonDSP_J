@@ -61,7 +61,7 @@ internal fun PillStatus(powered: Boolean, engine: HomeEngineState, readout: () -
             Text(
                 if (powered) "DSP ON" else "BYPASSED",
                 color = if (powered) HomePalette.HeadroomGood else HomePalette.Caption,
-                fontSize = s.sp(11f), fontWeight = FontWeight.Bold, maxLines = 1,
+                fontSize = s.sp(15f), fontWeight = FontWeight.Bold, maxLines = 1,
             )
             Text(
                 when {
@@ -70,15 +70,15 @@ internal fun PillStatus(powered: Boolean, engine: HomeEngineState, readout: () -
                     engine.crossoverWays == 0 -> "Full range"
                     else -> "${engine.crossoverWays}-way"
                 },
-                color = Color.White, fontSize = s.sp(18f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Color.White, fontSize = s.sp(24f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         // In and out, so the gap between them reads as what the DSP is doing to the level.
         Column(Modifier.weight(1.4f), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
             LevelMeter("IN", readout, { SpectrumEngine.inputPeakDb().takeIf { it > SpectrumEngine.LEVEL_FLOOR_DB } }, 0f,
-                Modifier.fillMaxWidth().height(s.dp(16f)))
+                Modifier.fillMaxWidth().height(s.dp(22f)))
             LevelMeter("OUT", readout, { readout().let { if (it.silent) null else max(it.leftPeakDb, it.rightPeakDb) } }, engine.ceilingDb,
-                Modifier.fillMaxWidth().height(s.dp(16f)))
+                Modifier.fillMaxWidth().height(s.dp(22f)))
         }
         PillChips(powered, Modifier.weight(1.1f).clipToBounds())
         PillFacts(engine, Modifier.width(s.dp(PillFactsWidth)))
@@ -94,11 +94,11 @@ private fun PillFacts(engine: HomeEngineState, modifier: Modifier) {
         "deep bass" to if (engine.deepBassDb >= 0.05f) "+%.1f dB".format(Locale.ROOT, engine.deepBassDb) else "off",
         "limiter" to (engine.limiterDb?.let { "${signedDb(it)} dB" } ?: "off"),
     )
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(s.dp(3f))) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(s.dp(1f))) {
         for ((label, value) in facts) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, color = HomePalette.Caption, fontSize = s.sp(12f), maxLines = 1, modifier = Modifier.weight(1f))
-                Text(value, color = Color.White, fontSize = s.sp(13f), fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, maxLines = 1)
+                Text(label, color = HomePalette.Caption, fontSize = s.sp(16f), maxLines = 1, modifier = Modifier.weight(1f))
+                Text(value, color = Color.White, fontSize = s.sp(17f), fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, maxLines = 1)
             }
         }
     }
@@ -119,7 +119,7 @@ private fun LevelMeter(label: String, readout: () -> LevelReadout, peakDb: () ->
     val s = LocalHomeScale.current
     val hold = remember { floatArrayOf(LevelReadout.FLOOR_DB, 0f) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-        Text(label, color = HomePalette.Caption, fontSize = s.sp(11f), fontWeight = FontWeight.Bold, modifier = Modifier.width(s.dp(30f)))
+        Text(label, color = HomePalette.Caption, fontSize = s.sp(15f), fontWeight = FontWeight.Bold, modifier = Modifier.width(s.dp(40f)))
         Canvas(Modifier.weight(1f).fillMaxHeight()) {
             readout() // redraw with each new level
             val peak = peakDb()
@@ -147,8 +147,8 @@ private fun LevelMeter(label: String, readout: () -> LevelReadout, peakDb: () ->
                 delay(200)
             }
         }
-        Text(shown, color = Color.White, fontSize = s.sp(12f), fontFamily = FontFamily.Monospace, maxLines = 1,
-            modifier = Modifier.width(s.dp(44f)))
+        Text(shown, color = Color.White, fontSize = s.sp(16f), fontFamily = FontFamily.Monospace, maxLines = 1,
+            modifier = Modifier.width(s.dp(60f)))
     }
 }
 
@@ -206,7 +206,7 @@ private fun PillChips(powered: Boolean, modifier: Modifier) {
 private fun MbcBars(bands: List<Float>, modifier: Modifier) {
     val s = LocalHomeScale.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
-        Text("MBC", color = HomePalette.Caption, fontSize = s.sp(10f), fontWeight = FontWeight.Bold)
+        Text("MBC", color = HomePalette.Caption, fontSize = s.sp(14f), fontWeight = FontWeight.Bold)
         Canvas(Modifier.fillMaxWidth().weight(1f)) {
             val gap = s.dp(5f).toPx()
             val w = (size.width - gap * 3) / 4
@@ -245,18 +245,18 @@ private fun Chip(text: String, colour: Color) {
     val s = LocalHomeScale.current
     val shape = RoundedCornerShape(s.dp(7f))
     Row(
-        Modifier.height(s.dp(22f)).clip(shape).background(colour.copy(alpha = .16f)).border(s.dp(1f), colour.copy(alpha = .7f), shape)
+        Modifier.height(s.dp(30f)).clip(shape).background(colour.copy(alpha = .16f)).border(s.dp(1f), colour.copy(alpha = .7f), shape)
             .padding(horizontal = s.dp(8f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(s.dp(5f)),
     ) {
-        Box(Modifier.size(s.dp(6f)).clip(CircleShape).background(colour))
-        Text(text, color = Color.White, fontSize = s.sp(10f), fontWeight = FontWeight.Medium, maxLines = 1)
+        Box(Modifier.size(s.dp(8f)).clip(CircleShape).background(colour))
+        Text(text, color = Color.White, fontSize = s.sp(14f), fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
-private const val PillStateWidth = 110f
-private const val PillFactsWidth = 170f
+private const val PillStateWidth = 140f
+private const val PillFactsWidth = 240f
 private const val MeterFloorDb = -48f
 private const val PeakHoldMs = 1500f
 private const val HoldMs = 10_000L

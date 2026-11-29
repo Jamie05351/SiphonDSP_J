@@ -1071,7 +1071,7 @@ private fun HeadroomNode(
                 )
                 if (powered && headroomDb != null) {
                     Text(
-                        "dB", color = colour, fontSize = s.sp(15f), fontWeight = FontWeight.Bold, maxLines = 1,
+                        "dB", color = colour, fontSize = s.sp(22f), fontWeight = FontWeight.Bold, maxLines = 1,
                         modifier = Modifier.alignByBaseline().padding(start = s.dp(2f)),
                     )
                 }
