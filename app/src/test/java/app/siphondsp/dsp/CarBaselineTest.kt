@@ -33,6 +33,15 @@ class CarBaselineTest {
         assertEquals(20.0, m.frequencies.first(), 1e-9)
         assertEquals(80.0, m.db.first(), 1e-9)
         assertEquals(99.0, m.db.last(), 1e-9)
+        assertEquals(-190.0, m.phaseDeg!!.last(), 1e-9)
+    }
+
+    @Test
+    fun `phase is kept only when every point has it`() {
+        val text = buildString {
+            for (i in 0 until 20) appendLine(if (i == 5) "${20.0 * 2.0.pow(i / 2.0)} 80" else "${20.0 * 2.0.pow(i / 2.0)} 80 0")
+        }
+        org.junit.Assert.assertNull(parse(text).phaseDeg)
     }
 
     @Test

@@ -82,7 +82,7 @@ fun ConvolverScreen(modifier: Modifier = Modifier) {
         if (LocalContext.current.isHeadUnitDisplay()) {
             WorkspaceArtBox(modifier.fillMaxSize()) {
                 ConvolverOnCarGraph(
-                    dsp.get(NativeBmwDspValues.INDEX_CONVOLVER_GAIN), dsp.isOn(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED),
+                    dsp.isOn(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED),
                     Modifier.artRect(artDp(GraphX, GroupTop, GraphWidth, GraphHeight)),
                 )
                 controls { y, h -> Modifier.artRect(artDp(LeftX, GroupTop + y, HeadGroupWidth, h)) }
@@ -90,7 +90,7 @@ fun ConvolverScreen(modifier: Modifier = Modifier) {
             }
         } else {
             PhoneConvolverPage(controls, impulse, modifier) { m ->
-                ConvolverOnCarGraph(dsp.get(NativeBmwDspValues.INDEX_CONVOLVER_GAIN), dsp.isOn(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED), m)
+                ConvolverOnCarGraph(dsp.isOn(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED), m)
             }
         }
     }
