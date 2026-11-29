@@ -1,5 +1,7 @@
 package app.siphondsp.compose.launcher
 
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
@@ -842,27 +844,24 @@ private fun Dock(
             if (runCatching { knobEntry.requestFocus() }.isSuccess) return@LaunchedEffect
         }
     }
-    // The bar runs the whole width along the bottom, under the tiles.
-    val pillWidth = width
-    val pillX = 0f
-    // The edge and face, from the pill's place and size to the panel's.
-    val x = mix(pillX, 0f, o)
-    val top = mix(PillTop, PanelTop, o)
-    val w = mix(pillWidth, width, o)
-    val h = mix(PillHeight, PanelHeight, o)
+    // The bar runs the whole width along the bottom, under the tiles. Opening, it slides up to
+    // become the top of the panel, and the chain (power, the five tiles, OUT and More) comes up
+    // attached under it, revealed from the bottom edge like a drawer; closing slides it back down.
+    val barTop = mix(PillTop, OpenBarTop, o)
+    val faceHeight = DesignH - DockInset - barTop
     val corner = mix(PillCorner, DockCorner, o)
     if (o > 0f) {
         // The wallpaper darkens a little towards the open panel, so it sits into the page.
         Box(
             Modifier
-                .at(x, top - DockFade, w, DockFade)
+                .at(0f, barTop - DockFade, width, DockFade)
                 .graphicsLayer { alpha = o }
                 .background(Brush.verticalGradient(listOf(Color.Transparent, HomePalette.Panel.copy(alpha = 0.35f)))),
         )
     }
     Box(
         Modifier
-            .at(x, top, w, h)
+            .at(0f, barTop, width, faceHeight)
             // The face takes every tap between the controls, so none goes through to a tile under it.
             .blockTouches(true)
             .drawBehind {
@@ -895,87 +894,99 @@ private fun Dock(
     )
     val showLabel = stringResource(R.string.launcher_dsp_show)
     val hideLabel = stringResource(R.string.launcher_dsp_hide)
-    // The pill's contents fade out over the first half of the slide, the panel's in over the second.
-    val pillAlpha = (1f - o * 2f).coerceIn(0f, 1f)
-    if (!expanded || pillAlpha > 0f) {
-        // Fading out under the opening panel, or not yet back as the panel closes, it takes no taps.
-        Box(Modifier.at(pillX, PillTop, pillWidth, PillHeight).graphicsLayer { alpha = pillAlpha }.blockTouches(expanded || pillAlpha < 1f)) {
-            // One long, low row along the floor under the car: power, what the DSP is doing with
-            // the output meter and status chips, then the headroom (which opens the panel).
-            Row(Modifier.fillMaxSize().padding(horizontal = s.dp(8f)), verticalAlignment = Alignment.CenterVertically) {
-                CompositionLocalProvider(LocalHomeScale provides HomeScale(s.k * PillNodeScale)) {
-                    PowerNode(powered, g, actions::togglePower, caption = false)
-                }
-                PillStatus(powered, engine, readout, Modifier.weight(1f).padding(horizontal = s.dp(6f)))
-                CompositionLocalProvider(LocalHomeScale provides HomeScale(s.k * PillNodeScale)) {
-                    HeadroomNode(
-                        readout, engine.ceilingDb, g, { ChainSweep.arrived(sweep.value) }, Modifier,
-                        showLabel, { onExpandedChange(true) }, if (!expanded) knobEntry else null,
-                    )
-                }
+    // The bar itself, the same open or closed: power, what the DSP is doing, then the headroom,
+    // which opens and closes the panel.
+    Box(Modifier.at(0f, barTop, width, PillHeight)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = s.dp(8f)), verticalAlignment = Alignment.CenterVertically) {
+            CompositionLocalProvider(LocalHomeScale provides HomeScale(s.k * PillNodeScale)) {
+                PowerNode(powered, g, actions::togglePower, caption = false)
+            }
+            PillStatus(powered, engine, readout, Modifier.weight(1f).padding(horizontal = s.dp(6f)))
+            CompositionLocalProvider(LocalHomeScale provides HomeScale(s.k * PillNodeScale)) {
+                HeadroomNode(
+                    readout, engine.ceilingDb, g, { ChainSweep.arrived(sweep.value) }, Modifier,
+                    if (expanded) hideLabel else showLabel, { onExpandedChange(!expanded) }, if (!expanded) knobEntry else null,
+                )
             }
         }
     }
     if (o <= 0f) return
-    val panelAlpha = (o * 2f - 1f).coerceIn(0f, 1f)
-    val facts = rememberDockFacts(open = true, crossoverWays = engine.crossoverWays)
-    val chainWidth = width - DockButtonsWidth
-    // Not yet showing on the way out, or sliding away, the panel's controls take no taps.
-    Box(Modifier.at(0f, PanelTop, width, PanelHeight).graphicsLayer { alpha = panelAlpha }.blockTouches(!expanded || panelAlpha <= 0f)) {
-        Box(Modifier.size(s.dp(chainWidth), s.dp(PanelHeight))) {
-            CompositionLocalProvider(LocalHomeScale provides HomeScale(s.k * PanelScale)) {
-                val c = LocalHomeScale.current
-                val layout = ChainLayout(chainWidth / PanelScale, maxCardWidth = CardWidth)
-                SignalPath(g, { sweep.value }, spark = powered, layout = layout)
-                // No caption under the button: its colour says on or off.
-                PowerNode(powered, g, actions::togglePower, Modifier.offset(x = c.dp(layout.powerX - ColumnWidth / 2)), caption = false)
-                Row(
-                    Modifier.offset(x = c.dp(layout.tileLeft(0))).fillMaxHeight().padding(vertical = s.dp(PanelTileInset)),
-                    horizontalArrangement = Arrangement.spacedBy(c.dp(layout.gap)),
-                ) {
-                    for (stage in HomeStage.entries) {
-                        val tile = stage.tile()
-                        StageCard(
-                            title = stringResource(tile.title),
-                            subtitle = null,
-                            accent = tile.accent,
-                            art = tile.art,
-                            borderLit = { ChainSweep.tiles(sweep.value) },
-                            spark = powered,
-                            selected = openingStage == stage,
-                            onClick = { actions.openStage(stage) },
-                            modifier = Modifier
-                                .knobFocusRing(c.dp(16f), grow = true)
-                                // The first tile is where the iDrive knob's focus enters the open panel.
-                                .then(if (expanded && stage == HomeStage.entries.first()) Modifier.focusRequester(knobEntry) else Modifier),
-                            width = layout.cardWidth,
-                            animateArt = animateTiles,
-                            facts = facts[stage].orEmpty(),
-                        )
+    // The chain, hanging under the bar and clipped at the bottom edge: as the bar rises it shows.
+    val revealed = (DesignH - DockInset - (barTop + PillHeight)).coerceAtLeast(0f)
+    Box(Modifier.at(0f, barTop + PillHeight, width, revealed).clipToBounds()) {
+        // A rule between the bar and what it opened.
+        Box(Modifier.padding(horizontal = s.dp(PanelTileInset)).fillMaxWidth().height(s.dp(1.5f)).background(HomePalette.PanelEdge))
+        val facts = rememberDockFacts(open = true, crossoverWays = engine.crossoverWays)
+        val chainWidth = width - DockButtonsWidth
+        // Not yet all the way up, or on the way down, the chain's controls take no taps.
+        Box(
+            Modifier.align(Alignment.TopStart)
+                // Measured at full height and pinned to the top, so only its bottom is clipped while it slides.
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .requiredSize(s.dp(width), s.dp(PanelHeight))
+                .graphicsLayer { alpha = o.coerceIn(0f, 1f) }
+                .blockTouches(!expanded || o < 1f),
+        ) {
+            Box(Modifier.size(s.dp(chainWidth), s.dp(PanelHeight))) {
+                // The five tiles on one signal line, spread across the panel. Power and the
+                // headroom are on the bar above, so the chain no longer repeats them.
+                CompositionLocalProvider(LocalHomeScale provides HomeScale(s.k * PanelScale)) {
+                    val c = LocalHomeScale.current
+                    val units = chainWidth / PanelScale
+                    val tiles = HomeStage.entries.size
+                    val cardWidth = ((units - (tiles + 1) * PanelChainGap) / tiles).coerceIn(CardWidth, CardWidth * 1.6f)
+                    val gap = (units - tiles * cardWidth) / (tiles + 1)
+                    val lineColour = lerp(HomePalette.Idle, signal, ChainSweep.arrived(sweep.value) * g)
+                    Canvas(Modifier.fillMaxSize()) {
+                        val y = size.height / 2
+                        val k = c.k * density
+                        drawLine(lineColour.copy(alpha = 0.25f), Offset(gap * k / 2, y), Offset(size.width - gap * k / 2, y), 10f * k, StrokeCap.Round)
+                        drawLine(lineColour, Offset(gap * k / 2, y), Offset(size.width - gap * k / 2, y), 3f * k)
+                    }
+                    Row(
+                        Modifier.offset(x = c.dp(gap)).fillMaxHeight().padding(vertical = s.dp(PanelTileInset)),
+                        horizontalArrangement = Arrangement.spacedBy(c.dp(gap)),
+                    ) {
+                        for (stage in HomeStage.entries) {
+                            val tile = stage.tile()
+                            StageCard(
+                                title = stringResource(tile.title),
+                                subtitle = null,
+                                accent = tile.accent,
+                                art = tile.art,
+                                borderLit = { ChainSweep.tiles(sweep.value) },
+                                spark = powered,
+                                selected = openingStage == stage,
+                                onClick = { actions.openStage(stage) },
+                                modifier = Modifier
+                                    .knobFocusRing(c.dp(16f), grow = true)
+                                    // The first tile is where the iDrive knob's focus enters the open panel.
+                                    .then(if (expanded && stage == HomeStage.entries.first()) Modifier.focusRequester(knobEntry) else Modifier),
+                                width = cardWidth,
+                                animateArt = animateTiles,
+                                facts = facts[stage].orEmpty(),
+                                large = true,
+                            )
+                        }
                     }
                 }
-                HeadroomNode(
-                    readout, engine.ceilingDb, g, { ChainSweep.arrived(sweep.value) },
-                    Modifier.offset(x = c.dp(layout.outX - ColumnWidth / 2)),
-                    hideLabel, { onExpandedChange(false) }, null,
-                )
             }
-        }
-        Box(
-            Modifier
-                .offset(x = s.dp(chainWidth))
-                .height(s.dp(PanelHeight))
-                .padding(vertical = s.dp(PanelTileInset))
-                .width(s.dp(2f))
-                .background(HomePalette.PanelEdge),
-        )
-        var moreBounds by remember { mutableStateOf(Rect.Zero) }
-        Column(
-            Modifier.offset(x = s.dp(chainWidth + 2f)).width(s.dp(DockButtonsWidth - 2f)).height(s.dp(PanelHeight)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            BarButton(stringResource(R.string.launcher_more), Modifier.onGloballyPositioned { moreBounds = it.boundsInRoot() }, { actions.more(moreBounds) }) { drawMoreDots() }
+            Box(
+                Modifier
+                    .offset(x = s.dp(chainWidth))
+                    .height(s.dp(PanelHeight))
+                    .padding(vertical = s.dp(PanelTileInset))
+                    .width(s.dp(2f))
+                    .background(HomePalette.PanelEdge),
+            )
+            var moreBounds by remember { mutableStateOf(Rect.Zero) }
+            Column(
+                Modifier.offset(x = s.dp(chainWidth + 2f)).width(s.dp(DockButtonsWidth - 2f)).height(s.dp(PanelHeight)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                BarButton(stringResource(R.string.launcher_more), Modifier.onGloballyPositioned { moreBounds = it.boundsInRoot() }, { actions.more(moreBounds) }) { drawMoreDots() }
+            }
         }
     }
 }
@@ -1061,7 +1072,7 @@ private fun HeadroomNode(
                 )
                 if (powered && headroomDb != null) {
                     Text(
-                        "dB", color = colour, fontSize = s.sp(15f), fontWeight = FontWeight.Bold, maxLines = 1,
+                        "dB", color = colour, fontSize = s.sp(22f), fontWeight = FontWeight.Bold, maxLines = 1,
                         modifier = Modifier.alignByBaseline().padding(start = s.dp(2f)),
                     )
                 }
@@ -1215,11 +1226,12 @@ private const val DockCorner = 16f
 // twice that.
 private const val OldDockHeight = 135.8f
 private const val PanelHeight = 2 * OldDockHeight
-private const val PanelTop = DesignH - DockInset - PanelHeight
 // The open panel's chain, a little bigger than the old dock's so its writing reads, with the tiles
 // this far in from the panel's top and bottom. Its width still fits five tiles on a 1280 screen.
 private const val PanelScale = 0.8f
 private const val PanelTileInset = 24f
+// The line between the open panel's tiles, at least, in chain units.
+private const val PanelChainGap = 40f
 private const val PanelShadeTop = 1f
 private const val PanelShadeBottom = 1f
 // The pill: one long, low row in the bottom-right corner, along the floor under the wallpaper's car
@@ -1227,6 +1239,8 @@ private const val PanelShadeBottom = 1f
 // the tiles on the 1280 wide design.
 private const val PillHeight = 92f
 private const val PillNodeScale = 0.62f
+// Open, the bar sits on top of the chain: its top is this far down.
+private const val OpenBarTop = DesignH - DockInset - PillHeight - PanelHeight
 private const val PillTop = DesignH - DockInset - PillHeight
 private const val PillCorner = 24f
 private const val PillShade = 0.9f
