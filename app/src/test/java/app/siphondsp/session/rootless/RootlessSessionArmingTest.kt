@@ -37,6 +37,8 @@ class RootlessSessionArmingTest {
         SessionMuteLog.clear()
         val context = ApplicationProvider.getApplicationContext<Context>()
         factory = mock()
+        // A mock's String property is null, which Kotlin rejects at the call site.
+        whenever(factory.lastMakeSummary).thenReturn("effect test 0 ms")
         db = RootlessSessionDatabase(context, factory)
     }
 

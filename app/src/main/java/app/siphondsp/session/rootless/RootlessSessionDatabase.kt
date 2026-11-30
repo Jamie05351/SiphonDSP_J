@@ -76,7 +76,7 @@ class RootlessSessionDatabase(
 
         val effect = factory.make(sid, packageName)
         if (effect == null) {
-            log(sid, packageName, Kind.ARM_FAILED, "early mute creation failed", trigger = trigger)
+            log(sid, packageName, Kind.ARM_FAILED, "early mute creation failed · ${factory.lastMakeSummary}", trigger = trigger)
             return false
         }
         val attachedAt = SystemClock.elapsedRealtime()
@@ -88,7 +88,7 @@ class RootlessSessionDatabase(
         }
         hold(sid, Held(MutedEffectSession(uid, packageName, effect), attachedAt, trigger))
         Timber.d("Session $sid ($packageName) armed on ${trigger.label} in ${attachedAt - now} ms")
-        log(sid, packageName, Kind.ARMED, trigger = trigger, attachedAtMs = attachedAt)
+        log(sid, packageName, Kind.ARMED, factory.lastMakeSummary, trigger = trigger, attachedAtMs = attachedAt)
         return true
     }
 
@@ -220,12 +220,12 @@ class RootlessSessionDatabase(
         val muteEffect = factory.make(id, packageName)
         if(muteEffect == null)
         {
-            log(id, packageName, Kind.FAILED)
+            log(id, packageName, Kind.FAILED, factory.lastMakeSummary)
             // Something weird happened, request user to solve issue
             appProblemListener?.onAppProblemDetected(uid)
             return null
         }
-        log(id, packageName, if (replaced) Kind.REPLACED else Kind.NEW, trigger = Trigger.DUMP)
+        log(id, packageName, if (replaced) Kind.REPLACED else Kind.NEW, factory.lastMakeSummary, trigger = Trigger.DUMP)
         return MutedEffectSession(uid, packageName, muteEffect)
     }
 
