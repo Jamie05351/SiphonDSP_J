@@ -102,7 +102,9 @@ public:
     //
     // configure() and configurePeq() (config thread) validate and build their update on the
     // calling thread and hand it over through a lock-free triple buffer (configHandoff_ /
-    // peqHandoff_); the owner installs it at the start of its next buffer. Nothing installed runs
+    // peqHandoff_); the owner installs it at the start of its next buffer -- or, while no audio is
+    // flowing, the calling thread installs it itself as the owner (installIfIdle()), so the
+    // engine status never lags an edit for want of a stream. Nothing installed runs
     // allocating work on the audio thread: the measurement generator, the one stage whose rebuild
     // allocates, is built with the update and swapped in (see ParsedConfig::generator).
     //
@@ -737,6 +739,15 @@ private:
     void serveRequest(ControlRequest& request);
     // Owner only: the truth snapshot itself (see captureTruthSnapshot()).
     void fillTruthSnapshot(std::vector<double>& out);
+    // configure()/configurePeq() without the idle install: validate, build and hand over.
+    bool configureLocked(const float* values, std::size_t count);
+    bool configurePeqLocked(bool enabled, float preampDb, const double* fullBands,
+                            std::size_t fullValueCount, const double* lowBands,
+                            std::size_t lowValueCount, const double* midBands,
+                            std::size_t midValueCount, const double* highBands,
+                            std::size_t highValueCount);
+    // After a handover: installs it now, as the owner, while no audio is flowing to do so.
+    void installIfIdle();
     // Claims ownership for the audio thread (process()); returns when it has it.
     void claimAudioOwnership();
     std::mutex controlMutex_;
