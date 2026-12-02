@@ -119,7 +119,9 @@ internal fun PeqSelectedFilter(
         Column(
             Modifier.fillMaxSize().testTag("peq-filter-editor")
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            // 6dp: the 44dp rows, the Q presets and the actions row still fit the head unit's 348dp
+            // graph row without scrolling (49.5 + 44 + 3 × 44 + 36 + 44 + 6 × 6 = 341.5dp).
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Identity, prev / next, close, on / bypassed.
             Column {
