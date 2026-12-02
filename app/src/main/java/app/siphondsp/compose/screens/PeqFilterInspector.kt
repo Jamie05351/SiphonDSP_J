@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,20 +74,18 @@ import kotlin.math.ln
 import kotlin.math.log10
 
 // The inspector is sized for the head unit's 348dp graph row: everything fits without scrolling.
-// Every target is at least 44dp wide with 8dp or more between neighbours, so a finger reaching
-// into the recessed screen while driving lands on the one it meant.
-internal val PeqInspectorWidth = 380.dp
+// One fixed width, as narrow as the header and the type + channel row allow on one row each, so
+// the graph keeps the rest; the value boxes take what's left beside their label and steppers.
+// Targets are 44dp tall (the type and channel segments 36-38dp wide, everything else 40dp+).
+internal val PeqInspectorWidth = 300.dp
 
 /** Kept clear between the inspector and the screen's right edge, which the recessed screen's
  *  bezel overhangs: nothing to press there. */
 internal val PeqEdgeGutter = 24.dp
 private val InspectorRowHeight = 44.dp
-private val InspectorLabelWidth = 46.dp
-private val HeaderButtonSize = 44.dp
+private val InspectorLabelWidth = 40.dp
+private val HeaderButtonWidth = 40.dp
 private val TargetGap = 8.dp
-
-/** Below this the header, and the type and channel segments, don't fit on one row at 44dp a target. */
-private val NarrowInspector = 360.dp
 
 /** One-tap Q values: Butterworth, 1.0, one octave, 2.0 and a third of an octave. */
 private val QPresets = listOf(0.71, 1.0, 1.41, 2.0, 4.3)
@@ -113,9 +110,7 @@ internal fun PeqSelectedFilter(
     val colour = Color(peqFilterColor(number - 1))
     // A stepper column like the other workspaces': a group header in the filter's own (neon)
     // colour with its on switch, then the shared steppers.
-    // Narrow (a phone in landscape): rows that don't fit side by side at 44dp a target stack.
-    BoxWithConstraints(modifier) {
-        val narrow = maxWidth < NarrowInspector
+    Box(modifier) {
         Column(
             Modifier.fillMaxSize().testTag("peq-filter-editor")
                 .verticalScroll(rememberScrollState()),
@@ -125,21 +120,14 @@ internal fun PeqSelectedFilter(
         ) {
             // Identity, prev / next, close, on / bypassed.
             Column {
-                val title: @Composable (Modifier) -> Unit = { titleModifier ->
-                    Column(titleModifier) {
+                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1f)) {
                         Text("FILTER $number", color = colour, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text("${holder.selectedScope.label.uppercase(Locale.ROOT)} · ${index + 1} of ${bands.size}" +
                             if (band.enabled) "" else " · BYPASSED",
                             color = PeqMutedText, fontSize = 10.sp, maxLines = 1)
                     }
-                }
-                if (narrow) {
-                    title(Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(4.dp))
-                }
-                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
-                    if (narrow) Spacer(Modifier.weight(1f)) else title(Modifier.weight(1f))
                     HeaderButton("‹", "Previous filter", index > 0) { bands.getOrNull(index - 1)?.let(onSelect) }
                     HeaderButton("›", "Next filter", index < bands.lastIndex) { bands.getOrNull(index + 1)?.let(onSelect) }
                     HeaderButton("✕", "Close filter", true, onClose)
@@ -152,19 +140,17 @@ internal fun PeqSelectedFilter(
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.fillMaxWidth().height(1.5.dp).background(colour.copy(alpha = .45f)))
             }
-            // Type (shape icons) + channel: side by side, or stacked (each full width) when narrow.
-            val typeSegment: @Composable (Modifier) -> Unit = { segmentModifier ->
-                Segmented(segmentModifier.fillMaxHeight()) {
+            // Type (shape icons) + channel, one row.
+            Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
+                Segmented(Modifier.fillMaxHeight()) {
                     ParametricEqFilterType.entries.forEach { type ->
                         SegmentOption(type == band.filterType, type.displayName, { actions.setType(type) },
-                            if (narrow) Modifier.weight(1f) else Modifier.width(44.dp)) { selected ->
+                            Modifier.width(38.dp)) { selected ->
                             FilterTypeIcon(type, if (selected) Color.White else PeqMutedText)
                         }
                     }
                 }
-            }
-            val channelSegment: @Composable (Modifier) -> Unit = { segmentModifier ->
-                Segmented(segmentModifier.fillMaxHeight()) {
+                Segmented(Modifier.weight(1f).fillMaxHeight()) {
                     ParametricEqChannel.entries.sortedBy { channelOrder(it) }.forEach { channel ->
                         SegmentOption(channel == band.channel, "Channel ${channel.displayLabel}", { actions.setChannel(channel) },
                             Modifier.weight(1f)) { selected ->
@@ -172,15 +158,6 @@ internal fun PeqSelectedFilter(
                                 color = if (selected) Color.White else channelColour(channel))
                         }
                     }
-                }
-            }
-            if (narrow) {
-                Box(Modifier.fillMaxWidth().height(44.dp)) { typeSegment(Modifier.fillMaxWidth()) }
-                Box(Modifier.fillMaxWidth().height(44.dp)) { channelSegment(Modifier.fillMaxWidth()) }
-            } else {
-                Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    typeSegment(Modifier)
-                    channelSegment(Modifier.weight(1f))
                 }
             }
             InspectorParameter("Freq") {
@@ -201,8 +178,7 @@ internal fun PeqSelectedFilter(
                     rangeFraction = (ln(band.q / 0.1) / ln(300.0)).toFloat(), rangeColor = colour,
                     trailing = bandwidthLabel(band), scrubbable = true, pill = true)
             }
-            // Under the values when there's room; the full width when narrow, so each stays 44dp+.
-            Row(Modifier.fillMaxWidth().padding(start = if (narrow) 0.dp else InspectorLabelWidth).height(36.dp),
+            Row(Modifier.fillMaxWidth().padding(start = InspectorLabelWidth).height(36.dp),
                 horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
                 QPresets.forEach { preset ->
                     val selected = kotlin.math.abs(band.q - preset) < 0.005
@@ -294,7 +270,7 @@ private fun FilterActionsRow(holder: PeqStateHolder, index: Int, band: Parametri
 private fun HeaderButton(glyph: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(HeaderButtonSize).alpha(if (enabled) 1f else .4f).clip(RoundedCornerShape(8.dp)).background(PeqControlFill)
+        Modifier.width(HeaderButtonWidth).height(44.dp).alpha(if (enabled) 1f else .4f).clip(RoundedCornerShape(8.dp)).background(PeqControlFill)
             .clickable(interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
             .bmwFocusRing(source)
             .semantics { contentDescription = description },

@@ -154,9 +154,9 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val wide = maxWidth >= 720.dp || (maxHeight < 360.dp && maxWidth >= 520.dp)
-                        // Its share of the row plus the gutter that keeps it off the right edge: the
-                        // head unit's recessed screen only; a phone's edge is reachable.
-                        val editorWidth = (maxWidth * 0.45f).coerceIn(300.dp, PeqInspectorWidth + gutter)
+                        // A fixed width plus the gutter that keeps it off the right edge: the head
+                        // unit's recessed screen only; a phone's edge is reachable.
+                        val editorWidth = PeqInspectorWidth + gutter
                         val editorHeight = (maxHeight * 0.45f).coerceAtMost(260.dp)
                         val graph: @Composable (Modifier) -> Unit = { graphModifier ->
                             PeqGraph(
