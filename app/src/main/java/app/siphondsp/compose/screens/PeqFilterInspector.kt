@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -86,6 +87,9 @@ private val InspectorLabelWidth = 46.dp
 private val HeaderButtonSize = 44.dp
 private val TargetGap = 8.dp
 
+/** Below this the header, and the type and channel segments, don't fit on one row at 44dp a target. */
+private val NarrowInspector = 360.dp
+
 /** One-tap Q values: Butterworth, 1.0, one octave, 2.0 and a third of an octave. */
 private val QPresets = listOf(0.71, 1.0, 1.41, 2.0, 4.3)
 
@@ -109,77 +113,102 @@ internal fun PeqSelectedFilter(
     val colour = Color(peqFilterColor(number - 1))
     // A stepper column like the other workspaces': a group header in the filter's own (neon)
     // colour with its on switch, then the shared steppers.
-    Column(
-        modifier.testTag("peq-filter-editor")
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Identity, prev / next, close, on / bypassed.
-        Column {
-            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
-                Column(Modifier.weight(1f)) {
-                    Text("FILTER $number", color = colour, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("${holder.selectedScope.label.uppercase(Locale.ROOT)} · ${index + 1} of ${bands.size}" +
-                        if (band.enabled) "" else " · BYPASSED",
-                        color = PeqMutedText, fontSize = 10.sp, maxLines = 1)
+    // Narrow (a phone in landscape): rows that don't fit side by side at 44dp a target stack.
+    BoxWithConstraints(modifier) {
+        val narrow = maxWidth < NarrowInspector
+        Column(
+            Modifier.fillMaxSize().testTag("peq-filter-editor")
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Identity, prev / next, close, on / bypassed.
+            Column {
+                val title: @Composable (Modifier) -> Unit = { titleModifier ->
+                    Column(titleModifier) {
+                        Text("FILTER $number", color = colour, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${holder.selectedScope.label.uppercase(Locale.ROOT)} · ${index + 1} of ${bands.size}" +
+                            if (band.enabled) "" else " · BYPASSED",
+                            color = PeqMutedText, fontSize = 10.sp, maxLines = 1)
+                    }
                 }
-                HeaderButton("‹", "Previous filter", index > 0) { bands.getOrNull(index - 1)?.let(onSelect) }
-                HeaderButton("›", "Next filter", index < bands.lastIndex) { bands.getOrNull(index + 1)?.let(onSelect) }
-                HeaderButton("✕", "Close filter", true, onClose)
-                app.siphondsp.compose.controls.BmwSwitch(
-                    checked = band.enabled,
-                    onCheckedChange = { holder.setBandEnabled(index, it) },
-                    contentDescription = if (band.enabled) "Filter on, tap to bypass" else "Filter bypassed, tap to enable",
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Box(Modifier.fillMaxWidth().height(1.5.dp).background(colour.copy(alpha = .45f)))
-        }
-        // Type (shape icons) + channel.
-        Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Segmented(Modifier.fillMaxHeight()) {
-                ParametricEqFilterType.entries.forEach { type ->
-                    SegmentOption(type == band.filterType, type.displayName, { actions.setType(type) },
-                        Modifier.width(44.dp)) { selected -> FilterTypeIcon(type, if (selected) Color.White else PeqMutedText) }
+                if (narrow) {
+                    title(Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(4.dp))
                 }
+                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
+                    if (narrow) Spacer(Modifier.weight(1f)) else title(Modifier.weight(1f))
+                    HeaderButton("‹", "Previous filter", index > 0) { bands.getOrNull(index - 1)?.let(onSelect) }
+                    HeaderButton("›", "Next filter", index < bands.lastIndex) { bands.getOrNull(index + 1)?.let(onSelect) }
+                    HeaderButton("✕", "Close filter", true, onClose)
+                    app.siphondsp.compose.controls.BmwSwitch(
+                        checked = band.enabled,
+                        onCheckedChange = { holder.setBandEnabled(index, it) },
+                        contentDescription = if (band.enabled) "Filter on, tap to bypass" else "Filter bypassed, tap to enable",
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.fillMaxWidth().height(1.5.dp).background(colour.copy(alpha = .45f)))
             }
-            Segmented(Modifier.weight(1f).fillMaxHeight()) {
-                ParametricEqChannel.entries.sortedBy { channelOrder(it) }.forEach { channel ->
-                    SegmentOption(channel == band.channel, "Channel ${channel.displayLabel}", { actions.setChannel(channel) },
-                        Modifier.weight(1f)) { selected ->
-                        Text(channel.displayLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            color = if (selected) Color.White else channelColour(channel))
+            // Type (shape icons) + channel: side by side, or stacked (each full width) when narrow.
+            val typeSegment: @Composable (Modifier) -> Unit = { segmentModifier ->
+                Segmented(segmentModifier.fillMaxHeight()) {
+                    ParametricEqFilterType.entries.forEach { type ->
+                        SegmentOption(type == band.filterType, type.displayName, { actions.setType(type) },
+                            if (narrow) Modifier.weight(1f) else Modifier.width(44.dp)) { selected ->
+                            FilterTypeIcon(type, if (selected) Color.White else PeqMutedText)
+                        }
                     }
                 }
             }
-        }
-        InspectorParameter("Freq") {
-            PeqNumericControl("Frequency", "${formatFrequency(band.frequency)}", actions::frequency,
-                actions::stepFrequency, actions::commit, Modifier.fillMaxWidth(), stepWidth = 48.dp,
-                valueFontSize = 18.sp, height = InspectorRowHeight,
-                rangeFraction = (log10(band.frequency / 20.0) / 3.0).toFloat(), rangeColor = colour, scrubbable = true, pill = true)
-        }
-        InspectorParameter("Gain") {
-            PeqNumericControl("Gain", "${signed(band.gain)} dB", actions::gain, actions::stepGain, actions::commit,
-                Modifier.fillMaxWidth(), stepWidth = 48.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
-                rangeFraction = ((band.gain + 30.0) / 60.0).toFloat(), rangeCentred = true, rangeColor = colour,
-                scrubbable = true, pill = true)
-        }
-        InspectorParameter("Q") {
-            PeqNumericControl("Q", formatPeqValue(band.q), actions::q, actions::stepQ, actions::commit,
-                Modifier.fillMaxWidth(), stepWidth = 48.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
-                rangeFraction = (ln(band.q / 0.1) / ln(300.0)).toFloat(), rangeColor = colour,
-                trailing = bandwidthLabel(band), scrubbable = true, pill = true)
-        }
-        Row(Modifier.fillMaxWidth().padding(start = InspectorLabelWidth).height(36.dp),
-            horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
-            QPresets.forEach { preset ->
-                val selected = kotlin.math.abs(band.q - preset) < 0.005
-                SmallButton(formatPeqValue(preset), { actions.setQ(preset) }, Modifier.weight(1f).fillMaxHeight(), selected)
+            val channelSegment: @Composable (Modifier) -> Unit = { segmentModifier ->
+                Segmented(segmentModifier.fillMaxHeight()) {
+                    ParametricEqChannel.entries.sortedBy { channelOrder(it) }.forEach { channel ->
+                        SegmentOption(channel == band.channel, "Channel ${channel.displayLabel}", { actions.setChannel(channel) },
+                            Modifier.weight(1f)) { selected ->
+                            Text(channel.displayLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                                color = if (selected) Color.White else channelColour(channel))
+                        }
+                    }
+                }
             }
+            if (narrow) {
+                Box(Modifier.fillMaxWidth().height(44.dp)) { typeSegment(Modifier.fillMaxWidth()) }
+                Box(Modifier.fillMaxWidth().height(44.dp)) { channelSegment(Modifier.fillMaxWidth()) }
+            } else {
+                Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    typeSegment(Modifier)
+                    channelSegment(Modifier.weight(1f))
+                }
+            }
+            InspectorParameter("Freq") {
+                PeqNumericControl("Frequency", "${formatFrequency(band.frequency)}", actions::frequency,
+                    actions::stepFrequency, actions::commit, Modifier.fillMaxWidth(), stepWidth = 48.dp,
+                    valueFontSize = 18.sp, height = InspectorRowHeight,
+                    rangeFraction = (log10(band.frequency / 20.0) / 3.0).toFloat(), rangeColor = colour, scrubbable = true, pill = true)
+            }
+            InspectorParameter("Gain") {
+                PeqNumericControl("Gain", "${signed(band.gain)} dB", actions::gain, actions::stepGain, actions::commit,
+                    Modifier.fillMaxWidth(), stepWidth = 48.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
+                    rangeFraction = ((band.gain + 30.0) / 60.0).toFloat(), rangeCentred = true, rangeColor = colour,
+                    scrubbable = true, pill = true)
+            }
+            InspectorParameter("Q") {
+                PeqNumericControl("Q", formatPeqValue(band.q), actions::q, actions::stepQ, actions::commit,
+                    Modifier.fillMaxWidth(), stepWidth = 48.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
+                    rangeFraction = (ln(band.q / 0.1) / ln(300.0)).toFloat(), rangeColor = colour,
+                    trailing = bandwidthLabel(band), scrubbable = true, pill = true)
+            }
+            // Under the values when there's room; the full width when narrow, so each stays 44dp+.
+            Row(Modifier.fillMaxWidth().padding(start = if (narrow) 0.dp else InspectorLabelWidth).height(36.dp),
+                horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
+                QPresets.forEach { preset ->
+                    val selected = kotlin.math.abs(band.q - preset) < 0.005
+                    SmallButton(formatPeqValue(preset), { actions.setQ(preset) }, Modifier.weight(1f).fillMaxHeight(), selected)
+                }
+            }
+            FilterActionsRow(holder, index, band, onClose)
         }
-        FilterActionsRow(holder, index, band, onClose)
     }
 }
 
