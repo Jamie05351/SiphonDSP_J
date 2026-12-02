@@ -1334,6 +1334,26 @@ std::int64_t nowNs() {
 }
 }  // namespace
 
+void NativeBmwDspProcessor::installIfIdle() {
+    // While audio flows, the audio thread installs it at the start of its next buffer.
+    if (nowNs() - lastBufferNs_.load(std::memory_order_relaxed) < kAudioIdleNs &&
+        audioThread_.load(std::memory_order_relaxed) != std::this_thread::get_id()) {
+        return;
+    }
+    // No stream (nothing playing, or only an excluded app): nothing would install it until
+    // audio resumes, and the engine status -- the toolbar's stage readout -- would keep showing
+    // the settings from before the edit. Install it here as the owner, as an idle control
+    // request does; at worst a stream resuming this instant waits out the install.
+    std::uint32_t expected = kOwnerFree;
+    while (!ownership_.compare_exchange_weak(expected, kOwnerControl, std::memory_order_acquire,
+                                             std::memory_order_relaxed)) {
+        expected = kOwnerFree;
+        std::this_thread::yield();
+    }
+    installPending();
+    ownership_.store(kOwnerFree, std::memory_order_release);
+}
+
 void NativeBmwDspProcessor::claimAudioOwnership() {
     // Free unless a control call is serving a request on its own thread, which it only does while
     // no audio was flowing: this buffer is the stream resuming, and waits out that one request.

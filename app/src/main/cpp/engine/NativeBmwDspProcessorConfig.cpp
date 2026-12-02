@@ -90,6 +90,14 @@ void NativeBmwDspProcessor::applyMeasurementNeutral(const float* in, float* out)
 }
 
 bool NativeBmwDspProcessor::configure(const float* v, std::size_t n) {
+    if (!configureLocked(v, n)) {
+        return false;
+    }
+    installIfIdle();
+    return true;
+}
+
+bool NativeBmwDspProcessor::configureLocked(const float* v, std::size_t n) {
     if (!v || n != kConfigSize) {
         return false;
     }
@@ -714,6 +722,19 @@ bool NativeBmwDspProcessor::configurePeq(bool enabled, float preampDb, const dou
                                          std::size_t lowCount, const double* mid,
                                          std::size_t midCount, const double* high,
                                          std::size_t highCount) {
+    if (!configurePeqLocked(enabled, preampDb, full, fullCount, low, lowCount, mid, midCount, high,
+                            highCount)) {
+        return false;
+    }
+    installIfIdle();
+    return true;
+}
+
+bool NativeBmwDspProcessor::configurePeqLocked(bool enabled, float preampDb, const double* full,
+                                               std::size_t fullCount, const double* low,
+                                               std::size_t lowCount, const double* mid,
+                                               std::size_t midCount, const double* high,
+                                               std::size_t highCount) {
     // Never ownership_: see the threading comment in NativeBmwDspProcessor.h.
     std::lock_guard<std::mutex> lock(configMutex_);
     if (!parsePeq(enabled, preampDb, full, fullCount, low, lowCount, mid, midCount, high,

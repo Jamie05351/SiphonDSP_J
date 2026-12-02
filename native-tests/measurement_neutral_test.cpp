@@ -317,3 +317,34 @@ TEST_CASE("applyMeasurementNeutral leaves the saved config's own slots alone whe
     CHECK(out[sch::kCrossoverBypass] == 1.f);
     CHECK(out[sch::kMasterVolumeDb] == -20.f);  // never touched
 }
+
+TEST_CASE("engine status follows an edit while no audio flows") {
+    // An excluded app, or nothing playing: no buffer ever arrives to install the edit, and the
+    // toolbar's stage readout (this status) must still show what was switched, not the old state.
+    auto c = defaultConfig();
+    c[sch::kMbcEnabled] = 1.f;
+    c[sch::kMasterLimiterEnabled] = 1.f;
+    NativeBmwDspProcessor p;
+    p.setSampleRate(kSampleRate);
+    REQUIRE(p.configure(c.data(), c.size()));
+    auto s = status(p);
+    REQUIRE(s[0] == 1.f);
+    const auto on = static_cast<std::uint32_t>(s[1]);
+    CHECK((on & bit(sch::kStageMbc)) != 0);
+    CHECK((on & bit(sch::kStageMasterLimiter)) != 0);
+
+    c[sch::kMbcEnabled] = 0.f;
+    c[sch::kMasterLimiterEnabled] = 0.f;
+    REQUIRE(p.configure(c.data(), c.size()));
+    s = status(p);
+    const auto off = static_cast<std::uint32_t>(s[1]);
+    CHECK((off & bit(sch::kStageMbc)) == 0);
+    CHECK((off & bit(sch::kStageMasterLimiter)) == 0);
+    CHECK(s[7] == 0.f);  // no MBC bands compressing
+
+    // The PEQ the same way.
+    double full[5] = {1000.0, 3.0, 0.7, 0.0, 0.0};
+    const auto before = s[13];
+    REQUIRE(p.configurePeq(true, 0.f, full, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    CHECK(status(p)[13] > before);
+}

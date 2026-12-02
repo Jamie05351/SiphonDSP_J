@@ -92,7 +92,7 @@ internal fun contentWindowRect(size: Size, columnWidth: Float) =
  * The chain screen in [rect]: black glass with the grey hairline, a purple ring just inside it and
  * the purple glow fading inwards from the ring (the front page's chain screen while the DSP is on).
  */
-internal fun DrawScope.drawChainScreen(rect: Rect, corner: Float, signal: Color) {
+internal fun DrawScope.drawChainScreen(rect: Rect, corner: Float, signal: Color, rim: Float = 1f) {
     val edge = 2.dp.toPx() * EdgeScale
     val band = 1.4.dp.toPx()
     translate(rect.left, rect.top) {
@@ -117,16 +117,38 @@ internal fun DrawScope.drawChainScreen(rect: Rect, corner: Float, signal: Color)
                 style = Stroke(band),
             )
         }
+        // The ring, grown by [rim] from the front page's hairline to the content window's neon rim
+        // (2dp, with the same three-band glow inwards), so the sidebar's edge is as bright as the
+        // workspace's beside it.
+        val ring = edge + (RimNeon.toPx() - edge) * rim
         val inset = edge * 1.5f
         drawRoundRect(
             signal.copy(alpha = RingAlpha),
-            topLeft = Offset(inset, inset),
-            size = Size(w - 2 * inset, h - 2 * inset),
-            cornerRadius = CornerRadius(corner - inset),
-            style = Stroke(edge),
+            topLeft = Offset(inset + ring / 2 - edge / 2, inset + ring / 2 - edge / 2),
+            size = Size(w - 2 * inset - ring + edge, h - 2 * inset - ring + edge),
+            cornerRadius = CornerRadius((corner - inset - ring / 2 + edge / 2).coerceAtLeast(0f)),
+            style = Stroke(ring),
         )
+        if (rim > 0f) {
+            val glow = RimGlow.toPx() / 3f
+            for (step in 1..3) {
+                val at = inset - edge / 2 + ring + glow * (step - 1) + glow / 2
+                drawRoundRect(
+                    signal.copy(alpha = RimGlowAlpha * rim / step),
+                    topLeft = Offset(at, at),
+                    size = Size(w - 2 * at, h - 2 * at),
+                    cornerRadius = CornerRadius((corner - at).coerceAtLeast(0f)),
+                    style = Stroke(glow),
+                )
+            }
+        }
     }
 }
+
+/** The sidebar ring at full [rim]: the content window's neon line and its inward glow. */
+private val RimNeon = 2.dp
+private val RimGlow = 6.dp
+private const val RimGlowAlpha = 0.14f
 
 /**
  * One stretch of the purple signal line, with its soft glow; [stub] for the short ends where power
