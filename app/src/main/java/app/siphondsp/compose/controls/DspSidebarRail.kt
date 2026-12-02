@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * The submenu sidebar: the front page's chain screen turned on its side (see SidebarChrome.kt).
  * Fill the whole sidebar column with it; it draws the black glass screen [SidebarFacia] in from
  * the column's edges, over the facia that [DspWorkspaceBackdrop] draws behind it, and lays the
- * five nav tiles ([RailChainCard]) down the screen on the purple signal line, placed by
+ * five nav tiles ([RailChainCard]) down the screen, placed by
  * [SidebarLayout] so the front page's morph lands on exactly the same spots.
  *
  * The current destination is lit and not clickable; hardware D-pad focus keeps [bmwFocusRing].
@@ -49,7 +49,7 @@ fun DspSidebarRail(
     BoxWithConstraints(modifier.fillMaxSize().testTag("dsp-sidebar")) {
         val count = destinations.size.coerceAtLeast(1)
         val layout = with(density) { SidebarLayout(maxWidth.toPx(), maxHeight.toPx(), facia.toPx(), count) }
-        Spacer(Modifier.fillMaxSize().drawBehind { drawSidebarScreen(layout, count, signal) })
+        Spacer(Modifier.fillMaxSize().drawBehind { drawSidebarScreen(layout, signal) })
         val tile = with(density) { layout.tile.toDp() }
         destinations.forEachIndexed { i, dest ->
             val selected = dest == current

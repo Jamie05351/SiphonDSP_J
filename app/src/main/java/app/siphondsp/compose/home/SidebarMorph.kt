@@ -83,9 +83,9 @@ internal fun SidebarMorph(
                     val s = lerp(chain, layout.screen, FastOutSlowInEasing.transform(p))
                     val screen = Rect(
                         maxOf(facia, minOf(s.left, at.minOf { it.left } - pad)),
-                        maxOf(facia, minOf(s.top, at.minOf { it.top } - pad)),
+                        maxOf(0f, minOf(s.top, at.minOf { it.top } - pad)),
                         maxOf(s.right, at.maxOf { it.right } + pad),
-                        minOf(size.height - facia, maxOf(s.bottom, at.maxOf { it.bottom } + pad)),
+                        minOf(size.height, maxOf(s.bottom, at.maxOf { it.bottom } + pad)),
                     )
 
                     drawRect(FaciaColour)
@@ -103,7 +103,8 @@ internal fun SidebarMorph(
                     val first = lerp(Offset(screen.left + pad, at[0].center.y), stubTop, k[0])
                     val last = lerp(Offset(screen.right - pad, at[count - 1].center.y), stubBottom, k[count - 1])
                     drawSignalLine(first, inPort(0), signal, stub = k[0])
-                    for (i in 0 until count - 1) drawSignalLine(outPort(i), inPort(i + 1), signal)
+                    // The lines between tiles fade out as the tiles land: the sidebar has none.
+                    for (i in 0 until count - 1) drawSignalLine(outPort(i), inPort(i + 1), signal, stub = maxOf(k[i], k[i + 1]))
                     drawSignalLine(outPort(count - 1), last, signal, stub = k[count - 1])
 
                     for (i in 0 until count) {
