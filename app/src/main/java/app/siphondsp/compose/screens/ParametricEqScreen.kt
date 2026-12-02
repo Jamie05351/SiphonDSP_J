@@ -152,7 +152,8 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val wide = maxWidth >= 720.dp || (maxHeight < 360.dp && maxWidth >= 520.dp)
-                        val editorWidth = (maxWidth * 0.36f).coerceIn(220.dp, PeqInspectorWidth)
+                        // Its share of the row plus the gutter that keeps it off the right edge.
+                        val editorWidth = (maxWidth * 0.45f).coerceIn(300.dp, PeqInspectorWidth + PeqEdgeGutter)
                         val editorHeight = (maxHeight * 0.45f).coerceAtMost(260.dp)
                         val graph: @Composable (Modifier) -> Unit = { graphModifier ->
                             PeqGraph(
@@ -196,7 +197,7 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 graph(Modifier.weight(1f).fillMaxHeight())
                                 if (editorIndex >= 0) PeqSelectedFilter(holder, editorIndex, { editorId = null }, ::select,
-                                    Modifier.width(editorWidth).fillMaxHeight())
+                                    Modifier.width(editorWidth).fillMaxHeight().padding(end = PeqEdgeGutter))
                             }
                         } else {
                             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,7 +209,7 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                     }
                     // 64dp: the filter bar took over the old 24dp bottom clearance for bigger chips.
                     Row(
-                        Modifier.fillMaxWidth().height(64.dp).testTag("peq-filter-bar"),
+                        Modifier.fillMaxWidth().height(64.dp).padding(end = PeqEdgeGutter).testTag("peq-filter-bar"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

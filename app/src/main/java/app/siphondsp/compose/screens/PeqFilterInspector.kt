@@ -74,9 +74,17 @@ import kotlin.math.ln
 import kotlin.math.log10
 
 // The inspector is sized for the head unit's 348dp graph row: everything fits without scrolling.
-internal val PeqInspectorWidth = 300.dp
+// Every target is at least 44dp wide with 8dp or more between neighbours, so a finger reaching
+// into the recessed screen while driving lands on the one it meant.
+internal val PeqInspectorWidth = 380.dp
+
+/** Kept clear between the inspector and the screen's right edge, which the recessed screen's
+ *  bezel overhangs: nothing to press there. */
+internal val PeqEdgeGutter = 24.dp
 private val InspectorRowHeight = 44.dp
 private val InspectorLabelWidth = 46.dp
+private val HeaderButtonSize = 44.dp
+private val TargetGap = 8.dp
 
 /** One-tap Q values: Butterworth, 1.0, one octave, 2.0 and a third of an octave. */
 private val QPresets = listOf(0.71, 1.0, 1.41, 2.0, 4.3)
@@ -108,8 +116,8 @@ internal fun PeqSelectedFilter(
     ) {
         // Identity, prev / next, close, on / bypassed.
         Column {
-            Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
                 Column(Modifier.weight(1f)) {
                     Text("FILTER $number", color = colour, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("${holder.selectedScope.label.uppercase(Locale.ROOT)} · ${index + 1} of ${bands.size}" +
@@ -129,11 +137,11 @@ internal fun PeqSelectedFilter(
             Box(Modifier.fillMaxWidth().height(1.5.dp).background(colour.copy(alpha = .45f)))
         }
         // Type (shape icons) + channel.
-        Row(Modifier.fillMaxWidth().height(36.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Segmented(Modifier.fillMaxHeight()) {
                 ParametricEqFilterType.entries.forEach { type ->
                     SegmentOption(type == band.filterType, type.displayName, { actions.setType(type) },
-                        Modifier.width(34.dp)) { selected -> FilterTypeIcon(type, if (selected) Color.White else PeqMutedText) }
+                        Modifier.width(44.dp)) { selected -> FilterTypeIcon(type, if (selected) Color.White else PeqMutedText) }
                 }
             }
             Segmented(Modifier.weight(1f).fillMaxHeight()) {
@@ -148,24 +156,24 @@ internal fun PeqSelectedFilter(
         }
         InspectorParameter("Freq") {
             PeqNumericControl("Frequency", "${formatFrequency(band.frequency)}", actions::frequency,
-                actions::stepFrequency, actions::commit, Modifier.fillMaxWidth(), stepWidth = 40.dp,
+                actions::stepFrequency, actions::commit, Modifier.fillMaxWidth(), stepWidth = 48.dp,
                 valueFontSize = 18.sp, height = InspectorRowHeight,
                 rangeFraction = (log10(band.frequency / 20.0) / 3.0).toFloat(), rangeColor = colour, scrubbable = true, pill = true)
         }
         InspectorParameter("Gain") {
             PeqNumericControl("Gain", "${signed(band.gain)} dB", actions::gain, actions::stepGain, actions::commit,
-                Modifier.fillMaxWidth(), stepWidth = 40.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
+                Modifier.fillMaxWidth(), stepWidth = 48.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
                 rangeFraction = ((band.gain + 30.0) / 60.0).toFloat(), rangeCentred = true, rangeColor = colour,
                 scrubbable = true, pill = true)
         }
         InspectorParameter("Q") {
             PeqNumericControl("Q", formatPeqValue(band.q), actions::q, actions::stepQ, actions::commit,
-                Modifier.fillMaxWidth(), stepWidth = 40.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
+                Modifier.fillMaxWidth(), stepWidth = 48.dp, valueFontSize = 18.sp, height = InspectorRowHeight,
                 rangeFraction = (ln(band.q / 0.1) / ln(300.0)).toFloat(), rangeColor = colour,
                 trailing = bandwidthLabel(band), scrubbable = true, pill = true)
         }
-        Row(Modifier.fillMaxWidth().padding(start = InspectorLabelWidth).height(28.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = InspectorLabelWidth).height(36.dp),
+            horizontalArrangement = Arrangement.spacedBy(TargetGap)) {
             QPresets.forEach { preset ->
                 val selected = kotlin.math.abs(band.q - preset) < 0.005
                 SmallButton(formatPeqValue(preset), { actions.setQ(preset) }, Modifier.weight(1f).fillMaxHeight(), selected)
@@ -195,7 +203,7 @@ private fun FilterActionsRow(holder: PeqStateHolder, index: Int, band: Parametri
         moreMenu = false
         holder.apply(result)
     }
-    Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(TargetGap),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             SmallButton("Move / copy to…", { copyMenu = true }, Modifier.fillMaxSize())
@@ -230,7 +238,7 @@ private fun FilterActionsRow(holder: PeqStateHolder, index: Int, band: Parametri
                 }
             }
         }
-        Box(Modifier.width(36.dp).fillMaxHeight()) {
+        Box(Modifier.width(56.dp).fillMaxHeight()) {
             SmallButton("⋯", { moreMenu = true }, Modifier.fillMaxSize())
             GlassMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                 GlassItem("Duplicate", onClick = { run(PeqBandEditor.duplicateFilter(holder.peqState, scope, index)) })
@@ -255,19 +263,19 @@ private fun FilterActionsRow(holder: PeqStateHolder, index: Int, band: Parametri
 private fun HeaderButton(glyph: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.width(32.dp).height(32.dp).alpha(if (enabled) 1f else .4f).clip(RoundedCornerShape(8.dp)).background(PeqControlFill)
+        Modifier.size(HeaderButtonSize).alpha(if (enabled) 1f else .4f).clip(RoundedCornerShape(8.dp)).background(PeqControlFill)
             .clickable(interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
             .bmwFocusRing(source)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Text(glyph, color = PeqControlText, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(glyph, color = PeqControlText, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
 private fun Segmented(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(8.dp)).background(PeqValueFill).padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier.clip(RoundedCornerShape(8.dp)).background(PeqValueFill).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         content = content,
     )
 }
@@ -301,7 +309,7 @@ private fun SmallButton(label: String, onClick: () -> Unit, modifier: Modifier =
             .semantics { this.selected = selected },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (selected) PeqControlText else PeqMutedText, fontSize = 12.sp, maxLines = 1)
+        Text(label, color = if (selected) PeqControlText else PeqMutedText, fontSize = 14.sp, maxLines = 1)
     }
 }
 

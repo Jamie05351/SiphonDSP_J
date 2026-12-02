@@ -90,7 +90,8 @@ internal fun SidebarMorph(
 
                     drawRect(FaciaColour)
                     drawContentWindow(window, styles[selected.coerceIn(0, styles.lastIndex)].first, alpha = ((p - WindowStart) / (1f - WindowStart)).coerceIn(0f, 1f))
-                    drawChainScreen(screen, corner, signal)
+                    // The ring thickens from the front page's hairline to the sidebar's rim as it lands.
+                    drawChainScreen(screen, corner, signal, rim = FastOutSlowInEasing.transform(p))
 
                     // Each line leaves a tile's right-middle (then bottom-middle) and enters the next
                     // one's left-middle (then top-middle), so the lines swing round as the tiles fold.
