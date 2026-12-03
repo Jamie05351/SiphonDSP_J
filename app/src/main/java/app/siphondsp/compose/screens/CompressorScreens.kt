@@ -2,6 +2,8 @@ package app.siphondsp.compose.screens
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import app.siphondsp.compose.controls.ArtSideColumnWidth
+import app.siphondsp.compose.controls.ArtSideLabelWidth
 import app.siphondsp.compose.controls.BmwSegmentedControl
 import app.siphondsp.compose.controls.DspColors
 import app.siphondsp.dsp.MbcBandPreset
@@ -171,7 +173,8 @@ private fun MbcMasterControls(dsp: BmwDspState, row: MasterRow) {
         checked = dsp.isOn(NativeBmwDspValues.INDEX_MBC_ENABLED),
         onCheckedChange = { dsp.commit(NativeBmwDspValues.INDEX_MBC_ENABLED, if (it) 1f else 0f) },
     )
-    DspArtSlider(dsp, "Mix", NativeBmwDspValues.INDEX_MBC_MIX, 0f..100f, 1f, "%", DefaultSliderAccent, row(132, 48))
+    DspArtSlider(dsp, "Mix", NativeBmwDspValues.INDEX_MBC_MIX, 0f..100f, 1f, "%", DefaultSliderAccent, row(132, 48),
+        labelWidth = ArtSideLabelWidth)
     Box(row(196, 22), contentAlignment = Alignment.BottomStart) {
         ArtLabel("BAND SPLITS", color = Color.White.copy(alpha = 0.55f), size = 13.sp)
     }
@@ -180,6 +183,7 @@ private fun MbcMasterControls(dsp: BmwDspState, row: MasterRow) {
         DspArtSlider(
             dsp, "Bands ${i + 1} | ${i + 2}", NativeBmwDspValues.INDEX_MBC_XO_0 + i,
             CompressorSurfaceMath.splitStepRange(slots, i), 1f, "Hz", Color(MbcBandColors[i]), row(222 + i * 58, 48),
+            labelWidth = ArtSideLabelWidth,
         )
     }
 }
@@ -668,12 +672,12 @@ private const val BandColumnWidth = 333
 private const val BandWidth = BandRightX + BandColumnWidth - BandLeftX
 private const val BandTop = 92
 
-// Master page layout, the same as the Crossovers pages: the graph from x 168, then the 333dp
-// controls column ending at x 1250.
+// Master page layout, the same as the Crossovers pages: the graph from x 168, then the controls
+// column (ArtSideColumnWidth) ending at x 1250, 30dp after the graph.
+private const val MasterColumnWidth = ArtSideColumnWidth
+private const val MasterControlX = 1250 - MasterColumnWidth
 private const val MasterGraphX = 168
-private const val MasterGraphWidth = 719
-private const val MasterControlX = 917
-private const val MasterColumnWidth = 333
+private const val MasterGraphWidth = MasterControlX - 30 - MasterGraphX
 
 private class BusColumn(val title: String, val accent: Int, val enabled: Int, val threshold: Int, val release: Int)
 

@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.siphondsp.compose.controls.ArtSideColumnWidth
+import app.siphondsp.compose.controls.ArtSideLabelWidth
 import app.siphondsp.compose.controls.ArtGroupHeader
 import app.siphondsp.compose.controls.ArtLabel
 import app.siphondsp.compose.controls.ArtLabelSize
@@ -221,8 +223,8 @@ private fun AllPassSection(
             minHeight = 40.dp,
         )
     }
-    DspArtSlider(dsp, "Frequency", base + 2, freqRange, freqStep, "Hz", color, row(104, 48))
-    DspArtSlider(dsp, "Q", base + 3, 0.1f..30f, 0.01f, "", color, row(164, 48))
+    DspArtSlider(dsp, "Frequency", base + 2, freqRange, freqStep, "Hz", color, row(104, 48), labelWidth = SectionLabelWidth)
+    DspArtSlider(dsp, "Q", base + 3, 0.1f..30f, 0.01f, "", color, row(164, 48), labelWidth = SectionLabelWidth)
 }
 
 /**
@@ -241,13 +243,14 @@ private fun setEnabled(dsp: BmwDspState, base: Int, freqRange: ClosedFloatingPoi
 }
 
 // Head-unit layout, in the 1280x480 editor's dp, matching the Crossovers pages: the graph from
-// x 168 (under the output selectors), then the 333dp controls column ending at x 1250.
+// x 168 (under the output selectors), then the controls column (ArtSideColumnWidth) ending at
+// x 1250, 30dp after the graph.
+private const val ControlColumnWidth = ArtSideColumnWidth
+private const val ControlX = 1250 - ControlColumnWidth
 private const val GraphX = 168
-private const val GraphWidth = 719
+private const val GraphWidth = ControlX - 30 - GraphX
 private const val GraphTop = 120
 private const val GraphHeight = 260
-private const val ControlX = 917
-private const val ControlColumnWidth = 333
 private const val SelectorTop = 68
 private const val TitleTop = 72
-private val SectionLabelWidth = 150.dp
+private val SectionLabelWidth = ArtSideLabelWidth
