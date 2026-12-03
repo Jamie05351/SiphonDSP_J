@@ -80,7 +80,7 @@ fun DspPagerArrows(pagerState: PagerState, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         Row(
             modifier = Modifier
-                .padding(top = 25.dp, end = endInset)
+                .padding(end = endInset)
                 .drawBehind { drawSegmentTrack(rimColor = accent, fillAlpha = FillAlpha) }
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,

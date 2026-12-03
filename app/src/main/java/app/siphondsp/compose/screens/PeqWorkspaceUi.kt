@@ -217,7 +217,7 @@ internal fun PeqIconButton(glyph: String, description: String, onClick: () -> Un
     }
 }
 
-// The PEQ's compact toolbar line (the standard is 69 dp) and its controls' height.
+// The compact toolbar line (now the standard for every workspace) and its controls' height.
 internal val PeqToolbarHeight = 52.dp
 private val PeqToolbarControlHeight = 36.dp
 // The content's inset from the window's rim, as the other workspaces' panels sit.

@@ -41,8 +41,8 @@ import app.siphondsp.view.DspRail
  * - [content] in the window below the toolbar line, out to the screen's right and bottom edges.
  *
  * @param showStatusStrip false on the PEQ, whose scope row takes the whole toolbar line.
- * @param toolbarHeight the toolbar line's height; null for the standard one. The PEQ uses a
- *   compact line so its graph gets the height, with the back arrow centred in it.
+ * @param toolbarHeight the toolbar line's height; null for the standard compact one, with the
+ *   back arrow centred in it.
  */
 @Composable
 fun DspWorkspaceScaffold(
@@ -58,8 +58,8 @@ fun DspWorkspaceScaffold(
     val navigator = LocalAppNavigator.current
     val standardToolbar = dimensionResource(R.dimen.dsp_workspace_toolbar_height)
     val toolbarHeight = toolbarHeight ?: standardToolbar
-    // The arrow's standard spot, or centred in a compact line.
-    val arrowY = if (toolbarHeight == standardToolbar) 25.dp else (toolbarHeight - 44.dp) / 2
+    // The arrow, centred in the line.
+    val arrowY = (toolbarHeight - 44.dp) / 2
     val navInset = dimensionResource(R.dimen.dsp_toolbar_nav_inset)
     val destinations = remember { DspDestination.entries.filter { it.showInPrimaryNav } }
 
@@ -107,7 +107,8 @@ fun DspWorkspaceScaffold(
                 DspStatusStrip(
                     onOpen = { navigator.openWorkspace(it) },
                     onOpenTruth = { navigator.open(Routes.NATIVE_TRUTH) },
-                    top = arrowY,
+                    // Centred in the line, level with the arrow.
+                    top = 0.dp,
                     modifier = Modifier
                         .padding(start = actionsStart)
                         .fillMaxHeight()
