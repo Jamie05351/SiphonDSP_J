@@ -335,12 +335,26 @@ class DspEngine(val context: Context) : AutoCloseable {
     /**
      * Processes [sampleCount] interleaved stereo samples of the direct [buffer] in place. False
      * when bypassed (disabled or no native handle) or native refused the buffer; the buffer then
-     * holds its input unchanged, so it can be played as it is.
+     * holds its input unchanged. Only a deliberate bypass ([enabled] false) may be played as it
+     * is: the audio loop silences any other refusal (see RefusedBufferGuard).
+     *
+     * [startStream]: this buffer starts a new stream (see [notifyStreamStart]). The notification
+     * goes to the same handle that processes the buffer, under the same hold of the handle lock,
+     * so a handle created between a separate notify (a no-op without a handle) and this call can't
+     * take the buffer without a state reset and fade-in. Natively it is one flag the next
+     * processed buffer consumes, so repeating it across refused buffers resets nothing twice.
      */
-    fun processDirect(buffer: ByteBuffer, sampleCount: Int, encoding: AudioEncoding): Boolean =
+    fun processDirect(
+        buffer: ByteBuffer,
+        sampleCount: Int,
+        encoding: AudioEncoding,
+        startStream: Boolean = false,
+    ): Boolean =
         handleLock.read {
             val current = handle
-            enabled && current != 0L && NativeDsp.processDirect(
+            if (!enabled || current == 0L) return@read false
+            if (startStream) NativeDsp.notifyStreamStart(current)
+            NativeDsp.processDirect(
                 current,
                 buffer,
                 sampleCount,

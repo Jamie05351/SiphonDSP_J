@@ -75,6 +75,7 @@ internal class StartupAudioDiagnostics private constructor(
     private var dspCalls = 0L
     private var firstDspAtMs = -1L
     private var processedSamples = 0L
+    private var refusedBuffers = 0L
     private var nativeHandleSeen = nativeHandleReadyAtStart
     private var bypassSeen = false
     private var dspFailure: String? = null
@@ -189,6 +190,13 @@ internal class StartupAudioDiagnostics private constructor(
         processedSamples += processCount.toLong()
     }
 
+    /** A buffer the engine refused (played as silence). */
+    @Synchronized
+    fun recordDspRefused() {
+        if (!isActive()) return
+        refusedBuffers++
+    }
+
     @Synchronized
     fun recordDspFailure(error: Throwable) {
         if (!isActive()) return
@@ -256,7 +264,7 @@ internal class StartupAudioDiagnostics private constructor(
                 "projection=%s nativeHandleStart=%s nativeHandleSeen=%s generator=%s idle=%s " +
                 "recorderCreated=%s recorderState=%s recordingState=%s recorderStarted=%s recorderRate=%s " +
                 "reads=%s successfulReads=%s zeroReads=%s firstReadMs=%s firstReadCount=%s minRead=%s maxRead=%s readError=%s " +
-                "dspCalls=%s processedSamples=%s firstDspMs=%s bypassSeen=%s dspFailure=%s nonFiniteOutput=%s " +
+                "dspCalls=%s processedSamples=%s refusedBuffers=%s firstDspMs=%s bypassSeen=%s dspFailure=%s nonFiniteOutput=%s " +
                 "trackCreated=%s trackState=%s playState=%s trackPlaying=%s trackRate=%s " +
                 "writes=%s successfulWrites=%s zeroWrites=%s firstWriteMs=%s firstWriteCount=%s writeError=%s " +
                 "nonZeroInput=%s nonZeroOutput=%s result=%s",
@@ -264,7 +272,7 @@ internal class StartupAudioDiagnostics private constructor(
             mediaProjectionReady, nativeHandleReadyAtStart, nativeHandleSeen, measurementGeneratorAtStart, processorIdleAtStart,
             recorderCreated, recorderState, recorderRecordingState, recorderStarted, recorderSampleRate,
             readCalls, successfulReads, zeroReads, firstReadMs, firstReadCount, minRead, maxReadCount, lastReadError,
-            dspCalls, processedSamples, firstDspMs, bypassSeen, dspFailure, nonFiniteOutput,
+            dspCalls, processedSamples, refusedBuffers, firstDspMs, bypassSeen, dspFailure, nonFiniteOutput,
             trackCreated, trackState, trackPlayState, trackPlaying, trackSampleRate,
             writeCalls, successfulWrites, zeroWrites, firstWriteMs, firstWriteCount, lastWriteError,
             nonZeroInput, nonZeroOutput, result,
