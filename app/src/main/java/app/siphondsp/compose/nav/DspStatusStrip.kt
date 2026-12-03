@@ -88,9 +88,16 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
     val selfTest by rememberSelfTestState()
     var badge by remember { mutableStateOf(DspHealthBadge.evaluate(RootlessAudioProcessorService.pipelineRuntimeSnapshot())) }
     var pending by remember { mutableStateOf(false) }
+    // What a pending edit will install. A preset, profile, revert or backup restore replaces the
+    // stored config without a NativeBmwDspUpdated, so those reload it from disk (as HomeRoute does).
     val saved by produceState(remember(context) { NativeBmwDspValues.load(context) }) {
-        AppEvents.of<AppEvent.NativeBmwDspUpdated>().collect { event ->
-            if (event.values.size == NativeBmwDspValues.SIZE) value = event.values.copyOf()
+        AppEvents.flow.collect { event ->
+            when (event) {
+                is AppEvent.NativeBmwDspUpdated ->
+                    if (event.values.size == NativeBmwDspValues.SIZE) value = event.values.copyOf()
+                AppEvent.PresetLoaded, AppEvent.BackupRestored -> value = NativeBmwDspValues.load(context)
+                else -> Unit
+            }
         }
     }
     LaunchedEffect(Unit) {
