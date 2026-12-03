@@ -2,6 +2,8 @@
 
 #include "NativeBmwDspSchema.h"
 
+#include <complex>
+
 using namespace nbtest;
 namespace sch = nbschema;
 
@@ -234,4 +236,54 @@ TEST_CASE("silence holds the match instead of chasing it") {
     INFO("before ", before, " dB, after 4 s of silence ", m.matchDb, " dB");
     CHECK(m.valid == 1.f);
     CHECK(std::fabs(m.matchDb - before) < 0.05);
+}
+
+TEST_CASE("measurement starting mid-bypass takes the input out at once") {
+    auto cfg = defaultConfig();
+    NativeBmwDspProcessor proc;
+    started(proc, cfg);
+    std::size_t pos = 0;
+    run(proc, {1000.0}, 0.05, 2 * kSecond, pos);
+    proc.setCompareBypass(true);
+    run(proc, {1000.0}, 0.05, kSecond / 4, pos);
+    REQUIRE(meter(proc).mix == 1.f);
+    cfg[sch::kMeasurementNeutral] = 1.f;
+    REQUIRE(proc.configure(cfg.data(), cfg.size()));
+    run(proc, {1000.0}, 0.05, 64, pos);
+    CHECK(meter(proc).mix == 0.f);
+    CHECK(meter(proc).requested == 0.f);
+}
+
+TEST_CASE("the meters are BS.1770 K-weighted") {
+    // Dry a 100 Hz tone, wet a 4 kHz tone at the same amplitude: the match is the K-weighting's
+    // response at 4 kHz over 100 Hz, which only a correct filter gets right (a gain error at one
+    // frequency cancels; a shape error doesn't). Checked against the standard's own 48 kHz
+    // coefficients (BS.1770-4, Table 1 and 2).
+    auto response = [](double f) {
+        const std::complex<double> z1 = std::polar(1.0, -2.0 * kPi * f / 48000.0), z2 = z1 * z1;
+        const auto shelf = (1.53512485958697 - 2.69169618940638 * z1 + 1.19839281085285 * z2) /
+                           (1.0 - 1.69065929318241 * z1 + 0.73248077421585 * z2);
+        const auto hp = (1.0 - 2.0 * z1 + z2) / (1.0 - 1.99004745483398 * z1 + 0.99007225036621 * z2);
+        return std::abs(shelf * hp);
+    };
+    for (double f : {100.0, 1000.0, 2000.0, 4000.0, 10000.0}) {
+        NativeBmwDsp::CompareStage stage;
+        stage.setSampleRate(48000.f);
+        const std::size_t frames = 4 * kSecond;
+        auto raw = tones({100.0}, 0.1, frames);
+        auto wet = tones({f}, 0.1, frames);
+        std::vector<float> l(frames), r(frames);
+        for (std::size_t i = 0; i < frames; ++i) {
+            l[i] = wet[2 * i];
+            r[i] = wet[2 * i + 1];
+        }
+        for (std::size_t at = 0; at < frames; at += 256) {
+            stage.process(raw.data() + 2 * at, l.data() + at, r.data() + at, 256, true);
+        }
+        float v[NativeBmwDsp::CompareStage::kMeterSize];
+        stage.read(v, NativeBmwDsp::CompareStage::kMeterSize);
+        const double expected = 20.0 * std::log10(response(f) / response(100.0));
+        INFO(f, " Hz: match ", v[3], " dB, BS.1770 ", expected, " dB");
+        CHECK(std::fabs(v[3] - expected) < 0.05);
+    }
 }

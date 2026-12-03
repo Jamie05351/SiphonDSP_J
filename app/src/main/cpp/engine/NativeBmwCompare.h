@@ -82,8 +82,10 @@ public:
     // allowed: false while measuring (measurement neutral, the generator): the bypass stays off,
     // and the request is dropped.
     void process(const float* raw, float* l, float* r, std::size_t frames, bool allowed) {
-        if (!allowed && requested()) {
+        if (!allowed) {
             requested_.store(false, std::memory_order_relaxed);
+            // Out at once, not over the crossfade: none of the input may reach a measurement.
+            mix_ = 0.f;
         }
         double dryP = dryPower_, wetP = wetPower_;
         for (std::size_t i = 0; i < frames; ++i) {
@@ -195,30 +197,31 @@ private:
         return section(highPass_, s.s1b, s.s2b, shelved);
     }
 
-    // BS.1770-4's K-weighting, redesigned for any rate from its analogue prototypes (as
-    // pyloudnorm and libebur128 do): within 0.01 dB of the standard's 48 kHz coefficients.
+    // BS.1770-4's K-weighting, redesigned for any rate from its analogue prototypes as libebur128
+    // does (bilinear, with the shelf's band gain Vb = Vh^0.49967): at 48 kHz this is the standard's
+    // own coefficients. (An RBJ shelf on the same constants is up to 0.45 dB off.)
     void designKWeighting(double fs) {
         constexpr double kPi = 3.14159265358979323846;
         {
             const double f0 = 1681.974450955533, gainDb = 3.999843853973347, q = 0.7071752369554196;
-            const double a = std::pow(10.0, gainDb / 40.0), w0 = 2.0 * kPi * f0 / fs;
-            const double cw = std::cos(w0), alpha = std::sin(w0) / (2.0 * q), sa = 2.0 * std::sqrt(a) * alpha;
-            const double a0 = (a + 1) - (a - 1) * cw + sa;
-            shelf_.b0 = a * ((a + 1) + (a - 1) * cw + sa) / a0;
-            shelf_.b1 = -2 * a * ((a - 1) + (a + 1) * cw) / a0;
-            shelf_.b2 = a * ((a + 1) + (a - 1) * cw - sa) / a0;
-            shelf_.a1 = 2 * ((a - 1) - (a + 1) * cw) / a0;
-            shelf_.a2 = ((a + 1) - (a - 1) * cw - sa) / a0;
+            const double k = std::tan(kPi * f0 / fs);
+            const double vh = std::pow(10.0, gainDb / 20.0), vb = std::pow(vh, 0.4996667741545416);
+            const double a0 = 1.0 + k / q + k * k;
+            shelf_.b0 = (vh + vb * k / q + k * k) / a0;
+            shelf_.b1 = 2.0 * (k * k - vh) / a0;
+            shelf_.b2 = (vh - vb * k / q + k * k) / a0;
+            shelf_.a1 = 2.0 * (k * k - 1.0) / a0;
+            shelf_.a2 = (1.0 - k / q + k * k) / a0;
         }
         {
             const double f0 = 38.13547087602444, q = 0.5003270373238773;
-            const double w0 = 2.0 * kPi * f0 / fs, cw = std::cos(w0), alpha = std::sin(w0) / (2.0 * q);
-            const double a0 = 1 + alpha;
-            highPass_.b0 = (1 + cw) / 2 / a0;
-            highPass_.b1 = -(1 + cw) / a0;
-            highPass_.b2 = (1 + cw) / 2 / a0;
-            highPass_.a1 = -2 * cw / a0;
-            highPass_.a2 = (1 - alpha) / a0;
+            const double k = std::tan(kPi * f0 / fs);
+            const double a0 = 1.0 + k / q + k * k;
+            highPass_.b0 = 1.0;
+            highPass_.b1 = -2.0;
+            highPass_.b2 = 1.0;
+            highPass_.a1 = 2.0 * (k * k - 1.0) / a0;
+            highPass_.a2 = (1.0 - k / q + k * k) / a0;
         }
     }
 
