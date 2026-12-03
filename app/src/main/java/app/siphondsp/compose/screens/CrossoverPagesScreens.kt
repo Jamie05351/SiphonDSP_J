@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.siphondsp.R
+import app.siphondsp.compose.controls.ArtSideColumnWidth
+import app.siphondsp.compose.controls.ArtSideLabelWidth
 import app.siphondsp.compose.controls.ArtGroupHeader
 import app.siphondsp.compose.controls.DspColors
 import app.siphondsp.compose.controls.ArtLabelSize
@@ -121,16 +123,19 @@ fun CrossoverLowMidPage(
         DspArtSlider(
             dsp, LowLowpassLabel, NativeBmwDspValues.INDEX_LOW_CROSSOVER_FREQ, 80f..320f, 1f, "Hz", lowSlider,
             row(124, 48), mirrors = lowPair(NativeBmwDspValues.FIELD_CROSSOVER_FREQ),
+            labelWidth = ControlLabelWidth,
         )
         SlopeRow(lowCrossoverType, onLowType, row(176, 40))
         DspArtSlider(
             dsp, MidHighpassLabel, NativeBmwDspValues.INDEX_MID_CROSSOVER_FREQ, 60f..320f, 1f, "Hz", midSlider,
             row(220, 48), mirrors = midPair(NativeBmwDspValues.FIELD_CROSSOVER_FREQ),
+            labelWidth = ControlLabelWidth,
         )
         SlopeRow(midCrossoverType, onMidType, row(272, 40))
         DspArtSlider(
             dsp, subsonicLabel, NativeBmwDspValues.INDEX_SUBSONIC_FREQ, 20f..60f, 1f, "Hz", DefaultAccent,
             row(324, 48), mirrors = subsonicFreqMirror,
+            labelWidth = ControlLabelWidth,
         )
         // On/off and the slope in one row: LR4 (24 dB/oct, the original) or BW2 (12 dB/oct, half
         // the phase turn through the bass, a little less excursion protection).
@@ -140,8 +145,8 @@ fun CrossoverLowMidPage(
                 onCheckedChange = { on ->
                     dsp.commit(NativeBmwDspValues.INDEX_SUBSONIC_ENABLED, if (on) 1f else 0f, subsonicEnMirror)
                 },
-                // The 72dp pill leaves room for the selector in the 333dp column beside the 150dp
-                // label: 150 + 72 + 8 + 100 = 330.
+                // The 72dp pill leaves room for the selector in the 309dp column beside the 126dp
+                // label: 126 + 72 + 8 + 100 = 306.
                 contentDescription = "Subsonic",
             )
             Spacer(Modifier.width(8.dp))
@@ -198,11 +203,13 @@ fun CrossoverMidHighPage(
         DspArtSlider(
             dsp, MidLowpassLabel, ThreeWayCrossover.midLowpassIndex, 300f..8000f, 10f, "Hz", midSlider,
             row(120, 48), mirrors = ThreeWayCrossover.midLowpassMirrors,
+            labelWidth = ControlLabelWidth,
         )
         SlopeRow(midLowpassType, onMidLowpassType, row(172, 40))
         DspArtSlider(
             dsp, HighHighpassLabel, ThreeWayCrossover.highHighpassIndex, 1000f..8000f, 10f, "Hz", highSlider,
             row(220, 48), mirrors = ThreeWayCrossover.highHighpassMirrors,
+            labelWidth = ControlLabelWidth,
         )
         SlopeRow(highCrossoverType, onHighType, row(272, 40))
     }
@@ -242,8 +249,9 @@ fun CrossoverTiltPage(
         DspArtSlider(
             dsp, amount, NativeBmwDspValues.INDEX_TILT_AMOUNT, -6f * endGain..6f * endGain, 0.1f, "dB",
             tiltColor, row(132, 48), displayScale = endGain,
+            labelWidth = ControlLabelWidth,
         )
-        DspArtSlider(dsp, pivot, NativeBmwDspValues.INDEX_TILT_FREQ, 200f..2000f, 1f, "Hz", tiltColor, row(192, 48))
+        DspArtSlider(dsp, pivot, NativeBmwDspValues.INDEX_TILT_FREQ, 200f..2000f, 1f, "Hz", tiltColor, row(192, 48), labelWidth = ControlLabelWidth)
     }
 
     CrossoverPage(dsp, graphMode, onGraphModeChange, modifier, controls)
@@ -450,13 +458,13 @@ private fun SlopeRow(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier)
 }
 
 // Head-unit layout, in the 1280x480 editor's dp: the graph from x 168, then the controls column
-// ending at x 1250 -- a label column, then a stepper (96dp value box, 6dp gap, 81dp -/+). The
+// (ArtSideColumnWidth: a label column, then a stepper) ending at x 1250, 30dp after the graph. The
 // phone uses the same column width.
+private const val ControlColumnWidth = ArtSideColumnWidth
+private const val ControlX = 1250 - ControlColumnWidth
 private const val GraphX = 168
-private const val GraphWidth = 719
-private const val ControlX = 917
-private const val ControlColumnWidth = 333
-private val ControlLabelWidth = 150.dp
+private const val GraphWidth = ControlX - 30 - GraphX
+private val ControlLabelWidth = ArtSideLabelWidth
 private const val SplitWidth = 260
 
 private fun lowPair(field: Int) = intArrayOf(

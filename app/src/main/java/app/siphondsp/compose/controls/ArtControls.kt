@@ -46,6 +46,15 @@ import androidx.compose.ui.unit.sp
 fun artDp(x: Int, y: Int, w: Int, h: Int) = WorkspaceArt.Frac(x / 1280f, y / 480f, w / 1280f, h / 480f)
 
 val ArtLabelSize = 16.sp
+
+/**
+ * The controls column beside a graph (Crossovers, the MBC master page, All-pass), on the head unit
+ * and phones alike: a label column just wide enough for its longest label ("High highpass", about
+ * 117dp at [ArtLabelSize] bold), then a stepper (96dp value box, 6dp gap, 81dp -/+). Each page's
+ * graph takes the rest, so the column ends at x 1250 on the head unit as before.
+ */
+val ArtSideLabelWidth = 126.dp
+const val ArtSideColumnWidth = 126 + 96 + 6 + 81
 val ArtValueSize = 20.sp
 val ArtValueHeight = 48.dp
 private val ArtUnitSize = CarUi.MinText
