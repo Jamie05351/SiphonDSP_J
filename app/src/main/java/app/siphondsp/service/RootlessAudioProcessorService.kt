@@ -1114,6 +1114,8 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             // All zeros (allocateDirect clears it): the start-up priming block and the input
             // while the measurement generator runs.
             val silence = ByteBuffer.allocateDirect(bufferSizeBytes).order(ByteOrder.nativeOrder())
+            // Buffers the engine refused play as silence, never as captured (see RefusedBufferGuard).
+            val refusedGuard = RefusedBufferGuard()
             // Why the next stream start happens, for the stream-start log (Native DSP Truth).
             var startReason = "service start"
 
@@ -1323,19 +1325,42 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                 val inPeakDb = if (!logStart) 0f
                     else if (encoding == AudioEncoding.PcmShort) StreamStartLog.peakDb(audioShorts, processCount)
                     else StreamStartLog.peakDb(audioFloats, processCount)
+                // A deliberate bypass passes the buffer through as captured; anything else the
+                // engine refuses (no handle, native rejection) is silenced below.
+                val bypass = !engine.enabled
                 val processStart = System.nanoTime()
                 val processed = try {
-                    // In place; a bypassed or refused buffer is left as it was read and played as is.
-                    engine.processDirect(audio, processCount, encoding)
+                    // In place; a refused or bypassed buffer is left as it was read. Coming back from
+                    // refused buffers it is a new stream: the engine clears its state and fades in
+                    // (natively skipped while measuring) instead of stepping in at full level. The
+                    // notify rides on the same handle hold as the process (see processDirect).
+                    engine.processDirect(audio, processCount, encoding, startStream = refusedGuard.restartPending)
                 } catch (e: Throwable) {
                     diagnostics?.recordDspFailure(e)
                     throw e
                 }
                 val processNanos = System.nanoTime() - processStart
-                audioStats.recordProcess(processNanos, processCount / CHANNEL_COUNT, sampleRate)
                 tuning.reportWork(processNanos)
-                lastSuccessfulProcess = SystemClock.elapsedRealtime()
-                diagnostics?.recordDspSuccess(processCount)
+                if (processed || bypass) {
+                    audioStats.recordProcess(processNanos, processCount / CHANNEL_COUNT, sampleRate)
+                    lastSuccessfulProcess = SystemClock.elapsedRealtime()
+                    diagnostics?.recordDspSuccess(processCount)
+                    if (processed) {
+                        val run = refusedGuard.onProcessed()
+                        if (run > 0) Timber.i("DSP processing resumed after %d refused buffer(s)", run)
+                    }
+                } else {
+                    // Master volume, headroom and the limiter are all in the engine and the car's
+                    // volume is fixed at max: the raw capture would play at full scale.
+                    val firstOfRun = refusedGuard.onRefused(audio, silence, processCount * bytesPerSample)
+                    StreamStartLog.recordRefused()
+                    diagnostics?.recordDspRefused()
+                    if (firstOfRun) {
+                        val reason = if (engine.isNativeHandleReady()) RefusedBufferGuard.Reason.REJECTED
+                            else RefusedBufferGuard.Reason.NO_HANDLE
+                        Timber.w("DSP refused a buffer (%s); playing silence until it processes again", reason.label)
+                    }
+                }
                 if (logStart) {
                     val outPeakDb = if (encoding == AudioEncoding.PcmShort) StreamStartLog.peakDb(audioShorts, processCount)
                         else StreamStartLog.peakDb(audioFloats, processCount)
@@ -1704,6 +1729,9 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
 
         /** What the running engine reports it is running; null with no service or engine. */
         fun engineStatus(): app.siphondsp.model.debug.EngineStatus? = activeInstance?.engine?.engineStatus()
+
+        /** True while an edit waits for audio to flow before the engine installs it. */
+        fun engineConfigPending(): Boolean = activeInstance?.engine?.engineConfigPending() ?: false
 
         /** The measurement self-test on the running engine; null with no service. Blocking: off main. */
         fun runSelfTest(): app.siphondsp.model.debug.SelfTestReport? = activeInstance?.engine?.runSelfTest()

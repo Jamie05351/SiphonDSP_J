@@ -58,6 +58,19 @@ object StreamStartLog {
     @Volatile private var active: Slot? = null
     private var seqCounter = 0L
 
+    /**
+     * Buffers the engine refused (no handle, or native rejected them) since the app started, all
+     * played as silence. Counted outside the start windows too; a refused buffer inside one also
+     * shows there as not processed, with a silent output peak.
+     */
+    @Volatile var refusedBuffers = 0L
+        private set
+
+    /** Audio thread: one buffer the engine refused. */
+    fun recordRefused() {
+        refusedBuffers++
+    }
+
     /** Audio thread: whether the current buffer is still being recorded (peaks are worth taking). */
     val recording: Boolean get() = active?.let { it.count < BUFFERS } ?: false
 
