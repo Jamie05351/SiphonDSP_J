@@ -318,33 +318,30 @@ TEST_CASE("applyMeasurementNeutral leaves the saved config's own slots alone whe
     CHECK(out[sch::kMasterVolumeDb] == -20.f);  // never touched
 }
 
-TEST_CASE("engine status follows an edit while no audio flows") {
-    // An excluded app, or nothing playing: no buffer ever arrives to install the edit, and the
-    // toolbar's stage readout (this status) must still show what was switched, not the old state.
+TEST_CASE("an edit is pending until a buffer installs it") {
+    // With no audio flowing the engine doesn't install edits (that is the audio thread's work); the
+    // toolbar then shows the saved settings while configPending() says the status predates them.
     auto c = defaultConfig();
     c[sch::kMbcEnabled] = 1.f;
-    c[sch::kMasterLimiterEnabled] = 1.f;
     NativeBmwDspProcessor p;
     p.setSampleRate(kSampleRate);
+    CHECK_FALSE(p.configPending());
     REQUIRE(p.configure(c.data(), c.size()));
-    auto s = status(p);
-    REQUIRE(s[0] == 1.f);
-    const auto on = static_cast<std::uint32_t>(s[1]);
-    CHECK((on & bit(sch::kStageMbc)) != 0);
-    CHECK((on & bit(sch::kStageMasterLimiter)) != 0);
+    CHECK(p.configPending());
+    std::vector<float> buf(2 * 256, 0.f);
+    p.process(buf.data(), buf.size());
+    CHECK_FALSE(p.configPending());
+    CHECK((static_cast<std::uint32_t>(status(p)[1]) & bit(sch::kStageMbc)) != 0);
 
     c[sch::kMbcEnabled] = 0.f;
-    c[sch::kMasterLimiterEnabled] = 0.f;
     REQUIRE(p.configure(c.data(), c.size()));
-    s = status(p);
-    const auto off = static_cast<std::uint32_t>(s[1]);
-    CHECK((off & bit(sch::kStageMbc)) == 0);
-    CHECK((off & bit(sch::kStageMasterLimiter)) == 0);
-    CHECK(s[7] == 0.f);  // no MBC bands compressing
+    CHECK(p.configPending());
+    CHECK((static_cast<std::uint32_t>(status(p)[1]) & bit(sch::kStageMbc)) != 0);  // not installed yet
+    p.process(buf.data(), buf.size());
+    CHECK_FALSE(p.configPending());
+    CHECK((static_cast<std::uint32_t>(status(p)[1]) & bit(sch::kStageMbc)) == 0);
 
-    // The PEQ the same way.
     double full[5] = {1000.0, 3.0, 0.7, 0.0, 0.0};
-    const auto before = s[13];
     REQUIRE(p.configurePeq(true, 0.f, full, 5, nullptr, 0, nullptr, 0, nullptr, 0));
-    CHECK(status(p)[13] > before);
+    CHECK(p.configPending());
 }

@@ -29,7 +29,15 @@ import app.siphondsp.compose.dialogs.AppDialogs
 import app.siphondsp.compose.state.SelfTestState
 import app.siphondsp.compose.state.rememberEngineStatus
 import app.siphondsp.compose.state.rememberSelfTestState
+import androidx.compose.runtime.produceState
+import app.siphondsp.compose.state.ENGINE_STATUS_POLL_MS
 import app.siphondsp.model.DspStage
+import app.siphondsp.model.MeasurementNeutral
+import app.siphondsp.model.NativeBmwDspValues
+import app.siphondsp.model.ThreeWayCrossover
+import app.siphondsp.model.debug.EngineStatus
+import app.siphondsp.utils.AppEvent
+import app.siphondsp.utils.AppEvents
 import app.siphondsp.service.AudioHealthLog
 import app.siphondsp.service.DspHealthBadge
 import app.siphondsp.service.RootlessAudioProcessorService
@@ -64,8 +72,10 @@ private val WorstCaseCells = listOf(
  * cell shows the self-test's verdict (✓ verified, ✗ something still alters the signal, … testing)
  * and opens Native DSP Truth.
  *
- * Every one of those is what the native engine reports it is running ([rememberEngineStatus]),
- * never the saved settings: with no engine running they read "—".
+ * Every one of those is what the native engine reports it is running ([rememberEngineStatus]):
+ * with no engine running they read "—". The exception is an edit the engine hasn't installed yet
+ * (it installs edits at the start of an audio buffer, so with nothing playing, or only an excluded
+ * app, it waits): while one is pending, the stage cells read the saved settings it will install.
  *
  * A last cell shows the audio path's health (DSP ok / idle / starting / recovering / NO AUDIO /
  * DSP off), polled once a second; tapping it opens the details -- reason, underruns, recoveries,
@@ -77,6 +87,18 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
     val status by rememberEngineStatus()
     val selfTest by rememberSelfTestState()
     var badge by remember { mutableStateOf(DspHealthBadge.evaluate(RootlessAudioProcessorService.pipelineRuntimeSnapshot())) }
+    var pending by remember { mutableStateOf(false) }
+    val saved by produceState(remember(context) { NativeBmwDspValues.load(context) }) {
+        AppEvents.of<AppEvent.NativeBmwDspUpdated>().collect { event ->
+            if (event.values.size == NativeBmwDspValues.SIZE) value = event.values.copyOf()
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            pending = RootlessAudioProcessorService.engineConfigPending()
+            delay(ENGINE_STATUS_POLL_MS)
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -101,7 +123,8 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
 
     // Level with the back arrow, which sits [top] down the toolbar line.
     Row(modifier.padding(top = top), verticalAlignment = Alignment.CenterVertically) {
-        val engine = status
+        // An edit still waiting to be installed: show what it will install, not the stale status.
+        val engine = status?.let { if (pending) it.withPending(saved) else it }
         val sp = fontSize.value
         val xover = when (val ways = engine?.crossoverWays) {
             null -> "Xover —"
@@ -169,6 +192,30 @@ private fun Cell(text: String, color: Color, sp: Float, onClick: () -> Unit) {
 @Composable
 private fun Separator(sp: Float) {
     Text("·", color = SeparatorColor, fontSize = sp.sp, modifier = Modifier.padding(horizontal = 2.dp))
+}
+
+/**
+ * [this] with the toolbar's stages (crossover, Tilt, MBC, master limiter) as [values] will set
+ * them. Measurement neutral overrides stages in the engine; while it is on, the engine's own
+ * report is kept.
+ */
+private fun EngineStatus.withPending(values: FloatArray): EngineStatus {
+    if (values.size != NativeBmwDspValues.SIZE || measurementNeutral || MeasurementNeutral.isOn(values)) return this
+    fun on(index: Int) = values[index] >= .5f
+    val stages = activeStages.toMutableSet()
+    fun mark(stage: DspStage, active: Boolean) { if (active) stages += stage else stages -= stage }
+    mark(DspStage.TILT, on(NativeBmwDspValues.INDEX_TILT_ENABLED))
+    mark(DspStage.MBC, on(NativeBmwDspValues.INDEX_MBC_ENABLED))
+    mark(DspStage.MASTER_LIMITER, on(NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED))
+    return copy(
+        activeStages = stages,
+        crossoverWays = when {
+            on(NativeBmwDspValues.INDEX_CROSSOVER_BYPASS) -> 0
+            ThreeWayCrossover.isEnabled(values) -> 3
+            else -> 2
+        },
+        limiterThresholdDb = values[NativeBmwDspValues.INDEX_MASTER_LIMITER_THRESHOLD],
+    )
 }
 
 private fun formatDb(value: Float): String =

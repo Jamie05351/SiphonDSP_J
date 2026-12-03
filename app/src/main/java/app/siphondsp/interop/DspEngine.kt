@@ -264,6 +264,9 @@ class DspEngine(val context: Context) : AutoCloseable {
     fun engineStatus(): EngineStatus? =
         EngineStatus.parse(withMeterHandle<FloatArray?>(null) { NativeDsp.getEngineStatus(it) })
 
+    /** True while an edit waits for the next audio buffer to install it ([engineStatus] predates it). */
+    fun engineConfigPending(): Boolean = withMeterHandle(false) { NativeDsp.isConfigPending(it) }
+
     /**
      * Runs the measurement self-test on an offline copy of the running chain. Blocking (about a
      * second): off the main thread. Only the source copy is taken under the handle lock.
