@@ -500,6 +500,9 @@ void NativeBmwDspProcessor::processBackStages(std::size_t frames) {
     if (deepBassStrength_ == 0.f && strengthTarget > 0.f) {
         deepBass_.clear();
     }
+    // Deep bass's lift is part of the tuning's loudness: the A/B bypass's match includes it.
+    const bool meterLift = compare_.liftLive();
+    bool deepBassRan = false;
     for (std::size_t i = 0; i < frames; ++i) {
         masterGain_ = NativeBmwDsp::rampToward(masterGain_, masterGainTarget_, masterRampCoef_);
         float oL = L[i] * masterGain_, oR = R[i] * masterGain_;
@@ -511,7 +514,12 @@ void NativeBmwDspProcessor::processBackStages(std::size_t frames) {
             retuneDeepBass();
         }
         if (deepBassStrength_ > 0.f) {
+            const float inL = oL, inR = oR;
             deepBass_.process(oL, oR);
+            if (meterLift) {
+                compare_.meterLift(inL, inR, oL, oR);
+            }
+            deepBassRan = true;
         }
         // Deliberate final-output swap -- DO NOT REMOVE OR "FIX" THIS.
         // The target vehicle's factory speaker wiring harness is physically reversed (L/R swapped
@@ -526,6 +534,7 @@ void NativeBmwDspProcessor::processBackStages(std::size_t frames) {
         L[i] = oR;
         R[i] = oL;
     }
+    compare_.endLift(deepBassRan);
     profiler_.lap(P::VolumeDeepBass);
 }
 

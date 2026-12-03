@@ -124,6 +124,7 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             compare = if (RootlessAudioProcessorService.readNativeBmwMeter(NativeDsp.METER_COMPARE, meter)) {
                 CompareState(
                     on = meter[NativeDsp.COMPARE_REQUESTED] >= .5f,
+                    engaged = meter[NativeDsp.COMPARE_ENGAGED] >= .5f,
                     matchDb = meter[NativeDsp.COMPARE_MATCH_DB].takeIf { meter[NativeDsp.COMPARE_MATCH_VALID] >= .5f },
                 )
             } else null
@@ -194,7 +195,7 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             AbCell(state, sp) {
                 val on = !state.on
                 RootlessAudioProcessorService.setCompareBypass(on)
-                compare = state.copy(on = on)
+                compare = state.copy(on = on, engaged = false)
             }
         }
         Separator(sp)
@@ -219,23 +220,26 @@ private fun StageCell(label: String, on: Boolean?, value: String?, sp: Float, on
     Cell(text, if (on == true) OnColor else OffColor, sp, onClick)
 }
 
-/** The A/B bypass as last read: [on] switched on; [matchDb] the level it plays at, null until measured. */
-private data class CompareState(val on: Boolean, val matchDb: Float?)
+/** The A/B bypass as last read. [on]: the switch (the engine drops it while measuring). [engaged]:
+ *  the untuned input is playing (on, with a loudness match to play it at). [matchDb]: that level,
+ *  null until measured. */
+private data class CompareState(val on: Boolean, val engaged: Boolean, val matchDb: Float?)
 
-/** "A/B" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays. A full
- *  44 dp tall target: it's tapped back and forth while listening, in a car. */
+/** "A/B" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays;
+ *  "Bypass …" unoutlined while it's switched on but still waiting for a match (the tuned chain is
+ *  still playing). A full 44 dp tall target: it's tapped back and forth while listening, in a car. */
 @Composable
 private fun AbCell(state: CompareState, sp: Float, onClick: () -> Unit) {
     val db = state.matchDb
     val text = if (!state.on) "A/B"
-        else if (db == null) "Bypass …"
+        else if (!state.engaged || db == null) "Bypass …"
         else "Bypass ${if (db > 0f) "+" else ""}${formatDb((db * 10f).roundToInt() / 10f)} dB"
-    val color = if (state.on) WarnColor else OnColor
+    val color = if (state.engaged) WarnColor else if (state.on) OffColor else OnColor
     Box(
         Modifier
             .heightIn(min = 44.dp)
             .clickable(onClick = onClick)
-            .then(if (state.on) Modifier.border(1.5.dp, color, RoundedCornerShape(6.dp)) else Modifier)
+            .then(if (state.engaged) Modifier.border(1.5.dp, color, RoundedCornerShape(6.dp)) else Modifier)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {

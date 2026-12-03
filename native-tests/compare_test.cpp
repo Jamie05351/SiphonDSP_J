@@ -125,9 +125,66 @@ TEST_CASE("measurement holds the bypass off") {
     std::size_t refPos = 0, pos = 0;
     const auto a = run(ref, {100.0, 4000.0}, 0.05, kSecond, refPos);
     const auto b = run(proc, {100.0, 4000.0}, 0.05, kSecond, pos);
-    CHECK(meter(proc).requested == 1.f);
+    // The request is dropped, not held: turning measurement off later doesn't bring it back.
+    CHECK(meter(proc).requested == 0.f);
     CHECK(meter(proc).engaged == 0.f);
     CHECK(a == b);
+}
+
+TEST_CASE("the generator drops the request too") {
+    auto cfg = defaultConfig();
+    cfg[sch::kMeasGenType] = 1.f;
+    NativeBmwDspProcessor proc;
+    started(proc, cfg);
+    std::size_t pos = 0;
+    run(proc, {1000.0}, 0.05, kSecond, pos);
+    proc.setCompareBypass(true);
+    run(proc, {1000.0}, 0.05, kSecond / 4, pos);
+    CHECK(meter(proc).requested == 0.f);
+    CHECK(meter(proc).engaged == 0.f);
+    CHECK(meter(proc).mix == 0.f);
+}
+
+TEST_CASE("switched on before there is a match, the tuned chain keeps playing") {
+    auto cfg = defaultConfig();
+    NativeBmwDspProcessor ref, proc;
+    started(ref, cfg);
+    started(proc, cfg);
+    proc.setCompareBypass(true);
+    // Silence first: no match to play the input at.
+    std::vector<float> silenceA(2 * kSecond, 0.f), silenceB(2 * kSecond, 0.f);
+    ref.process(silenceA.data(), silenceA.size());
+    proc.process(silenceB.data(), silenceB.size());
+    CHECK(meter(proc).requested == 1.f);
+    CHECK(meter(proc).engaged == 0.f);
+    CHECK(meter(proc).valid == 0.f);
+    CHECK(silenceA == silenceB);
+    // Music arrives: once there's a match, the bypass comes in.
+    std::size_t pos = 0;
+    run(proc, {1000.0}, 0.05, kSecond / 4, pos);
+    CHECK(meter(proc).valid == 1.f);
+    CHECK(meter(proc).engaged == 1.f);
+    CHECK(meter(proc).mix == 1.f);
+}
+
+TEST_CASE("deep bass's lift is in the match") {
+    // A 40 Hz tone at -20 dB volume with deep bass at full strength: deep bass lifts it, and the
+    // bypass (deep bass ramped out) plays at the same loudness.
+    auto cfg = defaultConfig();
+    cfg[sch::kMasterVolumeDb] = -20.f;
+    cfg[sch::kDeepBassEnabled] = 1.f;
+    cfg[sch::kDeepBassStrength] = 100.f;
+    NativeBmwDspProcessor proc;
+    started(proc, cfg);
+    std::size_t pos = 0;
+    run(proc, {40.0}, 0.05, 4 * kSecond, pos);
+    const double tuned = linToDb(channelMagnitudeAt(run(proc, {40.0}, 0.05, kWindow, pos), 0, 40.0));
+    proc.setCompareBypass(true);
+    run(proc, {40.0}, 0.05, kSecond, pos);
+    const double bypass = linToDb(channelMagnitudeAt(run(proc, {40.0}, 0.05, kWindow, pos), 0, 40.0));
+    INFO("tuned ", tuned, " dB, bypass ", bypass, " dB, match ", meter(proc).matchDb, " dB");
+    CHECK(meter(proc).engaged == 1.f);
+    CHECK(std::fabs(tuned - bypass) < 0.5);
 }
 
 TEST_CASE("switching crossfades without a step, and off is the tuned output exactly") {
