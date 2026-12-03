@@ -21,23 +21,30 @@ object WorkspaceArt {
 
     class Frac(val x: Float, val y: Float, val w: Float, val h: Float)
 
+    /** The toolbar line's height when the screens' rects were authored (the old 69dp line). Content
+     *  pages stretch y from here to the current line; see [WorkspaceArtScope]. */
+    const val AUTHORED_TOOLBAR_DP = 69f
+
+    /** The page finders' top: their 33dp centred in the 52dp toolbar line. */
+    private const val FinderY = 9.5f / SCREEN_HEIGHT_DP
+
     /** The 3-segment page finder (Output: OUTPUT, CONVOLVER, DEEP BASS; Crossovers: LOW/MID, MID/HIGH,
      *  TILT). Ends where the others do. */
-    val finder3 = Frac(0.629f, 0.048f, 0.341f, 0.0693f)
+    val finder3 = Frac(0.629f, FinderY, 0.341f, 0.0693f)
 
     /** A 4-segment page finder. Ends where the 3- and 5-segment ones do. (Gains & Delay used it
      *  until its CENTRE page made it five.) */
-    val finder4 = Frac(0.57f, 0.048f, 0.40f, 0.0693f)
+    val finder4 = Frac(0.57f, FinderY, 0.40f, 0.0693f)
 
     /** The 5-segment page finder. */
-    val finder5 = Frac(0.52f, 0.048f, 0.45f, 0.0693f)
+    val finder5 = Frac(0.52f, FinderY, 0.45f, 0.0693f)
 
     /** The 6-segment page finder (Dynamics: OVERVIEW, B1-B4, LIMITERS). Starts where the 5-segment
      *  one does, past the status strip's widest reach (dsp_status_strip_margin_start +
      *  dsp_status_strip_max_width = 655dp) -- it used to start at 596dp and covered the strip's last
      *  cell, the DSP health readout. Ends where the others do; [DspPageFinder] shrinks the labels to
      *  fit the narrower segments. */
-    val finder6 = Frac(0.52f, 0.048f, 0.45f, 0.0693f)
+    val finder6 = Frac(0.52f, FinderY, 0.45f, 0.0693f)
 
     /** Where the content column started when the screens' rects were authored (the old 140dp
      *  sidebar). Content pages stretch x from here to the current column; see [WorkspaceArtScope]. */
@@ -57,6 +64,10 @@ class WorkspaceArtScope internal constructor(
      *  authored span (AUTHORED_CONTENT_LEFT_DP..right) to the current one (originX..right), so the
      *  width the narrower sidebar gave back goes to the screen. Null places rects 1:1. */
     private val contentRight: Dp? = null,
+    /** Content pages only: the toolbar line's current height. Rects are then stretched vertically
+     *  from the authored span (AUTHORED_TOOLBAR_DP..bottom) to the current one, so the height the
+     *  compact toolbar gave back goes to the page. Null places rects 1:1. */
+    private val contentTop: Dp? = null,
 ) {
     fun Modifier.artRect(frac: WorkspaceArt.Frac): Modifier {
         var x = frac.x * WorkspaceArt.SCREEN_WIDTH_DP
@@ -67,12 +78,23 @@ class WorkspaceArtScope internal constructor(
             x = originX.value + (x - authoredLeft) * scale
             w *= scale
         }
+        var y = frac.y * WorkspaceArt.SCREEN_HEIGHT_DP
+        var h = frac.h * WorkspaceArt.SCREEN_HEIGHT_DP
+        if (contentTop != null) {
+            // The same for y: the authored span below the old 69dp toolbar line onto the span
+            // below the current one, so the height the compact line gave back goes to the page.
+            val authoredTop = WorkspaceArt.AUTHORED_TOOLBAR_DP
+            val bottom = WorkspaceArt.SCREEN_HEIGHT_DP
+            val scale = (bottom - contentTop.value) / (bottom - authoredTop)
+            y = contentTop.value + (y - authoredTop) * scale
+            h *= scale
+        }
         return absoluteOffset(
             x = x.dp - originX,
-            y = (frac.y * WorkspaceArt.SCREEN_HEIGHT_DP).dp - originY,
+            y = y.dp - originY,
         ).size(
             width = w.dp,
-            height = (frac.h * WorkspaceArt.SCREEN_HEIGHT_DP).dp,
+            height = h.dp,
         )
     }
 }
@@ -99,6 +121,8 @@ fun WorkspaceArtBox(
         } else {
             null
         },
+        // Likewise the toolbar line's height, for a content page (default origin).
+        contentTop = if (originY == null) dimensionResource(R.dimen.dsp_workspace_toolbar_height) else null,
     )
     Box(modifier) { scope.content() }
 }
