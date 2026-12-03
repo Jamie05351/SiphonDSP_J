@@ -214,7 +214,10 @@ private fun EngineStatus.withPending(values: FloatArray): EngineStatus {
             ThreeWayCrossover.isEnabled(values) -> 3
             else -> 2
         },
-        limiterThresholdDb = values[NativeBmwDspValues.INDEX_MASTER_LIMITER_THRESHOLD],
+        // As the engine will run it: clamped to its -12..0 dB range; a non-finite value (which the
+        // engine would refuse) keeps its own report.
+        limiterThresholdDb = values[NativeBmwDspValues.INDEX_MASTER_LIMITER_THRESHOLD]
+            .takeIf { it.isFinite() }?.coerceIn(-12f, 0f) ?: limiterThresholdDb,
     )
 }
 
