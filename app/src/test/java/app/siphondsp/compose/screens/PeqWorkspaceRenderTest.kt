@@ -131,8 +131,8 @@ class PeqWorkspaceRenderTest {
         compose.onNodeWithText("02").performClick()
         val editor = compose.onNodeWithTag("peq-filter-editor").fetchSemanticsNode().boundsInRoot
         val graph = compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot
-        // 45% of the row, capped at 380dp plus the 24dp gutter kept clear of the bezel.
-        assertEquals(380f, editor.width, 1f)
+        // A fixed 300dp, plus the 24dp gutter kept clear of the bezel.
+        assertEquals(300f, editor.width, 1f)
         assertTrue("gutter to the right edge", compose.onNodeWithTag("peq-workspace").fetchSemanticsNode().boundsInRoot.right - editor.right >= 24f)
         // Everything fits the head unit's graph row: the last action row is inside the editor.
         val copy = compose.onNodeWithText("Move / copy to…").fetchSemanticsNode().boundsInRoot
