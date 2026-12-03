@@ -23,6 +23,8 @@ public:
     void publish() {
         back_ = static_cast<std::uint8_t>(middle_.exchange(back_ | kFresh, std::memory_order_acq_rel) & kIndex);
     }
+    // Any thread: whether a published value is waiting for the reader's next take(). Lock-free.
+    bool pending() const { return (middle_.load(std::memory_order_acquire) & kFresh) != 0; }
     // Reader: the newest published value not taken before, or nullptr. Valid until the next take().
     T* take() {
         if ((middle_.load(std::memory_order_acquire) & kFresh) == 0) {

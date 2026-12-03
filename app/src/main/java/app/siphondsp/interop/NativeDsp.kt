@@ -91,6 +91,9 @@ object NativeDsp {
     // (see NativeBmwDspProcessor::readEngineStatus() and EngineStatus.parse()). Lock-free; null for
     // a gone handle.
     external fun getEngineStatus(self: NativeDspHandle): FloatArray?
+
+    /** Whether an edit is still waiting for the next audio buffer to install it. Lock-free. */
+    external fun isConfigPending(self: NativeDspHandle): Boolean
     // The measurement self-test (NativeBmwSelfTest.h): take the source under the handle lock (0
     // before the first accepted config), then run it after releasing the lock -- an offline copy
     // of the processor, about a second of work: never on the main or audio thread. runSelfTest()

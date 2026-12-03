@@ -1705,6 +1705,9 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         /** What the running engine reports it is running; null with no service or engine. */
         fun engineStatus(): app.siphondsp.model.debug.EngineStatus? = activeInstance?.engine?.engineStatus()
 
+        /** True while an edit waits for audio to flow before the engine installs it. */
+        fun engineConfigPending(): Boolean = activeInstance?.engine?.engineConfigPending() ?: false
+
         /** The measurement self-test on the running engine; null with no service. Blocking: off main. */
         fun runSelfTest(): app.siphondsp.model.debug.SelfTestReport? = activeInstance?.engine?.runSelfTest()
 

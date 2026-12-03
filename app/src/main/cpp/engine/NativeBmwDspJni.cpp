@@ -601,6 +601,16 @@ Java_app_siphondsp_interop_NativeDsp_checkConvolverIr(JNIEnv* env, jobject, jstr
     return ok ? nullptr : toJava(env, error);
 }
 
+// Whether an edit is still waiting for the next audio buffer to install it
+// (NativeBmwDspProcessor::configPending()). Lock-free. False for a gone handle.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_siphondsp_interop_NativeDsp_isConfigPending(JNIEnv*, jobject, jlong self) {
+    if (self == 0) {
+        return JNI_FALSE;
+    }
+    return fromHandle(self)->processor.configPending() ? JNI_TRUE : JNI_FALSE;
+}
+
 // The engine status (NativeBmwDspProcessor::readEngineStatus(), NativeDsp.ENGINE_STATUS_*): what
 // the processor is actually running. Lock-free. Null for a gone handle.
 extern "C" JNIEXPORT jfloatArray JNICALL
