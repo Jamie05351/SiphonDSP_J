@@ -9,7 +9,8 @@ import java.nio.ByteBuffer
  * volume is fixed at max, so a buffer the engine refused must never go to the AudioTrack as it
  * was captured: it would play at full scale. [onRefused] zeros it in place (from the loop's
  * all-zero `silence` block; no allocation), and when the engine takes buffers again
- * [restartPending] tells the loop to call `DspEngine.notifyStreamStart()` first, so the engine
+ * [restartPending] tells the loop to start a stream with that buffer (`DspEngine.processDirect`'s
+ * `startStream`, which notifies under the same handle hold as the process), so the engine
  * clears its state and fades in over its usual 50 ms rather than stepping back to full level.
  *
  * A deliberate bypass (`DspEngine.enabled == false`) isn't a refusal: the loop passes those

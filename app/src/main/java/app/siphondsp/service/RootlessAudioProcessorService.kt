@@ -1328,13 +1328,13 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                 // A deliberate bypass passes the buffer through as captured; anything else the
                 // engine refuses (no handle, native rejection) is silenced below.
                 val bypass = !engine.enabled
-                // Coming back from refused buffers: a new stream, so the engine clears its state and
-                // fades in (natively skipped while measuring) instead of stepping in at full level.
-                if (refusedGuard.restartPending && !bypass) engine.notifyStreamStart()
                 val processStart = System.nanoTime()
                 val processed = try {
-                    // In place; a refused or bypassed buffer is left as it was read.
-                    engine.processDirect(audio, processCount, encoding)
+                    // In place; a refused or bypassed buffer is left as it was read. Coming back from
+                    // refused buffers it is a new stream: the engine clears its state and fades in
+                    // (natively skipped while measuring) instead of stepping in at full level. The
+                    // notify rides on the same handle hold as the process (see processDirect).
+                    engine.processDirect(audio, processCount, encoding, startStream = refusedGuard.restartPending)
                 } catch (e: Throwable) {
                     diagnostics?.recordDspFailure(e)
                     throw e
