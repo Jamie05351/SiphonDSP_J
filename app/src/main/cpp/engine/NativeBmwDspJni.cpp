@@ -279,6 +279,10 @@ Java_app_siphondsp_interop_NativeDsp_readNativeBmwMeter(JNIEnv* env, jobject, jl
             count = 3;
             processor->readBusLimiterMeter(values, 3);
             break;
+        case 3:
+            count = static_cast<jsize>(NativeBmwDsp::CompareStage::kMeterSize);
+            processor->readCompareMeter(values, NativeBmwDsp::CompareStage::kMeterSize);
+            break;
         default:
             return JNI_FALSE;
     }
@@ -691,6 +695,14 @@ Java_app_siphondsp_interop_NativeDsp_runSelfTest(JNIEnv* env, jobject, jlong sou
         env->SetDoubleArrayRegion(result, 0, kCount, values);
     }
     return result;
+}
+
+// The level-matched A/B bypass (NativeBmwCompare.h). Lock-free.
+extern "C" JNIEXPORT void JNICALL
+Java_app_siphondsp_interop_NativeDsp_setCompareBypass(JNIEnv*, jobject, jlong self, jboolean on) {
+    if (self != 0) {
+        fromHandle(self)->processor.setCompareBypass(on == JNI_TRUE);
+    }
 }
 
 // Per-stage timing (NativeBmwProfiler.h): switched on only while Native DSP Truth shows it.

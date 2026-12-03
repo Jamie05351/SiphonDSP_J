@@ -2,11 +2,16 @@ package app.siphondsp.compose.nav
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +32,7 @@ import app.siphondsp.activity.EngineLauncherActivity
 import app.siphondsp.compose.dialogs.AppDialog
 import app.siphondsp.compose.dialogs.AppDialogs
 import app.siphondsp.compose.state.SelfTestState
+import app.siphondsp.interop.NativeDsp
 import app.siphondsp.compose.state.rememberEngineStatus
 import app.siphondsp.compose.state.rememberSelfTestState
 import androidx.compose.runtime.produceState
@@ -59,9 +65,10 @@ private const val LOG_LINES_SHOWN = 12
 private const val MAX_TEXT_SP = 18f
 private const val MIN_TEXT_SP = 14f
 
-/** The widest each cell gets: the longest of each cell's labels, the neutral cell included. */
+/** The widest each cell gets: the longest of each cell's labels. The neutral and A/B cells share
+ *  a slot (the A/B bypass is held off while measuring), so the wider of the two stands for both. */
 private val WorstCaseCells = listOf(
-    "Xover 3-way", "Tilt off", "MBC off", "Limiter -12.5 dB", "Neutral ✗", "● DSP recovering",
+    "Xover 3-way", "Tilt off", "MBC off", "Limiter -12.5 dB", "Bypass -17.5 dB", "● DSP recovering",
 )
 
 /**
@@ -70,7 +77,10 @@ private val WorstCaseCells = listOf(
  * "Xover off" for the full-range bypass), Tilt, MBC and the master limiter (with its threshold) --
  * each tappable to open the workspace that owns it. While measurement neutral is on, a Neutral
  * cell shows the self-test's verdict (✓ verified, ✗ something still alters the signal, … testing)
- * and opens Native DSP Truth.
+ * and opens Native DSP Truth. Otherwise an A/B cell switches the level-matched bypass
+ * ([NativeDsp.setCompareBypass]): the untuned input at the tuned chain's loudness, for comparing the
+ * two by ear. While on it reads "Bypass <match> dB" in amber; leaving the workspace switches it off,
+ * so the car is never left playing untuned.
  *
  * Every one of those is what the native engine reports it is running ([rememberEngineStatus]):
  * with no engine running they read "—". The exception is an edit the engine hasn't installed yet
@@ -105,6 +115,24 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             pending = RootlessAudioProcessorService.engineConfigPending()
             delay(ENGINE_STATUS_POLL_MS)
         }
+    }
+    // The A/B bypass as the engine reports it (a new engine starts with it off).
+    var compare by remember { mutableStateOf<CompareState?>(null) }
+    LaunchedEffect(Unit) {
+        val meter = FloatArray(NativeDsp.COMPARE_METER_SIZE)
+        while (true) {
+            compare = if (RootlessAudioProcessorService.readNativeBmwMeter(NativeDsp.METER_COMPARE, meter)) {
+                CompareState(
+                    on = meter[NativeDsp.COMPARE_REQUESTED] >= .5f,
+                    matchDb = meter[NativeDsp.COMPARE_MATCH_DB].takeIf { meter[NativeDsp.COMPARE_MATCH_VALID] >= .5f },
+                )
+            } else null
+            delay(ENGINE_STATUS_POLL_MS)
+        }
+    }
+    // A comparison ends with the page: never leave the car playing the untuned input.
+    DisposableEffect(Unit) {
+        onDispose { RootlessAudioProcessorService.setCompareBypass(false) }
     }
 
     LaunchedEffect(Unit) {
@@ -160,6 +188,14 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
                 else -> "?" to WarnColor
             }
             Cell("Neutral $mark", color, sp, onOpenTruth)
+        } else if (compare != null) {
+            Separator(sp)
+            val state = compare!!
+            AbCell(state, sp) {
+                val on = !state.on
+                RootlessAudioProcessorService.setCompareBypass(on)
+                compare = state.copy(on = on)
+            }
         }
         Separator(sp)
         val healthColor = when (badge.level) {
@@ -181,6 +217,30 @@ private fun StageCell(label: String, on: Boolean?, value: String?, sp: Float, on
         false -> "$label off"
     }
     Cell(text, if (on == true) OnColor else OffColor, sp, onClick)
+}
+
+/** The A/B bypass as last read: [on] switched on; [matchDb] the level it plays at, null until measured. */
+private data class CompareState(val on: Boolean, val matchDb: Float?)
+
+/** "A/B" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays. A full
+ *  44 dp tall target: it's tapped back and forth while listening, in a car. */
+@Composable
+private fun AbCell(state: CompareState, sp: Float, onClick: () -> Unit) {
+    val db = state.matchDb
+    val text = if (!state.on) "A/B"
+        else if (db == null) "Bypass …"
+        else "Bypass ${if (db > 0f) "+" else ""}${formatDb((db * 10f).roundToInt() / 10f)} dB"
+    val color = if (state.on) WarnColor else OnColor
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clickable(onClick = onClick)
+            .then(if (state.on) Modifier.border(1.5.dp, color, RoundedCornerShape(6.dp)) else Modifier)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = color, fontSize = sp.sp, maxLines = 1)
+    }
 }
 
 @Composable

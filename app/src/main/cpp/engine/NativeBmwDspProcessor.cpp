@@ -16,6 +16,7 @@ using OutputId = NativeBmwRouting::OutputId;
 }  // namespace
 
 NativeBmwDspProcessor::NativeBmwDspProcessor() {
+    compare_.setSampleRate(sampleRate_);
     outputs_[static_cast<std::size_t>(OutputId::LowLeft)].id = OutputId::LowLeft;
     outputs_[static_cast<std::size_t>(OutputId::LowLeft)].isLeftSide = true;
     outputs_[static_cast<std::size_t>(OutputId::LowRight)].id = OutputId::LowRight;
@@ -80,6 +81,7 @@ void NativeBmwDspProcessor::applySampleRate(float sr) {
         fadeOutStep_ = 1.f / (kFadeOutSeconds * sr);
         convolver_.setSampleRate(sr);
         for (auto& stage : bandConvolvers_) stage.setSampleRate(sr);
+        compare_.setSampleRate(sr);
         rebuildAll();
         publishStatus();
     }
@@ -490,7 +492,14 @@ void NativeBmwDspProcessor::processBackStages(std::size_t frames) {
     // ramp the effective strength (so on/off fades, no thump) and Max boost ramps the same way;
     // while any of those or the volume is moving the boost is retuned every 8 samples (see retuneDeepBass()), so it never runs ahead
     // of the attenuation. Fully off, the stage is skipped.
-    const float strengthTarget = p_.deepBassEnabled ? p_.deepBassStrength : 0.f;
+    // The A/B bypass plays the untuned input: deep bass is part of the tuning, so it ramps out.
+    const float strengthTarget = deepBassOn() ? p_.deepBassStrength : 0.f;
+    // Skipped while fully out (see below), so its bell holds whatever played then: coming back
+    // (the A/B bypass switched off; its own switch does the same through DirtyDeepBassResume)
+    // starts it clean, inaudibly, as its lift starts from 0.
+    if (deepBassStrength_ == 0.f && strengthTarget > 0.f) {
+        deepBass_.clear();
+    }
     for (std::size_t i = 0; i < frames; ++i) {
         masterGain_ = NativeBmwDsp::rampToward(masterGain_, masterGainTarget_, masterRampCoef_);
         float oL = L[i] * masterGain_, oR = R[i] * masterGain_;
@@ -585,6 +594,12 @@ void NativeBmwDspProcessor::processChunk(float* w, std::size_t frames) {
     convolver_.process(chunkConvL_.data(), chunkConvR_.data(), frames, audioConvolverMode_ == 0 && p_.convolverEnabled,
                        p_.convolverGainDb);
     profiler_.lap(P::Convolver);
+    // The level-matched A/B bypass: meters both sides always; while on, the untuned input at the
+    // tuned chain's loudness replaces the tuned signal here, ahead of the master limiter and
+    // volume. Held off while measuring. Off, the tuned signal passes untouched. (Its time is
+    // counted with the master limiter's.)
+    compare_.process(chunkRawIn_.data(), chunkConvL_.data(), chunkConvR_.data(), frames,
+                     !p_.measurementNeutral && p_.measGenType == 0);
     // The master limiter, volume, Deep bass and the hardware swap.
     processBackStages(frames);
     // The fault check, the output fade, the output guard and the capture tap.
@@ -685,7 +700,8 @@ void NativeBmwDspProcessor::clearChainState() {
     headroom_ = headroomTarget_;
     masterGain_ = masterGainTarget_;
     rebuildPolarityAndMute(/*snap=*/true);
-    deepBassStrength_ = p_.deepBassEnabled ? p_.deepBassStrength : 0.f;
+    compare_.clear();
+    deepBassStrength_ = deepBassOn() ? p_.deepBassStrength : 0.f;
     deepBassMaxDb_ = p_.deepBassMaxDb;
     retuneDeepBass();
     monoBassMix_ = p_.monoBassEnabled ? 1.f : 0.f;
