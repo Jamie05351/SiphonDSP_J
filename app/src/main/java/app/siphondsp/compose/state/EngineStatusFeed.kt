@@ -18,7 +18,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The A/B bypass as the engine reports it (a new engine starts with it off). */
+/**
+ * The A/B bypass as the engine reports it (a new engine starts with it off). [on]: the switch (the
+ * engine drops it while measuring). [engaged]: the untuned input is playing (on, with a loudness
+ * match to play it at). [matchDb]: that level, null until measured.
+ */
 internal data class EngineCompare(val on: Boolean, val engaged: Boolean, val matchDb: Float?)
 
 /** One read of the running engine, for every screen that shows its state. */

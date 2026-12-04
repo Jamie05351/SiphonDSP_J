@@ -124,17 +124,17 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             }
         }
     }
-    // The A/B bypass as the engine reports it; a tap shows its answer at once, until the next reading.
-    var compareTapped by remember { mutableStateOf<EngineCompare?>(null) }
-    LaunchedEffect(reading) { compareTapped = null }
-    // Readings only arrive when something changed: one that never does mustn't leave the tap's guess up.
-    LaunchedEffect(compareTapped) {
-        if (compareTapped != null) {
+    // The A/B bypass as the engine reports it. A tap shows its answer at once and holds it until
+    // the engine's A/B reading moves from what it was at the tap (other parts of the reading, such
+    // as the health badge, changing don't count), or for two polls if it never does.
+    var tapped by remember { mutableStateOf<CompareTap?>(null) }
+    LaunchedEffect(tapped) {
+        if (tapped != null) {
             delay(2 * ENGINE_STATUS_POLL_MS)
-            compareTapped = null
+            tapped = null
         }
     }
-    val compare = compareTapped ?: reading.compare
+    val compare = tapped?.takeIf { it.engineAtTap == reading.compare }?.shown ?: reading.compare
     // A comparison ends with the page: never leave the car playing the untuned input.
     DisposableEffect(Unit) {
         onDispose { RootlessAudioProcessorService.setCompareBypass(false) }
@@ -191,7 +191,7 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             AbCell(compare, sp) {
                 val on = !compare.on
                 RootlessAudioProcessorService.setCompareBypass(on)
-                compareTapped = compare.copy(on = on, engaged = false)
+                tapped = CompareTap(engineAtTap = reading.compare, shown = compare.copy(on = on, engaged = false))
             }
         }
         if (engine?.measurementNeutral != true) {
@@ -220,9 +220,8 @@ private fun StageCell(label: String, on: Boolean?, value: String?, sp: Float, on
     Cell(text, if (on == true) OnColor else OffColor, sp, onClick)
 }
 
-/** The A/B bypass as last read. [on]: the switch (the engine drops it while measuring). [engaged]:
- *  the untuned input is playing (on, with a loudness match to play it at). [matchDb]: that level,
- *  null until measured. */
+/** A tap on the A/B cell: what it shows, and the engine's A/B reading when it was tapped. */
+private data class CompareTap(val engineAtTap: EngineCompare?, val shown: EngineCompare)
 
 /** "Bypass" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays;
  *  "Bypass …" unoutlined while it's switched on but still waiting for a match (the tuned chain is
