@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +34,7 @@ import app.siphondsp.activity.EngineLauncherActivity
 import app.siphondsp.compose.dialogs.AppDialog
 import app.siphondsp.compose.dialogs.AppDialogs
 import app.siphondsp.compose.state.SelfTestState
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.interop.NativeDsp
 import app.siphondsp.compose.state.rememberEngineStatus
 import app.siphondsp.compose.state.rememberSelfTestState
@@ -66,7 +66,8 @@ private val OffColor = Color(0xFF78808A)
 private val WarnColor = Color(0xFFF2B33D)
 private val SeparatorColor = Color(0xFF5A6068)
 
-private const val HEALTH_POLL_MS = 1_000L
+// The health badge refreshes every this many status polls: about once a second.
+private const val HEALTH_EVERY_TICKS = 2 // x ENGINE_STATUS_POLL_MS (500 ms)
 private const val LOG_LINES_SHOWN = 12
 
 /** As large as fits, never above MAX (the page tabs' height) or below MIN. */
@@ -120,17 +121,15 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             }
         }
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            pending = RootlessAudioProcessorService.engineConfigPending()
-            delay(ENGINE_STATUS_POLL_MS)
-        }
-    }
     // The A/B bypass as the engine reports it (a new engine starts with it off).
     var compare by remember { mutableStateOf<CompareState?>(null) }
-    LaunchedEffect(Unit) {
+    // One poll for the pending edit, the A/B state and (every other tick) the health badge, and
+    // only while the page can be seen.
+    WhileVisibleEffect {
         val meter = FloatArray(NativeDsp.COMPARE_METER_SIZE)
+        var tick = 0
         while (true) {
+            pending = RootlessAudioProcessorService.engineConfigPending()
             compare = if (RootlessAudioProcessorService.readNativeBmwMeter(NativeDsp.METER_COMPARE, meter)) {
                 CompareState(
                     on = meter[NativeDsp.COMPARE_REQUESTED] >= .5f,
@@ -138,19 +137,15 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
                     matchDb = meter[NativeDsp.COMPARE_MATCH_DB].takeIf { meter[NativeDsp.COMPARE_MATCH_VALID] >= .5f },
                 )
             } else null
+            if (tick++ % HEALTH_EVERY_TICKS == 0) {
+                badge = DspHealthBadge.evaluate(RootlessAudioProcessorService.pipelineRuntimeSnapshot())
+            }
             delay(ENGINE_STATUS_POLL_MS)
         }
     }
     // A comparison ends with the page: never leave the car playing the untuned input.
     DisposableEffect(Unit) {
         onDispose { RootlessAudioProcessorService.setCompareBypass(false) }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            badge = DspHealthBadge.evaluate(RootlessAudioProcessorService.pipelineRuntimeSnapshot())
-            delay(HEALTH_POLL_MS)
-        }
     }
 
     // Worked out once from the worst case rather than the live text, so the size never jumps as

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.R
 import app.siphondsp.compose.controls.ArtGroupHeader
 import app.siphondsp.compose.controls.ArtLabel
@@ -185,7 +186,7 @@ private fun HeadroomRows(
 @Composable
 private fun autoHeadroomShown(dsp: BmwDspState, peq: PeqStateHolder): Float? {
     var applied by remember { mutableStateOf(RootlessAudioProcessorService.appliedAutoHeadroomDb()) }
-    LaunchedEffect(Unit) {
+    WhileVisibleEffect {
         while (true) {
             applied = RootlessAudioProcessorService.appliedAutoHeadroomDb()
             delay(AutoHeadroomPollMs)

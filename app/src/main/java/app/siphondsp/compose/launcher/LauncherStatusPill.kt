@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -40,6 +39,7 @@ import app.siphondsp.audio.SpectrumEngine
 import app.siphondsp.compose.home.HomeEngineState
 import app.siphondsp.compose.home.HomePalette
 import app.siphondsp.compose.home.LocalHomeScale
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.interop.NativeDsp
 import app.siphondsp.service.RootlessAudioProcessorService
 import app.siphondsp.view.LevelReadout
@@ -141,7 +141,7 @@ private fun LevelMeter(label: String, readout: () -> LevelReadout, peakDb: () ->
             }
         }
         var shown by remember { mutableStateOf("—") }
-        LaunchedEffect(peakDb) {
+        WhileVisibleEffect(peakDb) {
             while (true) {
                 shown = peakDb()?.let { "%.1f".format(Locale.ROOT, it).replace('-', '−') } ?: "—"
                 delay(200)
@@ -166,7 +166,8 @@ private fun PillChips(powered: Boolean, modifier: Modifier) {
     var mbcDb by remember { mutableFloatStateOf(0f) }
     // Each band's gain reduction, for the B1..B4 bars, refreshed with the chips.
     val bands = remember { androidx.compose.runtime.mutableStateListOf(0f, 0f, 0f, 0f) }
-    LaunchedEffect(powered) {
+    // Only while the home screen can be seen: behind Maps it would read the engine 30 times a second for nothing.
+    WhileVisibleEffect(powered) {
         val bus = FloatArray(3)
         val mbc = FloatArray(12)
         var tick = 0

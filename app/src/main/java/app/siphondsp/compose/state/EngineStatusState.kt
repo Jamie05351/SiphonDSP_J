@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.siphondsp.model.DspStage
 import app.siphondsp.model.MeasurementNeutral
 import app.siphondsp.model.NativeBmwDspValues
@@ -26,23 +29,30 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The engine's own report of what it is running ([EngineStatus]), polled from the running service
- * every [ENGINE_STATUS_POLL_MS] while the caller is composed, and right after every DSP edit (a
- * few quick reads, so a switch shows the engine's answer within a frame or two of it landing).
- * Null while no engine is running: the UI shows that as unknown, never as the saved settings.
+ * every [ENGINE_STATUS_POLL_MS] while the caller is composed and the screen can be seen, and right
+ * after every DSP edit (a few quick reads, so a switch shows the engine's answer within a frame or
+ * two of it landing). Paused while the activity is stopped: the home screen is composed for as long
+ * as the launcher lives, mostly behind other apps. Null while no engine is running: the UI shows
+ * that as unknown, never as the saved settings.
  */
 @Composable
-fun rememberEngineStatus(): State<EngineStatus?> = produceState(RootlessAudioProcessorService.engineStatus()) {
-    launch {
-        AppEvents.of<AppEvent.NativeBmwDspUpdated>().collect {
-            repeat(FAST_READS) {
-                delay(FAST_READ_MS)
+fun rememberEngineStatus(): State<EngineStatus?> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(RootlessAudioProcessorService.engineStatus(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch {
+                AppEvents.of<AppEvent.NativeBmwDspUpdated>().collect {
+                    repeat(FAST_READS) {
+                        delay(FAST_READ_MS)
+                        value = RootlessAudioProcessorService.engineStatus()
+                    }
+                }
+            }
+            while (true) {
                 value = RootlessAudioProcessorService.engineStatus()
+                delay(ENGINE_STATUS_POLL_MS)
             }
         }
-    }
-    while (true) {
-        value = RootlessAudioProcessorService.engineStatus()
-        delay(ENGINE_STATUS_POLL_MS)
     }
 }
 

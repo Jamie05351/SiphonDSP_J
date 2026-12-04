@@ -14,7 +14,6 @@ import android.graphics.Shader
 import android.util.TypedValue
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.audio.SpectrumEngine
 import app.siphondsp.model.NativeBmwDspValues
 import app.siphondsp.service.RootlessAudioProcessorService
@@ -169,7 +169,7 @@ fun CompressorGraph(
 
     // Live spectrum poll, scoped to composition (the HorizontalPager only composes the current page).
     val spectrumTick = remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    WhileVisibleEffect {
         SpectrumEngine.acquire()
         try {
             while (true) {

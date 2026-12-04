@@ -27,11 +27,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Alignment
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.compose.controls.BmwSwitch
 import app.siphondsp.compose.state.SelfTestRunner
 import app.siphondsp.compose.state.SelfTestState
@@ -107,7 +107,7 @@ fun NativeTruthScreen(modifier: Modifier = Modifier) {
     var lastRefreshedAtMs by remember { mutableLongStateOf(0L) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(Unit) {
+    WhileVisibleEffect {
         // Readings of the last few seconds: the averages are over the oldest one to now.
         val readings = ArrayDeque<Pair<Long, StageProfile>>()
         while (true) {

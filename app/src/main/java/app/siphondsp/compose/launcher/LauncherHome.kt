@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
 import app.siphondsp.compose.home.sweptBorder
+import app.siphondsp.compose.state.WhileVisibleEffect
 import android.os.Build
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextStyle
@@ -435,8 +436,9 @@ private fun CarUnderglow(readout: () -> LevelReadout, g: Float, modifier: Modifi
     // The smoothed level, 0..1: rises over about a third of a second, falls over about two.
     val level = remember { floatArrayOf(0f) }
     val frame = remember { mutableLongStateOf(0L) }
-    // 20 redraws a second is plenty for a slow breathe, and costs the head unit little.
-    LaunchedEffect(Unit) {
+    // 20 redraws a second is plenty for a slow breathe, and costs the head unit little. Only while
+    // home can be seen: it is the launcher, so it sits behind every other app.
+    WhileVisibleEffect {
         while (true) {
             kotlinx.coroutines.delay(UnderglowTickMs)
             frame.longValue++
@@ -753,7 +755,7 @@ private fun MusicTile(
 private fun TrackProgress(track: Track, accent: Color) {
     val s = LocalHomeScale.current
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    LaunchedEffect(track) {
+    WhileVisibleEffect(track) {
         while (track.playing) {
             now = android.os.SystemClock.elapsedRealtime()
             kotlinx.coroutines.delay(1000)
