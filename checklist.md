@@ -26,7 +26,7 @@ missing tools). Decisions taken with the owner: **remove the convolver** (no rew
 | 7b | Compose Navigation: front page and DSP workspaces in one Activity | `ccr-efec0dfc-compose-nav` | in #585 — merged |
 | 7c | Last Views and LiveData/LocalBroadcastManager removed; app screens as routes | `claude/checklist-md-continuation-q7x4mo` | #585 — merged |
 | 7d | Settings in DataStore | `claude/checklist-md-continuation-q7x4mo` | #586 — merged |
-| 7e | Baseline Profile + emulator CI job | `claude/checklist-md-continuation-q7x4mo` | in progress |
+| 7e | Baseline Profile + emulator CI job | `claude/checklist-md-continuation-q7x4mo` | merged |
 
 ## PR 1 — Engine core: JamesDSP removed
 
