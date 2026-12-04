@@ -3,7 +3,9 @@ package app.siphondsp.compose.nav
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +44,11 @@ import app.siphondsp.model.DspStage
 import app.siphondsp.model.MeasurementNeutral
 import app.siphondsp.model.NativeBmwDspValues
 import app.siphondsp.model.ThreeWayCrossover
+import app.siphondsp.model.TuneSlots
+import app.siphondsp.utils.extensions.ContextExtensions.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.siphondsp.model.debug.EngineStatus
 import app.siphondsp.utils.AppEvent
 import app.siphondsp.utils.AppEvents
@@ -68,7 +76,7 @@ private const val MIN_TEXT_SP = 14f
 /** The widest each cell gets: the longest of each cell's labels. The neutral and A/B cells share
  *  a slot (the A/B bypass is held off while measuring), so the wider of the two stands for both. */
 private val WorstCaseCells = listOf(
-    "Xover 3-way", "Tilt off", "MBC off", "Limiter -12.5 dB", "Bypass -17.5 dB", "● DSP recovering",
+    "Xover 3-way", "Tilt off", "MBC off", "Limiter -12.5 dB", "Bypass -17.5 dB", "Tune B", "● DSP recovering",
 )
 
 /**
@@ -80,7 +88,9 @@ private val WorstCaseCells = listOf(
  * and opens Native DSP Truth. Otherwise an A/B cell switches the level-matched bypass
  * ([NativeDsp.setCompareBypass]): the untuned input at the tuned chain's loudness, for comparing the
  * two by ear. While on it reads "Bypass <match> dB" in amber; leaving the workspace switches it off,
- * so the car is never left playing untuned.
+ * so the car is never left playing untuned. Next to it, a Tune cell swaps between two complete
+ * tunes ([TuneSlots]) to compare two ideas; a long press copies the playing tune over the other.
+ * Both are hidden while measurement neutral is on.
  *
  * Every one of those is what the native engine reports it is running ([rememberEngineStatus]):
  * with no engine running they read "—". The exception is an edit the engine hasn't installed yet
@@ -198,6 +208,10 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
                 compare = state.copy(on = on, engaged = false)
             }
         }
+        if (engine?.measurementNeutral != true) {
+            Separator(sp)
+            TuneCell(sp)
+        }
         Separator(sp)
         val healthColor = when (badge.level) {
             DspHealthBadge.Level.OK -> OnColor
@@ -225,13 +239,13 @@ private fun StageCell(label: String, on: Boolean?, value: String?, sp: Float, on
  *  null until measured. */
 private data class CompareState(val on: Boolean, val engaged: Boolean, val matchDb: Float?)
 
-/** "A/B" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays;
+/** "Bypass" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays;
  *  "Bypass …" unoutlined while it's switched on but still waiting for a match (the tuned chain is
  *  still playing). A full 44 dp tall target: it's tapped back and forth while listening, in a car. */
 @Composable
 private fun AbCell(state: CompareState, sp: Float, onClick: () -> Unit) {
     val db = state.matchDb
-    val text = if (!state.on) "A/B"
+    val text = if (!state.on) "Bypass"
         else if (!state.engaged || db == null) "Bypass …"
         else "Bypass ${if (db > 0f) "+" else ""}${formatDb((db * 10f).roundToInt() / 10f)} dB"
     val color = if (state.engaged) WarnColor else if (state.on) OffColor else OnColor
@@ -244,6 +258,68 @@ private fun AbCell(state: CompareState, sp: Float, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = color, fontSize = sp.sp, maxLines = 1)
+    }
+}
+
+/**
+ * "Tune A" / "Tune B": tap to swap to the other complete tune, long press to copy the playing tune
+ * over the other one. A full 44 dp tall target, like the bypass cell.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TuneCell(sp: Float) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var active by remember { mutableStateOf(TuneSlots.active(context)) }
+    var busy by remember { mutableStateOf(false) }
+    fun report(result: TuneSlots.Result) {
+        when (result) {
+            is TuneSlots.Result.Switched -> {
+                active = result.slot
+                val name = TuneSlots.name(result.slot)
+                context.toast(
+                    if (result.copied) "Tune $name created as a copy of Tune ${TuneSlots.name(TuneSlots.other(result.slot))}"
+                    else "Playing Tune $name",
+                )
+            }
+            is TuneSlots.Result.Copied ->
+                context.toast("Tune ${TuneSlots.name(result.to)} is now a copy of Tune ${TuneSlots.name(result.from)}")
+            is TuneSlots.Result.Failed -> context.toast(result.message)
+        }
+    }
+    fun launchTune(action: () -> TuneSlots.Result) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { action() }
+            busy = false
+            report(result)
+        }
+    }
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .combinedClickable(
+                onClick = { launchTune { TuneSlots.switchTo(context.applicationContext, TuneSlots.other(active)) } },
+                onLongClick = {
+                    val from = TuneSlots.name(active)
+                    val to = TuneSlots.name(TuneSlots.other(active))
+                    AppDialogs.show(
+                        AppDialog.Message(
+                            title = "Copy Tune $from to Tune $to?",
+                            message = "Tune $to is replaced by the tune playing now (Tune $from), " +
+                                "to start a new comparison from it.",
+                            confirm = "Copy",
+                            onConfirm = { launchTune { TuneSlots.copyActiveToOther(context.applicationContext) } },
+                            dismiss = "Cancel",
+                        ),
+                    )
+                },
+            )
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Tune ${TuneSlots.name(active)}", color = if (busy) OffColor else OnColor, fontSize = sp.sp, maxLines = 1)
     }
 }
 
