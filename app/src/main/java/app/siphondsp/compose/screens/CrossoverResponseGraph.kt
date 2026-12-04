@@ -1,7 +1,6 @@
 package app.siphondsp.compose.screens
 
 import android.content.Context
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.compose.state.GraphDbRangeState
 import app.siphondsp.view.GraphDbRange
 import app.siphondsp.audio.SpectrumEngine
@@ -89,8 +89,8 @@ import kotlin.math.roundToInt
  * the legend text (`textColorPrimary`).
  *
  * `docs/ANALYZER_VISUAL_SPEC.md` polish applied on top of the 1:1 port:
- *  - §1 real blur glow under the summed curve only (BlurMaskFilter, the same mechanism the PEQ
- *    port uses -- no RenderEffect layer juggling; the low/mid branch curves stay plain);
+ *  - §1 the summed curve drawn as a plain, sharp line (no blur glow: it read as a soft halo and was
+ *    the heaviest thing in each spectrum frame);
  *  - §2 gradient area fill under the summed magnitude curve, fading to nothing at the 0 dB line
  *    (MAGNITUDE / MAGNITUDE_PHASE only -- a fill under a wrapped phase or a group-delay curve
  *    is meaningless);
@@ -151,8 +151,6 @@ private val FreqGridLines =
     floatArrayOf(20f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f)
 
 // ANALYZER_VISUAL_SPEC.md polish
-private const val SUM_GLOW_BLUR_DP = 7f
-private const val SUM_GLOW_ALPHA = 90
 private const val BAND_WASH_ALPHA = 41   // band area wash at the top of the plot, -> 0 at the bottom
 private const val BAND_EDGE_ALPHA = 90   // the band's own curve, as the wash's outline
 private const val GRID_BASE_ALPHA = 42   // §4: everything that isn't a reference line recedes
@@ -258,11 +256,9 @@ fun CrossoverResponseGraph(
             color = highArgb
         }
     }
-    // The sum per channel (every mode): L neon purple, R neon green, each over a blurred glow.
+    // The sum per channel (every mode): L neon purple, R neon green, plain sharp lines.
     val leftPaint = remember(density) { channelCurvePaint(density, LeftChannelColor) }
     val rightPaint = remember(density) { channelCurvePaint(density, RightChannelColor) }
-    val leftGlowPaint = remember(density) { channelGlowPaint(density, LeftChannelColor) }
-    val rightGlowPaint = remember(density) { channelGlowPaint(density, RightChannelColor) }
     // Band areas: a wash under each branch curve (shader set per band) and its outline.
     val bandWashPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
     val bandEdgePaint = remember(density) {
@@ -353,8 +349,8 @@ fun CrossoverResponseGraph(
     // bracket SpectrumEngine; the tick is read only in the draw phase so it never recomposes.
     val spectrumActive = showSpectrum && mode.showsSpectrum()
     val spectrumTick = remember { mutableIntStateOf(0) }
-    LaunchedEffect(spectrumActive) {
-        if (!spectrumActive) return@LaunchedEffect
+    WhileVisibleEffect(spectrumActive) {
+        if (!spectrumActive) return@WhileVisibleEffect
         SpectrumEngine.acquire()
         try {
             while (true) {
@@ -428,7 +424,7 @@ fun CrossoverResponseGraph(
             }
             drawResponse(
                 nc, mode, curves, morph, axis, left, right, top, bottom, lowPaint, midPaint, highPaint,
-                ChannelPaints(leftPaint, rightPaint, leftGlowPaint, rightGlowPaint),
+                ChannelPaints(leftPaint, rightPaint),
                 rightPhasePaints, phaseOverlayLeft, phaseOverlayRight,
                 showLeft, showRight, bandLines,
             )
@@ -614,7 +610,7 @@ private fun drawResponse(
             if (i == 0) moveTo(x, y) else lineTo(x, y)
         }
     }
-    // Magnitude modes: the sum per channel, L purple / R green, each over its glow. The branches
+    // Magnitude modes: the sum per channel, L purple / R green. The branches
     // are drawn by drawBandAreas, so no branch lines here.
     fun strokeChannelSums() {
         val leftSum = morph.shown[MagnitudeMorph.SUM_L]
@@ -622,18 +618,15 @@ private fun drawResponse(
         val leftPath = pathFor { i -> dbToY(axis.clip(leftSum[i]), axis, top, bottom) }
         val rightPath = pathFor { i -> dbToY(axis.clip(rightSum[i]), axis, top, bottom) }
         if (showRight) {
-            nc.drawPath(rightPath, channels.rightGlow)
             nc.drawPath(rightPath, channels.right)
         }
         if (showLeft) {
-            nc.drawPath(leftPath, channels.leftGlow)
             nc.drawPath(leftPath, channels.left)
         }
     }
-    // A channel's sum, over its glow, if that channel is shown.
+    // A channel's sum, if that channel is shown.
     fun strokeSum(path: Path, isLeft: Boolean) {
         if (isLeft && !showLeft || !isLeft && !showRight) return
-        nc.drawPath(path, if (isLeft) channels.leftGlow else channels.rightGlow)
         nc.drawPath(path, if (isLeft) channels.left else channels.right)
     }
     val l = BmwOutputChannel.LEFT
@@ -843,7 +836,7 @@ private class MagnitudeMorph(pointCount: Int) {
 private val MorphSpring = spring<Float>(dampingRatio = 0.8f, stiffness = 700f)
 
 /** The magnitude modes' L / R sum paints, bundled for [drawResponse]. */
-private class ChannelPaints(val left: Paint, val right: Paint, val leftGlow: Paint, val rightGlow: Paint)
+private class ChannelPaints(val left: Paint, val right: Paint)
 
 /** The right channel's branch phase lines: the branch colours, dashed. */
 private class RightPhasePaints(val low: Paint, val mid: Paint, val high: Paint)
@@ -857,14 +850,6 @@ private fun channelCurvePaint(density: Float, color: Int) = Paint(Paint.ANTI_ALI
     strokeWidth = 2.4f * density
     strokeJoin = Paint.Join.ROUND
     this.color = color
-}
-
-private fun channelGlowPaint(density: Float, color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.STROKE
-    strokeWidth = 2.4f * density * 2.2f
-    maskFilter = BlurMaskFilter(SUM_GLOW_BLUR_DP * density, BlurMaskFilter.Blur.NORMAL)
-    this.color = color
-    alpha = SUM_GLOW_ALPHA
 }
 
 /**

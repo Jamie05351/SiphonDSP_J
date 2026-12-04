@@ -2,6 +2,7 @@ package app.siphondsp.compose.screens
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.compose.controls.ArtSideColumnWidth
 import app.siphondsp.compose.controls.ArtSideLabelWidth
 import app.siphondsp.compose.controls.BmwSegmentedControl
@@ -721,7 +722,7 @@ private const val LimitedHoldMs = 10_000L
 private fun LimiterActivityChip(lastLimitedMs: () -> Long, modifier: Modifier) {
     // The clock lives here so its 5 Hz tick recomposes only this chip, not the page's steppers.
     var nowMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    LaunchedEffect(Unit) {
+    WhileVisibleEffect {
         while (true) {
             kotlinx.coroutines.delay(200)
             nowMs = SystemClock.uptimeMillis()

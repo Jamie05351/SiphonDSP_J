@@ -3,12 +3,12 @@ package app.siphondsp.compose.screens
 import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.dsp.BmwResponseCalculator
 import app.siphondsp.dsp.ConvolverResponse
 import app.siphondsp.fragment.PeqGraphPreferences
@@ -49,10 +49,10 @@ fun rememberShowConvolverInGraphs(): Boolean {
 fun rememberConvolverResponse(show: Boolean, grid: DoubleArray): ConvolverResponse? {
     var response by remember { mutableStateOf<ConvolverResponse?>(null) }
     val gridKey = grid.contentHashCode()
-    LaunchedEffect(show, gridKey) {
+    WhileVisibleEffect(show, gridKey) {
         if (!show) {
             response = null
-            return@LaunchedEffect
+            return@WhileVisibleEffect
         }
         // The active mode is part of the key: the audio side changes it (crossover bypass, the
         // end of a mode dip) without a new generation, and it picks which curve to draw.
