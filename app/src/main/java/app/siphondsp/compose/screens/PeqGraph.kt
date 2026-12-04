@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.withStyledAttributes
 import androidx.core.graphics.ColorUtils
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.audio.SpectrumEngine
 import app.siphondsp.compose.controls.GlassItem
 import app.siphondsp.compose.controls.GlassMenu
@@ -331,14 +332,15 @@ fun PeqGraph(
     // the tick counter is read only in the draw phase below so it never triggers recomposition.
     // The two PeakHoldMeters decay on the same tick (only while showGainMeters).
     //
-    // ~20 fps, not 30: every tick invalidates the whole Canvas — grid, curves, the real-blur sum
-    // glow, glass nodes and all — and the blur passes are the per-frame cost that pegs a
-    // software-GL head unit. 20 fps + the §7 peak-hold markers still read as "alive".
+    // ~20 fps: each tick redraws the spectrum between the two cached static layers (see
+    // renderPeqGraph). 20 fps + the §7 peak-hold markers still read as "alive".
     val spectrumTick = remember { mutableIntStateOf(0) }
     val leftMeter = remember { PeakHoldMeter(floorDb = SpectrumEngine.LEVEL_FLOOR_DB) }
     val rightMeter = remember { PeakHoldMeter(floorDb = SpectrumEngine.LEVEL_FLOOR_DB) }
-    LaunchedEffect(showSpectrum, showGainMeters) {
-        if (!showSpectrum && !showGainMeters) return@LaunchedEffect
+    // Only while the page can be seen: the analyser's FFTs (and the audio thread's copies for it)
+    // must not keep running behind another app.
+    WhileVisibleEffect(showSpectrum, showGainMeters) {
+        if (!showSpectrum && !showGainMeters) return@WhileVisibleEffect
         val levels = FloatArray(4)
         SpectrumEngine.acquire()
         try {
@@ -882,29 +884,6 @@ private fun bankColor(p: PeqSurfacePaints, bank: BmwPeqBank): Int = when (bank) 
 
 // --- curve helpers — each mirrors the same-named ParametricEqSurface method --------------------
 
-private fun strokeNeon(nc: Canvas, path: Path, paint: Paint, glow: Paint) {
-    glow.color = paint.color
-    glow.alpha = (AndroidColor.alpha(paint.color) * 0.16f).roundToInt()
-    glow.strokeWidth = paint.strokeWidth * 3.4f
-    glow.pathEffect = paint.pathEffect
-    nc.drawPath(path, glow)
-    nc.drawPath(path, paint)
-}
-
-/**
- * ANALYZER_VISUAL_SPEC §1: real Gaussian blur glow beneath a crisp core stroke — replaces
- * [strokeNeon]'s fake wide-stroke approximation for the primary (summed) curve only.
- */
-private fun drawGlowStroke(nc: Canvas, glass: PeqGlassPaints, path: Path, paint: Paint, glowAlpha: Int = 205) {
-    val glow = glass.sumGlowPaint
-    glow.color = paint.color
-    glow.alpha = glowAlpha
-    glow.strokeWidth = paint.strokeWidth * 1.9f
-    glow.pathEffect = paint.pathEffect
-    nc.drawPath(path, glow)
-    nc.drawPath(path, paint)
-}
-
 /** = ParametricEqSurface.drawSystemCurveForChannel. */
 private fun drawCurveForChannel(
     nc: Canvas,
@@ -921,7 +900,7 @@ private fun drawCurveForChannel(
         val y = toY(values[i])
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
-    strokeNeon(nc, path, paint, ctx.paints.glowPaint)
+    nc.drawPath(path, paint)
 }
 
 private fun drawPhaseCurves(nc: Canvas, ctx: PeqDrawContext) {
@@ -1015,7 +994,7 @@ private fun drawHouseCurve(nc: Canvas, ctx: PeqDrawContext) {
 }
 
 /**
- * The full EQ'd (summed) curve. With the full curve in focus (focus 0) it's bright with a glow, L
+ * The full EQ'd (summed) curve. With the full curve in focus (focus 0) it's bright and sharp, L
  * neon purple and R neon green; as a bank takes focus it drops back to one faint thin line behind it.
  */
 private fun drawSumCurve(nc: Canvas, ctx: PeqDrawContext) {
@@ -1027,7 +1006,7 @@ private fun drawSumCurve(nc: Canvas, ctx: PeqDrawContext) {
             val values = ctx.curves.sumDb[BmwOutputChannel.LEFT.ordinal]
             if (values.isNotEmpty()) {
                 p.sumPaintSolid.alpha = scaleAlpha(255, bright)
-                drawGlowStroke(nc, ctx.glass, curvePath(g, values), p.sumPaintSolid, scaleAlpha(150, bright))
+                nc.drawPath(curvePath(g, values), p.sumPaintSolid)
             }
         }
         if (ctx.channelDisplay != PeqChannelDisplay.LEFT) {
@@ -1083,7 +1062,7 @@ private fun drawFocusedBankCurve(nc: Canvas, ctx: PeqDrawContext) {
         if (values.isNotEmpty()) {
             solid.color = LeftChannelColor
             solid.alpha = scaleAlpha(255, ctx.focus)
-            drawGlowStroke(nc, ctx.glass, curvePath(g, values), solid, scaleAlpha(130, ctx.focus))
+            nc.drawPath(curvePath(g, values), solid)
         }
     }
     if (ctx.channelDisplay != PeqChannelDisplay.LEFT) {
@@ -1808,8 +1787,8 @@ private class PeqResponseModel {
     val spectrumBars = GraphSpectrumBars()
 
     // Cached static layers so the per-frame spectrum tick doesn't re-run the grid, the curves,
-    // the real-blur sum glow and the glass nodes (the blur passes are what pegs a software-GL
-    // head unit). `bg` = grid + shading (behind the spectrum), `fg` = curves + nodes + tilt +
+    // the filter shapes and the glass nodes (the nodes' blur is what pegs a software-GL head
+    // unit). `bg` = grid + shading (behind the spectrum), `fg` = curves + nodes + tilt +
     // legend + vignette (in front). Both rebuilt only when a static input changes; the spectrum
     // and the live gain meters draw straight onto the frame between / on top of them.
     var bgBitmap: android.graphics.Bitmap? = null
@@ -1890,11 +1869,6 @@ private class PeqResponseModel {
  * same mechanism `GlassSwitchThumbDrawable` uses); no `RenderEffect` layer juggling.
  */
 private class PeqGlassPaints(density: Float) {
-    // §1: real blur glow beneath the summed curve.
-    val sumGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        maskFilter = BlurMaskFilter((8f * density).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-    }
     // The full curve drawn faint behind a focused bank.
     val faintSumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE

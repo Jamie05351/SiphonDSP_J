@@ -115,12 +115,6 @@ class PeqSurfacePaints(
         style = Paint.Style.STROKE
         strokeWidth = 1.1f * density
     }
-    // Scratch paint for the neon "bloom" under every curve: the real line is drawn thin and
-    // sharp, then this is stroked wide and translucent beneath it (configured per call in
-    // [ParametricEqSurface.strokeNeon]) so a 1px line still reads as glowing rather than
-    // hairline-faint.
-    val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-
     val lowBranchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.4f * density

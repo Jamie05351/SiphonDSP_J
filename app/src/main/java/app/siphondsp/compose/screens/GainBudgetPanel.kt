@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import app.siphondsp.compose.state.WhileVisibleEffect
 import app.siphondsp.audio.SpectrumEngine
 import app.siphondsp.compose.controls.DspColors
 import app.siphondsp.compose.state.BmwDspState
@@ -198,10 +198,6 @@ private fun stepColor(kind: GainBudget.Kind) = when (kind) {
  */
 @Composable
 private fun OutputLevelsRow(modifier: Modifier) {
-    DisposableEffect(Unit) {
-        SpectrumEngine.acquireLevels()
-        onDispose { SpectrumEngine.releaseLevels() }
-    }
     // Read in the draw phase only, so the ~30 Hz refresh redraws the meters, not the page.
     val tick = remember { mutableIntStateOf(0) }
     val levels = remember { FloatArray(4) }
@@ -215,8 +211,13 @@ private fun OutputLevelsRow(modifier: Modifier) {
                 handler.postDelayed(this, 33L)
             }
         }
+        // The level feed only while the meters can be seen, like their redraw.
+        SpectrumEngine.acquireLevels()
         handler.post(run)
-        onStopOrDispose { handler.removeCallbacks(run) }
+        onStopOrDispose {
+            handler.removeCallbacks(run)
+            SpectrumEngine.releaseLevels()
+        }
     }
     val measurer = rememberTextMeasurer()
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -258,7 +259,7 @@ private fun DrawScope.drawPeakMeter(label: String, db: Float, holdDb: Float, lef
 @Composable
 private fun ClipChip(modifier: Modifier) {
     var now by remember { mutableLongStateOf(System.nanoTime()) }
-    LaunchedEffect(Unit) {
+    WhileVisibleEffect {
         while (true) {
             delay(200)
             now = System.nanoTime()

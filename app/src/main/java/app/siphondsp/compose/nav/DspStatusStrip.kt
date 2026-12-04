@@ -36,10 +36,12 @@ import app.siphondsp.compose.dialogs.AppDialog
 import app.siphondsp.compose.dialogs.AppDialogs
 import app.siphondsp.compose.state.SelfTestState
 import app.siphondsp.interop.NativeDsp
-import app.siphondsp.compose.state.rememberEngineStatus
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.siphondsp.compose.state.ENGINE_STATUS_POLL_MS
+import app.siphondsp.compose.state.EngineCompare
+import app.siphondsp.compose.state.EngineStatusFeed
 import app.siphondsp.compose.state.rememberSelfTestState
 import androidx.compose.runtime.produceState
-import app.siphondsp.compose.state.ENGINE_STATUS_POLL_MS
 import app.siphondsp.model.DspStage
 import app.siphondsp.model.MeasurementNeutral
 import app.siphondsp.model.NativeBmwDspValues
@@ -47,6 +49,7 @@ import app.siphondsp.model.ThreeWayCrossover
 import app.siphondsp.model.TuneSlots
 import app.siphondsp.utils.extensions.ContextExtensions.toast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.siphondsp.model.debug.EngineStatus
@@ -57,7 +60,6 @@ import app.siphondsp.service.DspHealthBadge
 import app.siphondsp.service.RootlessAudioProcessorService
 import app.siphondsp.view.BmwDashboardSkin
 import app.siphondsp.view.DspDestination
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 // Active stages read in the app's "lit" green (the ON/OFF switch's neon); inactive a dim grey.
@@ -66,7 +68,6 @@ private val OffColor = Color(0xFF78808A)
 private val WarnColor = Color(0xFFF2B33D)
 private val SeparatorColor = Color(0xFF5A6068)
 
-private const val HEALTH_POLL_MS = 1_000L
 private const val LOG_LINES_SHOWN = 12
 
 /** As large as fits, never above MAX (the page tabs' height) or below MIN. */
@@ -104,10 +105,13 @@ private val WorstCaseCells = listOf(
 @Composable
 fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, modifier: Modifier = Modifier, top: androidx.compose.ui.unit.Dp = 25.dp) {
     val context = LocalContext.current
-    val status by rememberEngineStatus()
+    // The engine's status, the pending edit, the A/B state and the health badge: one shared poll
+    // (EngineStatusFeed), running only while the page can be seen.
+    val reading by EngineStatusFeed.readings.collectAsStateWithLifecycle()
+    val status = reading.status
+    val pending = reading.configPending
+    val badge = reading.health
     val selfTest by rememberSelfTestState()
-    var badge by remember { mutableStateOf(DspHealthBadge.evaluate(RootlessAudioProcessorService.pipelineRuntimeSnapshot())) }
-    var pending by remember { mutableStateOf(false) }
     // What a pending edit will install. A preset, profile, revert or backup restore replaces the
     // stored config without a NativeBmwDspUpdated, so those reload it from disk (as HomeRoute does).
     val saved by produceState(remember(context) { NativeBmwDspValues.load(context) }) {
@@ -120,37 +124,20 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             }
         }
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            pending = RootlessAudioProcessorService.engineConfigPending()
-            delay(ENGINE_STATUS_POLL_MS)
+    // The A/B bypass as the engine reports it. A tap shows its answer at once and holds it until
+    // the engine's A/B reading moves from what it was at the tap (other parts of the reading, such
+    // as the health badge, changing don't count), or for two polls if it never does.
+    var tapped by remember { mutableStateOf<CompareTap?>(null) }
+    LaunchedEffect(tapped) {
+        if (tapped != null) {
+            delay(2 * ENGINE_STATUS_POLL_MS)
+            tapped = null
         }
     }
-    // The A/B bypass as the engine reports it (a new engine starts with it off).
-    var compare by remember { mutableStateOf<CompareState?>(null) }
-    LaunchedEffect(Unit) {
-        val meter = FloatArray(NativeDsp.COMPARE_METER_SIZE)
-        while (true) {
-            compare = if (RootlessAudioProcessorService.readNativeBmwMeter(NativeDsp.METER_COMPARE, meter)) {
-                CompareState(
-                    on = meter[NativeDsp.COMPARE_REQUESTED] >= .5f,
-                    engaged = meter[NativeDsp.COMPARE_ENGAGED] >= .5f,
-                    matchDb = meter[NativeDsp.COMPARE_MATCH_DB].takeIf { meter[NativeDsp.COMPARE_MATCH_VALID] >= .5f },
-                )
-            } else null
-            delay(ENGINE_STATUS_POLL_MS)
-        }
-    }
+    val compare = tapped?.takeIf { it.engineAtTap == reading.compare }?.shown ?: reading.compare
     // A comparison ends with the page: never leave the car playing the untuned input.
     DisposableEffect(Unit) {
         onDispose { RootlessAudioProcessorService.setCompareBypass(false) }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            badge = DspHealthBadge.evaluate(RootlessAudioProcessorService.pipelineRuntimeSnapshot())
-            delay(HEALTH_POLL_MS)
-        }
     }
 
     // Worked out once from the worst case rather than the live text, so the size never jumps as
@@ -201,11 +188,10 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             Cell("Neutral $mark", color, sp, onOpenTruth)
         } else if (compare != null) {
             Separator(sp)
-            val state = compare!!
-            AbCell(state, sp) {
-                val on = !state.on
+            AbCell(compare, sp) {
+                val on = !compare.on
                 RootlessAudioProcessorService.setCompareBypass(on)
-                compare = state.copy(on = on, engaged = false)
+                tapped = CompareTap(engineAtTap = reading.compare, shown = compare.copy(on = on, engaged = false))
             }
         }
         if (engine?.measurementNeutral != true) {
@@ -234,16 +220,14 @@ private fun StageCell(label: String, on: Boolean?, value: String?, sp: Float, on
     Cell(text, if (on == true) OnColor else OffColor, sp, onClick)
 }
 
-/** The A/B bypass as last read. [on]: the switch (the engine drops it while measuring). [engaged]:
- *  the untuned input is playing (on, with a loudness match to play it at). [matchDb]: that level,
- *  null until measured. */
-private data class CompareState(val on: Boolean, val engaged: Boolean, val matchDb: Float?)
+/** A tap on the A/B cell: what it shows, and the engine's A/B reading when it was tapped. */
+private data class CompareTap(val engineAtTap: EngineCompare?, val shown: EngineCompare)
 
 /** "Bypass" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays;
  *  "Bypass …" unoutlined while it's switched on but still waiting for a match (the tuned chain is
  *  still playing). A full 44 dp tall target: it's tapped back and forth while listening, in a car. */
 @Composable
-private fun AbCell(state: CompareState, sp: Float, onClick: () -> Unit) {
+private fun AbCell(state: EngineCompare, sp: Float, onClick: () -> Unit) {
     val db = state.matchDb
     val text = if (!state.on) "Bypass"
         else if (!state.engaged || db == null) "Bypass …"
