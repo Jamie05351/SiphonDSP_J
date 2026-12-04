@@ -3,10 +3,10 @@ package app.siphondsp.compose.state
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.produceState
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.siphondsp.model.DspStage
 import app.siphondsp.model.MeasurementNeutral
 import app.siphondsp.model.NativeBmwDspValues
@@ -28,32 +28,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The engine's own report of what it is running ([EngineStatus]), polled from the running service
- * every [ENGINE_STATUS_POLL_MS] while the caller is composed and the screen can be seen, and right
- * after every DSP edit (a few quick reads, so a switch shows the engine's answer within a frame or
- * two of it landing). Paused while the activity is stopped: the home screen is composed for as long
- * as the launcher lives, mostly behind other apps. Null while no engine is running: the UI shows
- * that as unknown, never as the saved settings.
+ * The engine's own report of what it is running ([EngineStatus]), from the shared
+ * [EngineStatusFeed]: polled while the screen can be seen, and read again right after every DSP
+ * edit. Null while no engine is running: the UI shows that as unknown, never as the saved settings.
  */
 @Composable
 fun rememberEngineStatus(): State<EngineStatus?> {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return produceState(RootlessAudioProcessorService.engineStatus(), lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch {
-                AppEvents.of<AppEvent.NativeBmwDspUpdated>().collect {
-                    repeat(FAST_READS) {
-                        delay(FAST_READ_MS)
-                        value = RootlessAudioProcessorService.engineStatus()
-                    }
-                }
-            }
-            while (true) {
-                value = RootlessAudioProcessorService.engineStatus()
-                delay(ENGINE_STATUS_POLL_MS)
-            }
-        }
-    }
+    val reading by EngineStatusFeed.readings.collectAsStateWithLifecycle()
+    return remember { derivedStateOf { reading.status } }
 }
 
 /** The measurement self-test, as the UI sees it. */
@@ -183,7 +165,6 @@ fun setNeutralStageAllowed(dsp: BmwDspState, stage: DspStage, allowed: Boolean):
 }
 
 const val ENGINE_STATUS_POLL_MS = 500L
-private const val FAST_READS = 4
 private const val FAST_READ_MS = 60L
 private const val ENGINE_CONFIRM_TIMEOUT_MS = 3_000L
 // Self-test attempts while the config keeps changing under it.
