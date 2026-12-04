@@ -1736,6 +1736,12 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         /** The measurement self-test on the running engine; null with no service. Blocking: off main. */
         fun runSelfTest(): app.siphondsp.model.debug.SelfTestReport? = activeInstance?.engine?.runSelfTest()
 
+        /** The level-matched A/B bypass on the running engine (see [NativeDsp.setCompareBypass]);
+         *  nothing with no service. Its state is read back from [NativeDsp.METER_COMPARE]. */
+        fun setCompareBypass(on: Boolean) {
+            activeInstance?.engine?.setCompareBypass(on)
+        }
+
         /** Fills [out] from one native meter (see [NativeDsp.readNativeBmwMeter]); false
          *  while no service or engine is running. */
         fun readNativeBmwMeter(kind: Int, out: FloatArray): Boolean =

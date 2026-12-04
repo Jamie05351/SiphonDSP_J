@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "NativeBmwCompare.h"
 #include "NativeBmwConvolver.h"
 #include "NativeBmwCrossovers.h"
 #include "NativeBmwDelayGain.h"
@@ -181,6 +182,13 @@ public:
     // 2 floats: [centreWeight 0..1, centreRmsDb] of the virtual centre. Idle [0, -60] while the
     // virtual stage is disabled. Lock-free; published by VirtualSourceStage::process().
     void readVirtualMeter(float* values, std::size_t count) const;
+
+    // The level-matched A/B bypass (NativeBmwCompare.h). Any thread, lock-free: on plays the
+    // untuned input at the tuned chain's loudness, through the master limiter and master volume;
+    // held off while measuring. Not saved: a new engine starts with it off.
+    void setCompareBypass(bool on) { compare_.setRequested(on); }
+    // CompareStage::kMeterSize floats: [requested, engaged, mix, matchDb, matchValid]. Lock-free.
+    void readCompareMeter(float* values, std::size_t count) const { compare_.read(values, count); }
 
     // Read-only whole-state snapshot for the native-truth debug screen (proves what this
     // processor is actually running, as opposed to what Kotlin/UI last requested). A control
@@ -630,6 +638,10 @@ private:
     // Virtual-source stage (the virtual centre), between the MBC and the band split. Skipped entirely
     // while p_.virtualStage.enabled is false; see docs/NATIVE_BMW_VIRTUAL_CHANNELS.md.
     NativeBmwDsp::VirtualSourceStage virtual_;
+    // The level-matched A/B bypass, between the convolver and the master limiter.
+    NativeBmwDsp::CompareStage compare_;
+    // Whether the deep bass should be heading on: its switch, and not while the A/B bypass plays.
+    bool deepBassOn() const { return p_.deepBassEnabled && !compare_.engaged(); }
 
     // Dynamics.
     NativeBmwDsp::DetectorTiming detector_;

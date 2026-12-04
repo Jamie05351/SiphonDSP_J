@@ -47,9 +47,27 @@ object NativeDsp {
     //   METER_MBC          12 floats: 4 MBC bands x [inputDb, outputDb, gainReductionDb];
     //                      all-idle (-60/-60/0) while the multiband compressor is disabled.
     //   METER_BUS_LIMITER  3 floats: [lowGrDb, midGrDb, highGrDb]; 0 for a disabled bus.
+    //   METER_COMPARE      COMPARE_METER_SIZE floats, indexed by COMPARE_*: the A/B bypass.
     external fun readNativeBmwMeter(self: NativeDspHandle, kind: Int, out: FloatArray): Boolean
     const val METER_MBC = 1
     const val METER_BUS_LIMITER = 2
+    const val METER_COMPARE = 3
+
+    // The level-matched A/B bypass (NativeBmwCompare.h): on plays the untuned input at the tuned
+    // chain's loudness, through the master limiter and volume; held off while measuring. Lock-free.
+    // Not saved: a new engine starts with it off.
+    external fun setCompareBypass(self: NativeDspHandle, on: Boolean)
+    const val COMPARE_METER_SIZE = 5
+    // 1 while switched on.
+    const val COMPARE_REQUESTED = 0
+    // 1 while switched on and playing (0 while measuring holds it off).
+    const val COMPARE_ENGAGED = 1
+    // The crossfade, 0 (tuned) .. 1 (bypass).
+    const val COMPARE_MIX = 2
+    // The gain the bypass plays the input at: the tuned chain's loudness relative to the input.
+    const val COMPARE_MATCH_DB = 3
+    // 1 once both sides have been loud enough to measure.
+    const val COMPARE_MATCH_VALID = 4
 
     // Fills [out] (at least REALTIME_COUNT longs) with the audio-path counters, indexed by
     // REALTIME_*. Lock-free atomics; false for a gone handle or a short array.

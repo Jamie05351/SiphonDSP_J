@@ -38,6 +38,10 @@ from Kotlin through one flat float array. Workspace screens:
 - **All-pass** — up to two all-pass sections per output for phase alignment.
 - **Measurement capture** — records the processed output to WAV for offline
   measurement.
+- **A/B bypass** — the toolbar's A/B cell plays the untuned input at the tuned
+  chain's loudness (ITU-R BS.1770 loudness, matched continuously), crossfaded over
+  50 ms, still through the master limiter and master volume. Held off while
+  measuring; switched off when the workspace closes.
 
 Save/restore is `PrivatePeqBackup` / `BmwPeqPreset` only.
 
@@ -56,7 +60,9 @@ stereo capture (L, R)
   → per-band multiband compressor → per-bus limiter
   → per-output gain / polarity / mute
   → sum: Final L = Low L + Mid L, Final R = Low R + Mid R
-  → tilt → post gain → channel mute → master limiter
+  → tilt → post gain → channel mute
+  → A/B bypass (level-matched untuned input; off unless switched on)
+  → master limiter
   → deliberate L/R swap
 ```
 
