@@ -24,6 +24,10 @@ class TuneSlotsTest {
         assertTrue(NativeBmwDspValues.INDEX_MASTER_MUTE in live)
         assertTrue(NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL in live)
         assertTrue(NativeBmwDspValues.INDEX_MEAS_GEN_TYPE in live)
+        for (band in BandMutes.Band.entries) {
+            val (l, r) = BandMutes.muteIndices(band)
+            assertTrue(l in live && r in live)
+        }
         // The tune itself is never held back.
         assertTrue(NativeBmwDspValues.INDEX_CROSSOVER_BYPASS !in live)
         assertTrue(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED !in live)

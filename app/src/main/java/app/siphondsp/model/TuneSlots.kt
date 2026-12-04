@@ -47,6 +47,8 @@ object TuneSlots {
         add(NativeBmwDspValues.INDEX_MEASUREMENT_MUTE)
         add(NativeBmwDspValues.INDEX_LOW_MUTE)
         add(NativeBmwDspValues.INDEX_MID_MUTE)
+        // The per-output mutes the engine actually applies (the Signal Generator's band mutes).
+        for (band in BandMutes.Band.entries) BandMutes.muteIndices(band).let { (l, r) -> add(l); add(r) }
         for (i in NativeBmwDspValues.INDEX_MEAS_GEN_TYPE..NativeBmwDspValues.INDEX_MEAS_GEN_TIMING_REF_LOW_END_HZ) add(i)
     }.toIntArray()
 
@@ -106,7 +108,12 @@ object TuneSlots {
             NativeBmwDspValues.save(context, liveValues)
             return Result.Failed("Tune ${name(target)} PEQ could not be installed")
         }
-        setActive(context, target)
+        if (!setActive(context, target)) {
+            // Otherwise the next tap would save this tune over the other slot's file.
+            NativeBmwDspValues.save(context, liveValues)
+            livePeq.persist(context)
+            return Result.Failed("Tune ${name(target)} could not be installed")
+        }
         NativeBmwDspValues.broadcast(installed)
         // Has the engine and the open screens re-read both stores (the PEQ in particular).
         AppEvents.send(AppEvent.PresetLoaded)
