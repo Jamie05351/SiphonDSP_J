@@ -29,9 +29,10 @@ import kotlin.math.min
  * the whole screen is the front page's facia ([FaciaColour]), with two windows cut into it, the
  * sidebar screen on the left, [SidebarFacia] in from its column's sides (full height), and the content window on
  * the right, running from the column to the screen's other three edges. The sidebar screen is the front page's chain screen turned on its side: black
- * glass, a grey hairline, a purple ring with a glow inwards, and the five tiles joined top to
- * bottom by the purple signal line during the morph only: the line fades out as the morph
- * lands, leaving the sidebar's tiles unjoined. Power and OUT are left out; their lines fade out as the
+ * glass and a grey hairline, and the five tiles joined top to bottom by the purple signal line
+ * during the morph only: the line fades out as the morph lands, leaving the sidebar's tiles
+ * unjoined. The front page's purple ring and its glow fade out with it too: the sidebar has no
+ * ring, and its tiles take the room it had, nearer the screen's edges and each other. Power and OUT are left out; their lines fade out as the
  * front page's morph lands (the stubs are drawn at [StubAlpha], now 0).
  *
  * The values are James's, from the sidebar tuner page (2026-10-09).
@@ -63,9 +64,11 @@ private const val StubAlpha = 0f
 private const val RingAlpha = 1f
 private const val GlowAlpha = 0.14f
 
-// Tile spacing as fractions of the tile: the gap between tiles and the space at each end.
-private const val GapRatio = 0.18f
-private const val EndRatio = 0.14f
+// Tile spacing as fractions of the tile: the gap between tiles and the space at each end. The
+// tiles are sized by the height, so these set how big they are: with no purple ring to clear,
+// just room for a tile's own glow and focus ring.
+private const val GapRatio = 0.10f
+private const val EndRatio = 0.05f
 
 /**
  * Where the sidebar's pieces sit, in px, for a column [columnWidth] wide and [height] tall with
@@ -94,8 +97,10 @@ internal fun contentWindowRect(size: Size, columnWidth: Float) =
 /**
  * The chain screen in [rect]: black glass with the grey hairline, a purple ring just inside it and
  * the purple glow fading inwards from the ring (the front page's chain screen while the DSP is on).
+ * [ring] scales the ring and both glows' opacity: 1 on the front page, 0 on the sidebar, which has
+ * glass and hairline only.
  */
-internal fun DrawScope.drawChainScreen(rect: Rect, corner: Float, signal: Color, rim: Float = 1f) {
+internal fun DrawScope.drawChainScreen(rect: Rect, corner: Float, signal: Color, rim: Float = 1f, ring: Float = 1f) {
     val edge = 2.dp.toPx() * EdgeScale
     val band = 1.4.dp.toPx()
     translate(rect.left, rect.top) {
@@ -109,11 +114,12 @@ internal fun DrawScope.drawChainScreen(rect: Rect, corner: Float, signal: Color,
             cornerRadius = CornerRadius(corner - edge / 2),
             style = Stroke(edge),
         )
+        if (ring <= 0f) return@translate
         for (step in 0 until GlowBands) {
             val inset = 2 * edge + band * (step + 0.5f)
             val fade = 1 - (step + 1f) / GlowBands
             drawRoundRect(
-                signal.copy(alpha = GlowAlpha * fade * fade),
+                signal.copy(alpha = GlowAlpha * fade * fade * ring),
                 topLeft = Offset(inset, inset),
                 size = Size(w - 2 * inset, h - 2 * inset),
                 cornerRadius = CornerRadius((corner - inset).coerceAtLeast(0f)),
@@ -123,21 +129,21 @@ internal fun DrawScope.drawChainScreen(rect: Rect, corner: Float, signal: Color,
         // The ring, grown by [rim] from the front page's hairline to the content window's neon rim
         // (2dp, with the same three-band glow inwards), so the sidebar's edge is as bright as the
         // workspace's beside it.
-        val ring = edge + (RimNeon.toPx() - edge) * rim
+        val line = edge + (RimNeon.toPx() - edge) * rim
         val inset = edge * 1.5f
         drawRoundRect(
-            signal.copy(alpha = RingAlpha),
-            topLeft = Offset(inset + ring / 2 - edge / 2, inset + ring / 2 - edge / 2),
-            size = Size(w - 2 * inset - ring + edge, h - 2 * inset - ring + edge),
-            cornerRadius = CornerRadius((corner - inset - ring / 2 + edge / 2).coerceAtLeast(0f)),
-            style = Stroke(ring),
+            signal.copy(alpha = RingAlpha * ring),
+            topLeft = Offset(inset + line / 2 - edge / 2, inset + line / 2 - edge / 2),
+            size = Size(w - 2 * inset - line + edge, h - 2 * inset - line + edge),
+            cornerRadius = CornerRadius((corner - inset - line / 2 + edge / 2).coerceAtLeast(0f)),
+            style = Stroke(line),
         )
         if (rim > 0f) {
             val glow = RimGlow.toPx() / 3f
             for (step in 1..3) {
-                val at = inset - edge / 2 + ring + glow * (step - 1) + glow / 2
+                val at = inset - edge / 2 + line + glow * (step - 1) + glow / 2
                 drawRoundRect(
-                    signal.copy(alpha = RimGlowAlpha * rim / step),
+                    signal.copy(alpha = RimGlowAlpha * rim * ring / step),
                     topLeft = Offset(at, at),
                     size = Size(w - 2 * at, h - 2 * at),
                     cornerRadius = CornerRadius((corner - at).coerceAtLeast(0f)),
@@ -172,11 +178,12 @@ internal fun DrawScope.stubEnds(screen: Rect): Pair<Offset, Offset> {
 }
 
 /**
- * The whole sidebar screen for [layout]: the glass. No signal line between the tiles: the front
- * page's line fades out as its morph lands, leaving the tiles on their own.
+ * The whole sidebar screen for [layout]: the glass and its hairline, no ring. No signal line
+ * between the tiles: the front page's line and ring fade out as its morph lands, leaving the
+ * tiles on their own.
  */
 internal fun DrawScope.drawSidebarScreen(layout: SidebarLayout, signal: Color) {
-    drawChainScreen(layout.screen, SidebarScreenCorner.toPx(), signal)
+    drawChainScreen(layout.screen, SidebarScreenCorner.toPx(), signal, ring = 0f)
 }
 
 /**
