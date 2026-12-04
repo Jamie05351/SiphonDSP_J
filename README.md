@@ -85,7 +85,7 @@ toolbar status strip, showing:
 
 | Workspace | What's in it |
 |---|---|
-| **PEQ** | Four banks: Pre EQ (full range), Low, Mid and High (after the crossover). Up to 16 peaking and shelf filters per bank, each on Left, Right or both. A response graph with the live spectrum, a house-curve overlay and your car's measured baseline. A filter inspector, undo/redo, copy or move a filter to another bank, presets, and import/export (including Equalizer APO text). See [docs/THREE_BANK_PEQ.md](docs/THREE_BANK_PEQ.md). |
+| **PEQ** | Four banks: Pre EQ (full range), Low, Mid and High (after the crossover). Up to 16 filters per bank (peaking, low shelf, high shelf, notch), each on Left, Right or both. A response graph with the live spectrum, a house-curve overlay and your car's measured baseline. A filter inspector, undo/redo, copy or move a filter to another bank, presets, and import/export (including Equalizer APO text). See [docs/THREE_BANK_PEQ.md](docs/THREE_BANK_PEQ.md). |
 | **Align** | **Delay:** per-driver time alignment from a car map, aimed at the driver seat or both front seats, plus Mono Bass. **Phase (Band Align):** import REW measurements and it solves the Low delay and polarity that sum best through the crossover. **Centre:** the virtual centre for a both-seats tune. **All-pass:** up to two all-pass sections per output. |
 | **Xover** | 2-way or 3-way Low/Mid/High split shown over the modelled system response, with a measured Low/Mid overlay. Subsonic filter, tilt, and a crossover bypass for measuring. |
 | **Dynamics** | Overview, Bands and Limiters pages: the four-band compressor with its live transfer curve, and the per-band bus limiters. |
