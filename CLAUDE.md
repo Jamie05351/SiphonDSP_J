@@ -17,5 +17,11 @@ target) and on **phones in landscape**. It is **landscape only**.
 - **Never stay subscribed to a PR.** Opening a PR from a cloud session subscribes the session
   automatically, but a few seconds late, so an unsubscribe sent right after creating the PR can
   land first and be undone. Wait for the `subscription.created` event, then unsubscribe.
-- Don't enable bot autofix. Review findings are checked when the user says "check bugs"; fix real
-  bugs without asking for approval.
+- **Don't watch a PR in any other way either:** no polling CI or check runs (no background loops
+  or Monitor waiting on a build), no scheduled check-ins or `send_later` reminders about it. Push,
+  then stop. The user says when something needs looking at.
+- Don't enable bot autofix. Review findings are checked when the user says "check bugs" (or
+  something like it); fix real bugs without asking for approval.
+- **Resolve every review thread whose bug you fixed**, once the fix is pushed, so that on a later
+  visit the PR shows only what's new at a glance. Leave unresolved what you didn't fix (not a real
+  bug, or it needs the user's decision), and say why in your reply to the user.

@@ -2,6 +2,7 @@ package app.siphondsp.compose.screens
 
 import app.siphondsp.view.isHeadUnitDisplay
 import app.siphondsp.fragment.PeqScope
+import app.siphondsp.compose.nav.CompareCells
 import app.siphondsp.compose.nav.DspWorkspaceScaffold
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.FontFamily
@@ -137,15 +138,41 @@ private fun PeqToolbar(holder: PeqStateHolder, headUnit: Boolean) {
     }
     // One compact line, everything centred in it: the PEQ gives the height to its graph. On the head
     // unit the banks end where the other workspaces' finder does (WorkspaceArt.finder4).
-    Row(
-        Modifier.fillMaxSize().padding(end = if (headUnit) 38.dp else 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PeqToolbarActions(holder, Modifier.width(if (headUnit) 108.dp else 120.dp).height(PeqToolbarControlHeight))
-        banks(Modifier.width(if (headUnit) 512.dp else 320.dp).height(PeqToolbarControlHeight))
+    BoxWithConstraints(Modifier.fillMaxSize().padding(end = if (headUnit) 38.dp else 12.dp)) {
+        val actionsWidth = if (headUnit) 108.dp else 120.dp
+        // A phone has no status strip here (no room beside the banks), so the bypass and Tune A/B
+        // sit ahead of undo instead, the banks narrowing to make room; a tune swap redraws the
+        // graph, so the two can be compared on it without leaving the page. Where even narrowed
+        // banks leave no room, they're in the ⋯ menu (Compare ›).
+        val phoneBanksRoom = maxWidth - actionsWidth - PhoneCompareWidth - 16.dp
+        val compareInToolbar = !headUnit && phoneBanksRoom >= PhoneBanksMinWidth
+        val banksWidth = when {
+            headUnit -> 512.dp
+            compareInToolbar -> phoneBanksRoom.coerceAtMost(PhoneBanksWidth)
+            else -> PhoneBanksWidth
+        }
+        Row(
+            Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (compareInToolbar) {
+                CompareCells(Modifier.width(PhoneCompareWidth), sp = 14f)
+            }
+            PeqToolbarActions(
+                holder, Modifier.width(actionsWidth).height(PeqToolbarControlHeight),
+                compareInMenu = !headUnit && !compareInToolbar,
+            )
+            banks(Modifier.width(banksWidth).height(PeqToolbarControlHeight))
+        }
     }
 }
+
+// The phone toolbar's compact "Bypass" + "Tune A" cells, and the banks' width: their usual one, and
+// the least they narrow to (four "● PRE EQ"-wide segments) to make room for the cells.
+private val PhoneCompareWidth = 124.dp
+private val PhoneBanksWidth = 320.dp
+private val PhoneBanksMinWidth = 272.dp
 
 /**
  * Pre EQ / Low / Mid / High in the shape of the workspaces' page finder ([DspPageFinder]): one
