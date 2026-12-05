@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.siphondsp.compose.nav.CompareMenu
 import app.siphondsp.compose.controls.GlassButton
 import app.siphondsp.compose.controls.GlassButtonKind
 import app.siphondsp.compose.controls.GlassDialog
@@ -252,7 +253,7 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
 
 /** Compact bank selector and the existing backup/file/filter/overlay menus. */
 @Composable
-fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier) {
+fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier, compareInMenu: Boolean = false) {
     val context = LocalContext.current
 
     val apoImport = remember(context, holder) {
@@ -306,6 +307,7 @@ fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier) {
     var fileMenu by remember { mutableStateOf(false) }
     var toolsMenu by remember { mutableStateOf(false) }
     var graphMenu by remember { mutableStateOf(false) }
+    var compareMenu by remember { mutableStateOf(false) }
     Row(
         modifier = modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -320,7 +322,10 @@ fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier) {
                 GlassItem("File ›") { more = false; fileMenu = true }
                 GlassItem("Tools ›") { more = false; toolsMenu = true }
                 GlassItem("Graph ›") { more = false; graphMenu = true }
+                // A phone too narrow for the bypass and Tune A/B in its toolbar has them here.
+                if (compareInMenu) GlassItem("Compare ›") { more = false; compareMenu = true }
             }
+            if (compareInMenu) CompareMenu(compareMenu) { compareMenu = false }
             BackupMenu(backup, backupMenu) { backupMenu = false }
             FileMenu(
                 expanded = fileMenu,
