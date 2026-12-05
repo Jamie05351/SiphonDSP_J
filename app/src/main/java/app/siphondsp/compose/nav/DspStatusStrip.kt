@@ -1,11 +1,16 @@
 package app.siphondsp.compose.nav
 
 import android.content.Context
+import androidx.compose.runtime.Stable
+import app.siphondsp.compose.controls.GlassItem
+import app.siphondsp.compose.controls.GlassMenu
+import kotlinx.coroutines.CoroutineScope
 import android.content.Intent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.siphondsp.compose.state.ENGINE_STATUS_POLL_MS
 import app.siphondsp.compose.state.EngineCompare
 import app.siphondsp.compose.state.EngineStatusFeed
+import app.siphondsp.compose.state.EngineStatusReading
 import app.siphondsp.compose.state.rememberSelfTestState
 import androidx.compose.runtime.produceState
 import app.siphondsp.model.DspStage
@@ -124,21 +130,7 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
             }
         }
     }
-    // The A/B bypass as the engine reports it. A tap shows its answer at once and holds it until
-    // the engine's A/B reading moves from what it was at the tap (other parts of the reading, such
-    // as the health badge, changing don't count), or for two polls if it never does.
-    var tapped by remember { mutableStateOf<CompareTap?>(null) }
-    LaunchedEffect(tapped) {
-        if (tapped != null) {
-            delay(2 * ENGINE_STATUS_POLL_MS)
-            tapped = null
-        }
-    }
-    val compare = tapped?.takeIf { it.engineAtTap == reading.compare }?.shown ?: reading.compare
-    // A comparison ends with the page: never leave the car playing the untuned input.
-    DisposableEffect(Unit) {
-        onDispose { RootlessAudioProcessorService.setCompareBypass(false) }
-    }
+    EndComparisonWithPage()
 
     // Worked out once from the worst case rather than the live text, so the size never jumps as
     // the health cell's label changes.
@@ -186,13 +178,9 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
                 else -> "?" to WarnColor
             }
             Cell("Neutral $mark", color, sp, onOpenTruth)
-        } else if (compare != null) {
+        } else if (reading.compare != null) {
             Separator(sp)
-            AbCell(compare, sp) {
-                val on = !compare.on
-                RootlessAudioProcessorService.setCompareBypass(on)
-                tapped = CompareTap(engineAtTap = reading.compare, shown = compare.copy(on = on, engaged = false))
-            }
+            BypassCell(reading, sp)
         }
         if (engine?.measurementNeutral != true) {
             Separator(sp)
@@ -223,13 +211,62 @@ private fun StageCell(label: String, on: Boolean?, value: String?, sp: Float, on
 /** A tap on the A/B cell: what it shows, and the engine's A/B reading when it was tapped. */
 private data class CompareTap(val engineAtTap: EngineCompare?, val shown: EngineCompare)
 
+/** A comparison ends with the page: never leave the car playing the untuned input. */
+@Composable
+private fun EndComparisonWithPage() {
+    DisposableEffect(Unit) {
+        onDispose { RootlessAudioProcessorService.setCompareBypass(false) }
+    }
+}
+
+/**
+ * The A/B bypass cell, while the engine reports the bypass (nothing otherwise). A tap shows its
+ * answer at once and holds it until the engine's A/B reading moves from what it was at the tap
+ * (other parts of [reading], such as the health badge, changing don't count), or for two polls if
+ * it never does.
+ */
+@Composable
+private fun BypassCell(reading: EngineStatusReading, sp: Float, compact: Boolean = false) {
+    var tapped by remember { mutableStateOf<CompareTap?>(null) }
+    LaunchedEffect(tapped) {
+        if (tapped != null) {
+            delay(2 * ENGINE_STATUS_POLL_MS)
+            tapped = null
+        }
+    }
+    val compare = tapped?.takeIf { it.engineAtTap == reading.compare }?.shown ?: reading.compare ?: return
+    AbCell(compare, sp, compact) {
+        val on = !compare.on
+        RootlessAudioProcessorService.setCompareBypass(on)
+        tapped = CompareTap(engineAtTap = reading.compare, shown = compare.copy(on = on, engaged = false))
+    }
+}
+
+/**
+ * The bypass and Tune A/B cells on their own, for a toolbar that has no room for the whole strip
+ * (the PEQ on a phone): so a tune can be compared, by ear or on the graph, without leaving the
+ * page. Like the strip, it switches the bypass off when it leaves, and shows nothing of either
+ * while measuring.
+ */
+@Composable
+internal fun CompareCells(modifier: Modifier = Modifier, sp: Float = 14f) {
+    val reading by EngineStatusFeed.readings.collectAsStateWithLifecycle()
+    EndComparisonWithPage()
+    if (reading.status?.measurementNeutral == true) return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        BypassCell(reading, sp, compact = true)
+        TuneCell(sp)
+    }
+}
+
 /** "Bypass" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays;
  *  "Bypass …" unoutlined while it's switched on but still waiting for a match (the tuned chain is
  *  still playing). A full 44 dp tall target: it's tapped back and forth while listening, in a car. */
 @Composable
-private fun AbCell(state: EngineCompare, sp: Float, onClick: () -> Unit) {
+private fun AbCell(state: EngineCompare, sp: Float, compact: Boolean, onClick: () -> Unit) {
     val db = state.matchDb
-    val text = if (!state.on) "Bypass"
+    // Compact (a phone toolbar): the word alone; the colour and the outline still tell the states apart.
+    val text = if (!state.on || compact) "Bypass"
         else if (!state.engaged || db == null) "Bypass …"
         else "Bypass ${if (db > 0f) "+" else ""}${formatDb((db * 10f).roundToInt() / 10f)} dB"
     val color = if (state.engaged) WarnColor else if (state.on) OffColor else OnColor
@@ -246,17 +283,46 @@ private fun AbCell(state: EngineCompare, sp: Float, onClick: () -> Unit) {
 }
 
 /**
- * "Tune A" / "Tune B": tap to swap to the other complete tune, long press to copy the playing tune
- * over the other one. A full 44 dp tall target, like the bypass cell.
+ * Tune A/B swapping and copying, with the toasts that report them: one at a time (a second asks
+ * while [busy] are ignored). Shared by [TuneCell] and [CompareMenu].
  */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TuneCell(sp: Float) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var active by remember { mutableStateOf(TuneSlots.active(context)) }
-    var busy by remember { mutableStateOf(false) }
-    fun report(result: TuneSlots.Result) {
+@Stable
+private class TuneControl(private val context: Context, private val scope: CoroutineScope) {
+    var active by mutableStateOf(TuneSlots.active(context))
+        private set
+    var busy by mutableStateOf(false)
+        private set
+
+    /** Play the other tune. */
+    fun swap() = start { TuneSlots.switchTo(context.applicationContext, TuneSlots.other(active)) }
+
+    /** Asks first, then replaces the other tune with the one playing now. */
+    fun confirmCopyToOther() {
+        val from = TuneSlots.name(active)
+        val to = TuneSlots.name(TuneSlots.other(active))
+        AppDialogs.show(
+            AppDialog.Message(
+                title = "Copy Tune $from to Tune $to?",
+                message = "Tune $to is replaced by the tune playing now (Tune $from), " +
+                    "to start a new comparison from it.",
+                confirm = "Copy",
+                onConfirm = { start { TuneSlots.copyActiveToOther(context.applicationContext) } },
+                dismiss = "Cancel",
+            ),
+        )
+    }
+
+    private fun start(action: () -> TuneSlots.Result) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { action() }
+            busy = false
+            report(result)
+        }
+    }
+
+    private fun report(result: TuneSlots.Result) {
         when (result) {
             is TuneSlots.Result.Switched -> {
                 active = result.slot
@@ -271,39 +337,60 @@ private fun TuneCell(sp: Float) {
             is TuneSlots.Result.Failed -> context.toast(result.message)
         }
     }
-    fun launchTune(action: () -> TuneSlots.Result) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { action() }
-            busy = false
-            report(result)
-        }
-    }
+}
+
+@Composable
+private fun rememberTuneControl(): TuneControl {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember(context, scope) { TuneControl(context, scope) }
+}
+
+/**
+ * "Tune A" / "Tune B": tap to swap to the other complete tune, long press to copy the playing tune
+ * over the other one. A full 44 dp tall target, like the bypass cell.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TuneCell(sp: Float) {
+    val tune = rememberTuneControl()
     Box(
         Modifier
             .heightIn(min = 44.dp)
-            .combinedClickable(
-                onClick = { launchTune { TuneSlots.switchTo(context.applicationContext, TuneSlots.other(active)) } },
-                onLongClick = {
-                    val from = TuneSlots.name(active)
-                    val to = TuneSlots.name(TuneSlots.other(active))
-                    AppDialogs.show(
-                        AppDialog.Message(
-                            title = "Copy Tune $from to Tune $to?",
-                            message = "Tune $to is replaced by the tune playing now (Tune $from), " +
-                                "to start a new comparison from it.",
-                            confirm = "Copy",
-                            onConfirm = { launchTune { TuneSlots.copyActiveToOther(context.applicationContext) } },
-                            dismiss = "Cancel",
-                        ),
-                    )
-                },
-            )
+            .combinedClickable(onClick = tune::swap, onLongClick = tune::confirmCopyToOther)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Tune ${TuneSlots.name(active)}", color = if (busy) OffColor else OnColor, fontSize = sp.sp, maxLines = 1)
+        Text("Tune ${TuneSlots.name(tune.active)}", color = if (tune.busy) OffColor else OnColor, fontSize = sp.sp, maxLines = 1)
+    }
+}
+
+/**
+ * The bypass and Tune A/B as menu lines, for a phone too narrow for [CompareCells] in its PEQ
+ * toolbar. Like the cells, it switches the bypass off when its page goes, and offers neither while
+ * measuring.
+ */
+@Composable
+internal fun CompareMenu(expanded: Boolean, onDismiss: () -> Unit) {
+    val reading by EngineStatusFeed.readings.collectAsStateWithLifecycle()
+    val tune = rememberTuneControl()
+    EndComparisonWithPage()
+    val measuring = reading.status?.measurementNeutral == true
+    GlassMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        val compare = reading.compare
+        GlassItem("Bypass (A/B)", enabled = compare != null && !measuring, checked = compare?.on == true) {
+            RootlessAudioProcessorService.setCompareBypass(compare?.on != true)
+            onDismiss()
+        }
+        val other = TuneSlots.name(TuneSlots.other(tune.active))
+        GlassItem("Play Tune $other", enabled = !tune.busy && !measuring) {
+            onDismiss()
+            tune.swap()
+        }
+        GlassItem("Copy Tune ${TuneSlots.name(tune.active)} to Tune $other…", enabled = !tune.busy && !measuring) {
+            onDismiss()
+            tune.confirmCopyToOther()
+        }
     }
 }
 
