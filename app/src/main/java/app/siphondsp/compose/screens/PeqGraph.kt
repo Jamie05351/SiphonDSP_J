@@ -644,14 +644,12 @@ private fun renderStaticLayers(bg: Canvas, fg: Canvas, ctx: PeqDrawContext) {
             drawGrid(bg, g, ctx.paints, ctx.density, gainGridLines(g), { g.yForGain(it) }, ctx.glass.octaveGridPaint)
             drawMonoBassShading(bg, g, ctx.paints, ctx.systemValues, ctx.density)
 
-            // Back to front: band areas (context), the focused bank's filter shapes, the full
-            // curve (bright when it has focus, faint behind a focused bank), the focused bank's own
-            // curve, then its nodes on top.
+            // Back to front: band areas (context), the focused bank's filter shapes, the tuned
+            // result (always bright), then the focused bank's nodes on top.
             drawBandAreas(fg, ctx)
             if (ctx.showIndividualFilters) drawFocusedFilterShapes(fg, ctx)
             if (ctx.houseShown) drawHouseCurve(fg, ctx)
             drawSumCurve(fg, ctx)
-            drawFocusedBankCurve(fg, ctx)
             if (ctx.showTiltHandles) drawTiltHandles(fg, ctx)
             drawFocusedNodes(fg, ctx)
         }
@@ -664,7 +662,7 @@ private fun renderStaticLayers(bg: Canvas, fg: Canvas, ctx: PeqDrawContext) {
     }
     val houseItem = ctx.house?.takeIf { ctx.mode == PeqGraphMode.MAGNITUDE }
     drawLegend(
-        fg, g, ctx.paints, ctx.density, ctx.mode, focusedBank = ctx.activeBank.takeIf { ctx.focus >= 0.5f },
+        fg, g, ctx.paints, ctx.density, ctx.mode,
         house = houseItem, houseShown = ctx.houseShown, houseHit = ctx.model.houseLegendHit, housePaint = ctx.glass.houseCurvePaint, controlsInsetDp = ctx.legendControlsInsetDp,
     )
     drawVignette(fg, ctx)
@@ -776,7 +774,6 @@ private fun drawLegend(
     p: PeqSurfacePaints,
     density: Float,
     mode: PeqGraphMode,
-    focusedBank: BmwPeqBank? = null,
     house: HouseOverlay? = null,
     houseShown: Boolean = true,
     houseHit: RectF? = null,
@@ -801,7 +798,7 @@ private fun drawLegend(
             nc.restore()
         }
         PeqGraphMode.MAGNITUDE -> {
-            // Left: the bank colour key. Right: what has focus, and its L purple / R green key.
+            // Left: the bank colour key. Right: the tuned result's (SUM) L purple / R green key.
             var x = g.left
             for ((label, color) in listOf(
                 "PRE EQ" to p.bankColorFull, "LOW" to p.bankColorLow,
@@ -814,8 +811,8 @@ private fun drawLegend(
             }
             // A compact graph keeps the bank key that fits; the channel buttons provide the rest.
             if (legendRight - x < 150f * density) return
-            val focusLabel = focusedBank?.let { bankShortLabel(it) } ?: "SUM"
-            val focusColor = focusedBank?.let { bankColor(p, it) } ?: SumCurveColor
+            val focusLabel = "SUM"
+            val focusColor = SumCurveColor
             val sample = 20f * density
             val gap = 6f * density
             val labelPaint = tinted(focusColor)
@@ -866,13 +863,6 @@ private fun drawLegend(
             }
         }
     }
-}
-
-private fun bankShortLabel(bank: BmwPeqBank): String = when (bank) {
-    BmwPeqBank.FULL -> "PRE EQ"
-    BmwPeqBank.LOW -> "LOW"
-    BmwPeqBank.MID -> "MID"
-    BmwPeqBank.HIGH -> "HIGH"
 }
 
 private fun bankColor(p: PeqSurfacePaints, bank: BmwPeqBank): Int = when (bank) {
@@ -994,36 +984,25 @@ private fun drawHouseCurve(nc: Canvas, ctx: PeqDrawContext) {
 }
 
 /**
- * The full EQ'd (summed) curve. With the full curve in focus (focus 0) it's bright and sharp, L
- * neon purple and R neon green; as a bank takes focus it drops back to one faint thin line behind it.
+ * The tuned result: the full EQ'd (summed) curve, L neon purple and R neon green. Always drawn
+ * bright, whether or not a bank has focus, so moving a filter shows straight away what it does to
+ * the result; a bank's own curve is never drawn in its place.
  */
 private fun drawSumCurve(nc: Canvas, ctx: PeqDrawContext) {
     val g = ctx.geometry
     val p = ctx.paints
-    val bright = 1f - ctx.focus
-    if (bright > 0f) {
-        if (ctx.channelDisplay != PeqChannelDisplay.RIGHT) {
-            val values = ctx.curves.sumDb[BmwOutputChannel.LEFT.ordinal]
-            if (values.isNotEmpty()) {
-                p.sumPaintSolid.alpha = scaleAlpha(255, bright)
-                nc.drawPath(curvePath(g, values), p.sumPaintSolid)
-            }
-        }
-        if (ctx.channelDisplay != PeqChannelDisplay.LEFT) {
-            val values = ctx.curves.sumDb[BmwOutputChannel.RIGHT.ordinal]
-            if (values.isNotEmpty()) {
-                p.sumPaintDashed.alpha = scaleAlpha(230, bright)
-                nc.drawPath(curvePath(g, values), p.sumPaintDashed)
-            }
+    if (ctx.channelDisplay != PeqChannelDisplay.RIGHT) {
+        val values = ctx.curves.sumDb[BmwOutputChannel.LEFT.ordinal]
+        if (values.isNotEmpty()) {
+            p.sumPaintSolid.alpha = 255
+            nc.drawPath(curvePath(g, values), p.sumPaintSolid)
         }
     }
-    if (ctx.focus > 0f) {
-        val values = ctx.curves.sumDb[primaryChannel(ctx)]
+    if (ctx.channelDisplay != PeqChannelDisplay.LEFT) {
+        val values = ctx.curves.sumDb[BmwOutputChannel.RIGHT.ordinal]
         if (values.isNotEmpty()) {
-            val faint = ctx.glass.faintSumPaint
-            faint.color = SumCurveColor
-            faint.alpha = scaleAlpha(72, ctx.focus)
-            nc.drawPath(curvePath(g, values), faint)
+            p.sumPaintDashed.alpha = 230
+            nc.drawPath(curvePath(g, values), p.sumPaintDashed)
         }
     }
 }
@@ -1049,31 +1028,6 @@ private fun curveDbAt(values: DoubleArray, frequency: Double, maxFrequency: Doub
 /** Whether [bank] makes any sound (High only with the Crossovers page's 3-way switch on). */
 private fun bankAudible(ctx: PeqDrawContext, bank: BmwPeqBank): Boolean =
     bank != BmwPeqBank.HIGH || ctx.curves.highBranchActive
-
-/** The focused bank's own curve, bright (L neon purple, R neon green), faded by focus. */
-private fun drawFocusedBankCurve(nc: Canvas, ctx: PeqDrawContext) {
-    if (ctx.focus <= 0f || !bankAudible(ctx, ctx.activeBank)) return
-    val g = ctx.geometry
-    val perChannel = bankCurves(ctx.curves, ctx.activeBank)
-    val solid = ctx.glass.bankCurvePaint
-    val rightPaint = ctx.glass.bankCurveRightPaint
-    if (ctx.channelDisplay != PeqChannelDisplay.RIGHT) {
-        val values = perChannel[BmwOutputChannel.LEFT.ordinal]
-        if (values.isNotEmpty()) {
-            solid.color = LeftChannelColor
-            solid.alpha = scaleAlpha(255, ctx.focus)
-            nc.drawPath(curvePath(g, values), solid)
-        }
-    }
-    if (ctx.channelDisplay != PeqChannelDisplay.LEFT) {
-        val values = perChannel[BmwOutputChannel.RIGHT.ordinal]
-        if (values.isNotEmpty()) {
-            rightPaint.color = RightChannelColor
-            rightPaint.alpha = scaleAlpha(230, ctx.focus)
-            nc.drawPath(curvePath(g, values), rightPaint)
-        }
-    }
-}
 
 /**
  * The crossover bands as tinted areas under their own branch curves (Low / Mid / High, High only
@@ -1158,7 +1112,7 @@ private fun bandDbAt(m: PeqResponseModel, band: ParametricEqBand, frequency: Dou
 private fun nodeDb(
     m: PeqResponseModel,
     band: ParametricEqBand,
-    bankCurve: DoubleArray,
+    resultCurve: DoubleArray,
     showIndividualFilters: Boolean,
     sampleRate: Double,
     maxFrequency: Double,
@@ -1166,7 +1120,7 @@ private fun nodeDb(
 ): Double {
     // A bypassed filter isn't in the bank's curve, so its node caps its own (dashed) shape instead.
     val db = if (showIndividualFilters || !band.enabled) bandDbAt(m, band, band.frequency, sampleRate)
-        else curveDbAt(bankCurve, band.frequency, maxFrequency)
+        else curveDbAt(resultCurve, band.frequency, maxFrequency)
     // A notch's own response at its centre is -inf: clamp it to the bottom with its shape, not 0 dB.
     return if (db.isNaN()) 0.0 else db.coerceIn(g.minGain, g.maxGain)
 }
@@ -1332,7 +1286,8 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext) {
     val p = ctx.paints
     val gl = ctx.glass
     val d = ctx.density
-    val perChannel = bankCurves(ctx.curves, ctx.activeBank)
+    // Without the individual filter shapes, a node sits on the tuned result at its frequency.
+    val perChannel = ctx.curves.sumDb
     val numberOffset = ctx.bankNumberOffset(ctx.activeBank)
     val dotAlpha = ctx.focus.coerceIn(0f, 1f)
     fun withAlpha(a: Int) = scaleAlpha(a, dotAlpha)
@@ -1582,7 +1537,8 @@ private fun hitTestFocusedBank(
     }
     // Mirrors drawFocusedNodes: a silent High band (3-way off) draws no nodes, so none can be hit.
     if (bank == BmwPeqBank.HIGH && !curves.highBranchActive) return null
-    val perChannel = bankCurves(curves, bank)
+    // Mirrors drawFocusedNodes: on the tuned result unless on their own filter shapes.
+    val perChannel = curves.sumDb
     val radius = NODE_TOUCH_RADIUS_DP * density
     var best: NodeHit? = null
     var bestDistance = Float.MAX_VALUE
@@ -1869,25 +1825,6 @@ private class PeqResponseModel {
  * same mechanism `GlassSwitchThumbDrawable` uses); no `RenderEffect` layer juggling.
  */
 private class PeqGlassPaints(density: Float) {
-    // The full curve drawn faint behind a focused bank.
-    val faintSumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
-        strokeJoin = Paint.Join.ROUND
-    }
-
-    // The focused bank's own curve: L neon purple, R neon green.
-    val bankCurvePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2.4f * density
-        strokeJoin = Paint.Join.ROUND
-    }
-    val bankCurveRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2f * density
-        strokeJoin = Paint.Join.ROUND
-    }
-
     // Band areas: a wash under each band's curve (shader set per band) and its thin outline.
     val bandAreaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val bandAreaEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
