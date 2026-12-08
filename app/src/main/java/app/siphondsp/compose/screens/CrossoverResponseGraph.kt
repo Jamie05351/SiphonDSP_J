@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -371,6 +373,12 @@ fun CrossoverResponseGraph(
     val showLeft = view.channels != GraphChannels.RIGHT
     val showRight = view.channels != GraphChannels.LEFT
     val bandLines = BandLines(view.lowPhase, view.midPhase, view.highPhase)
+    // While the spectrum runs, everything else is drawn once into two layers and reused each tick
+    // (see GraphLayerCache). Every input of those layers read while composing is read here, so any
+    // recomposition is what marks them stale; the draw-phase ones go in the draw's key.
+    val layers = remember { GraphLayerCache() }
+    SideEffect { layers.invalidate() }
+    DisposableEffect(layers) { onDispose { layers.recycle() } }
     Box(modifier) {
     ComposeCanvas(Modifier.fillMaxSize().graphPanel()) {
         val left = PAD_LEFT_DP * density
@@ -383,10 +391,9 @@ fun CrossoverResponseGraph(
         // Before this generation's spring starts, the clock may still hold the last one's overshoot.
         val morphT = if (morph.started == generation) (morphClock.value - (generation - 1)).coerceAtLeast(0f) else 0f
         morph.blend(curves, morphT, generation)
+        val spectrumOn = showSpectrum && mode.showsSpectrum()
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
-            if (mode == CrossoverGraphMode.MAGNITUDE_PHASE) drawBothModeKey(nc, left, top, density, legendPaint)
-            if (mode == CrossoverGraphMode.ALIGN) drawAlignKey(nc, left, top, density, legendPaint)
             val toY: (Float) -> Float = when (mode) {
                 CrossoverGraphMode.MAGNITUDE, CrossoverGraphMode.MAGNITUDE_PHASE ->
                     { v -> dbToY(v, axis, top, bottom) }
@@ -398,14 +405,19 @@ fun CrossoverResponseGraph(
                 CrossoverGraphMode.PHASE, CrossoverGraphMode.ALIGN -> PhaseGridLines
                 CrossoverGraphMode.GROUP_DELAY -> GroupDelayGridLines
             }
-            drawGrid(
-                nc, left, right, top, bottom, density, gridLines,
-                gridPaint, gridOctavePaint, gridZeroPaint, labelPaint, toY,
-            )
-            drawCrossoverMarkers(nc, systemValues, left, right, top, bottom, density, markerPaint, markerLabelPaint, highlightSplit, overlays)
-            if (showSpectrum && mode.showsSpectrum()) {
+            // Under the spectrum: the mode's key line, the grid and the crossover markers.
+            val drawBehind: (Canvas) -> Unit = { c ->
+                if (mode == CrossoverGraphMode.MAGNITUDE_PHASE) drawBothModeKey(c, left, top, density, legendPaint)
+                if (mode == CrossoverGraphMode.ALIGN) drawAlignKey(c, left, top, density, legendPaint)
+                drawGrid(
+                    c, left, right, top, bottom, density, gridLines,
+                    gridPaint, gridOctavePaint, gridZeroPaint, labelPaint, toY,
+                )
+                drawCrossoverMarkers(c, systemValues, left, right, top, bottom, density, markerPaint, markerLabelPaint, highlightSplit, overlays)
+            }
+            val spectrum: (Canvas) -> Unit = { c ->
                 spectrumBars.draw(
-                    nc, frame, top, bottom, spectrumSignalArgb, HomePalette.MeterHot.toArgb(), SPECTRUM_ALPHA, density,
+                    c, frame, top, bottom, spectrumSignalArgb, HomePalette.MeterHot.toArgb(), SPECTRUM_ALPHA, density,
                     minHz = 20.0,
                     maxHz = 20000.0,
                     xForHz = { hz -> left + (log10(hz / 20.0) / 3.0).toFloat() * (right - left) },
@@ -419,20 +431,36 @@ fun CrossoverResponseGraph(
                     },
                 )
             }
-            if (mode == CrossoverGraphMode.MAGNITUDE || mode == CrossoverGraphMode.MAGNITUDE_PHASE) {
-                drawBandAreas(nc, curves, morph, axis, left, right, top, bottom, intArrayOf(lowArgb, midArgb, highArgb), bandWashPaint, bandEdgePaint, view.channels)
-            }
-            drawResponse(
-                nc, mode, curves, morph, axis, left, right, top, bottom, lowPaint, midPaint, highPaint,
-                ChannelPaints(leftPaint, rightPaint),
-                rightPhasePaints, phaseOverlayLeft, phaseOverlayRight,
-                showLeft, showRight, bandLines,
-            )
-            if (mode == CrossoverGraphMode.MAGNITUDE || mode == CrossoverGraphMode.MAGNITUDE_PHASE) {
-                drawSystemOverlays(
-                    nc, curves, axis, left, right, top, bottom, overlays, carBaseline, houseCurve,
-                    measuredResult?.takeIf { measuredOffset != null }, measuredOffset ?: 0.0, showLeft, showRight,
+            // Over the spectrum: the band areas, the curves and the system overlays.
+            val drawFront: (Canvas) -> Unit = { c ->
+                if (mode == CrossoverGraphMode.MAGNITUDE || mode == CrossoverGraphMode.MAGNITUDE_PHASE) {
+                    drawBandAreas(c, curves, morph, axis, left, right, top, bottom, intArrayOf(lowArgb, midArgb, highArgb), bandWashPaint, bandEdgePaint, view.channels)
+                }
+                drawResponse(
+                    c, mode, curves, morph, axis, left, right, top, bottom, lowPaint, midPaint, highPaint,
+                    ChannelPaints(leftPaint, rightPaint),
+                    rightPhasePaints, phaseOverlayLeft, phaseOverlayRight,
+                    showLeft, showRight, bandLines,
                 )
+                if (mode == CrossoverGraphMode.MAGNITUDE || mode == CrossoverGraphMode.MAGNITUDE_PHASE) {
+                    drawSystemOverlays(
+                        c, curves, axis, left, right, top, bottom, overlays, carBaseline, houseCurve,
+                        measuredResult?.takeIf { measuredOffset != null }, measuredOffset ?: 0.0, showLeft, showRight,
+                    )
+                }
+            }
+            // The draw-phase inputs of the layers: the size, the dB range and where the morph is
+            // (it moves every frame only while new curves spring in).
+            val key = (((size.width.toLong() * 31 + size.height.toLong()) * 31 + axis.top.toBits()) * 31 +
+                axis.bottom.toBits()) * 31 + morphT.toBits()
+            val cached = spectrumOn &&
+                layers.draw(nc, size.width.toInt(), size.height.toInt(), key, drawBehind, drawFront, spectrum)
+            if (!cached) {
+                // No spectrum ticking (nothing redraws but a change), or no memory for the layers.
+                if (!spectrumOn) layers.recycle()
+                drawBehind(nc)
+                if (spectrumOn) spectrum(nc)
+                drawFront(nc)
             }
         }
     }
