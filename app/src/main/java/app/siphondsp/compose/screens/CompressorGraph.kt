@@ -4,7 +4,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import android.content.Context
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -148,12 +147,6 @@ fun CompressorGraph(
             strokeJoin = Paint.Join.ROUND
         }
     }
-    val gainGlowPaint = remember(density) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = GAIN_CURVE_COLOR; style = Paint.Style.STROKE; strokeWidth = 5f * density
-            maskFilter = BlurMaskFilter(6f * density, BlurMaskFilter.Blur.NORMAL); alpha = 110
-        }
-    }
     val readoutPaint = remember(density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(200, 202, 210); textSize = 14f * density; textAlign = Paint.Align.CENTER
@@ -221,7 +214,7 @@ fun CompressorGraph(
             drawSpectrum(nc, left, right, top, bottom, frame, scratch, dryStrokePaint, wetStrokePaint, boostFillPaint, cutFillPaint)
             drawThresholdLines(nc, systemValues, left, right, top, bottom, splits, thresholdPaint)
             if (mbcOn) {
-                drawGainCurve(nc, meter, left, right, top, bottom, splits, scratch, gridPaint, gainCurvePaint, gainGlowPaint)
+                drawGainCurve(nc, meter, left, right, top, bottom, splits, scratch, gridPaint, gainCurvePaint)
             }
             if (mbcOn) drawGainReductionBars(nc, systemValues, meter, left, right, top, bottom, density, splits, grBarPaint, grTrackPaint)
             drawBandReadouts(nc, systemValues, meter, left, right, top, density, splits, readoutPaint)
@@ -415,7 +408,6 @@ private fun drawGainCurve(
     scratch: CompressorGraphScratch,
     gridPaint: Paint,
     gainCurvePaint: Paint,
-    gainGlowPaint: Paint,
 ) {
     scratch.gainPath.rewind()
     var started = false
@@ -436,7 +428,8 @@ private fun drawGainCurve(
     }
     val zeroY = yForDb(0.0, top, bottom)
     nc.drawLine(left, zeroY, right, zeroY, gridPaint)
-    nc.drawPath(scratch.gainPath, gainGlowPaint)
+    // A plain sharp line: it follows the live meter, so it is drawn every frame, and a blurred
+    // glow under it (worked out on the CPU each time) was the graph's heaviest per-frame cost.
     nc.drawPath(scratch.gainPath, gainCurvePaint)
 }
 
