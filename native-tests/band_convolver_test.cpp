@@ -1,5 +1,6 @@
 #include "test_support.h"
 #include "NativeBmwConvolver.h"
+#include "NativeBmwSelfTest.h"
 #include <random>
 using namespace nbtest;
 namespace {
@@ -230,4 +231,56 @@ TEST_CASE("a louder band IR never plays above the shared cap while it lowers") {
     double worst=0;
     for(std::size_t start=kSettle;start+kPeriod<=kTotal;start+=kPeriod/8) worst=std::max(worst,peakOf(start));
     CHECK(worst<before*1.01);
+}
+
+TEST_CASE("a 2-way band set runs per-band without a High IR and keeps High silent") {
+    std::string error;
+    // 2-way (the default: High silenced): Low and Mid IRs are the whole set.
+    NativeBmwDspProcessor twoWay;
+    auto c=defaultConfig(); c[nbschema::kConvolverEnabled]=1;
+    twoWay.configure(c.data(),c.size());
+    REQUIRE(twoWay.loadBandConvolverIr(0,bandDelta(),error));
+    CHECK_FALSE(twoWay.setConvolverMode(1,error));  // Mid is still missing
+    REQUIRE(twoWay.loadBandConvolverIr(1,bandDelta(),error));
+    REQUIRE(twoWay.setConvolverMode(1,error));
+    warm(twoWay);
+    CHECK(twoWay.activeConvolverMode()==1);
+
+    // High switched on with the same 2-way set: High stays silent instead of playing an IR
+    // latency early, so the output is what the 2-way setup plays.
+    NativeBmwDspProcessor highOn;
+    auto h=c; h[nbschema::kHighXoPass]=0.f;
+    for(int slot=0;slot<2;++slot) h[nbschema::kHighOutputConfigBase+slot*nbschema::kOutputConfigWidth+nbschema::kOutMuted]=0.f;
+    highOn.configure(h.data(),h.size());
+    REQUIRE(highOn.loadBandConvolverIr(0,bandDelta(),error));
+    REQUIRE(highOn.loadBandConvolverIr(1,bandDelta(),error));
+    REQUIRE(highOn.setConvolverMode(1,error));
+    warm(highOn);
+    auto x=stereoSine(8000,.02,12000),y=x;
+    twoWay.process(x.data(),x.size()); highOn.process(y.data(),y.size());
+    double maxError=0;
+    for(std::size_t i=0;i<x.size();++i) maxError=std::max(maxError,std::fabs(double(x[i]-y[i])));
+    CHECK(maxError<1e-7);
+    // With a High IR it plays again.
+    REQUIRE(highOn.loadBandConvolverIr(2,bandDelta(),error));
+    warm(highOn);
+    auto z=stereoSine(8000,.02,12000),w=z;
+    twoWay.process(z.data(),z.size()); highOn.process(w.data(),w.size());
+    double diff=0;
+    for(std::size_t i=0;i<z.size();++i) diff=std::max(diff,std::fabs(double(z[i]-w[i])));
+    CHECK(diff>1e-4);
+}
+
+TEST_CASE("the self-test runs a 2-way band set (no High IR)") {
+    NativeBmwDspProcessor p; std::string error;
+    auto c=defaultConfig(); c[nbschema::kConvolverEnabled]=1;
+    p.configure(c.data(),c.size());
+    REQUIRE(p.loadBandConvolverIr(0,bandDelta(),error));
+    REQUIRE(p.loadBandConvolverIr(1,bandDelta(),error));
+    REQUIRE(p.setConvolverMode(1,error));
+    warm(p);
+    NativeBmwDspProcessor::SelfTestSource source;
+    REQUIRE(p.selfTestSource(source));
+    CHECK(source.convolverMode==1);
+    CHECK(NativeBmwDsp::runSelfTest(source).ran);
 }

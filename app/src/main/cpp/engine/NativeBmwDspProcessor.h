@@ -410,6 +410,9 @@ private:
     // Per band (Low, Mid, High): muted on both outputs, so its chain is skipped (see
     // processBandStages()).
     std::array<bool, 3> bandMuted_{};
+    // Per-band mode running with no High IR (a 2-way set): High is held silent, since without its
+    // IR it would play a whole IR latency ahead of Low and Mid. Audio thread.
+    bool highUncorrected_ = false;
     // The float processing for one buffer.
     void processBlock(float* interleaved, std::size_t sampleCount);
     // Owner only, at the start of each processed buffer: serves notifyStreamStart().

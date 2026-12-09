@@ -62,6 +62,7 @@ import app.siphondsp.interop.ConvolverStatus
 import app.siphondsp.model.BandIrManifest
 import app.siphondsp.model.ConvolverIrStore
 import app.siphondsp.model.NativeBmwDspValues
+import app.siphondsp.model.ThreeWayCrossover
 import app.siphondsp.service.RootlessAudioProcessorService
 import app.siphondsp.view.BmwDashboardSkin
 import app.siphondsp.view.isHeadUnitDisplay
@@ -113,7 +114,10 @@ private class ConvolverIrUiState(private val context: Context) {
     var message by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     var serviceRunning by mutableStateOf(false)
-    var allBandsStored by mutableStateOf(false)
+    /** Low and Mid stored; High stored. Whether High is needed depends on the 3-way switch. */
+    var lowMidStored by mutableStateOf(false)
+    var highStored by mutableStateOf(false)
+    fun bandSetReady(threeWay: Boolean) = lowMidStored && (highStored || !threeWay)
     var stereoStored by mutableStateOf(false)
     var pendingPackage by mutableStateOf<android.net.Uri?>(null)
 
@@ -128,7 +132,8 @@ private class ConvolverIrUiState(private val context: Context) {
         loadError = RootlessAudioProcessorService.convolverLoadError()
         mode = ConvolverIrStore.mode(context)
         serviceRunning = runningMode != null
-        allBandsStored = ConvolverIrStore.allBandsStored(context)
+        lowMidStored = ConvolverIrStore.bandSetStored(context, threeWay = false)
+        highStored = ConvolverIrStore.hasIr(context, 2)
         // What the engine runs, not just a file on disk: a stored IR can have been rejected.
         // With no service, the stored file is all there is to go by.
         stereoStored = RootlessAudioProcessorService.convolverStatus(ConvolverIrStore.SLOT_STEREO)
@@ -154,6 +159,7 @@ private class ConvolverIrUiState(private val context: Context) {
         val corners = BandIrManifest.appCorners(dsp::get)
         val result = ConvolverIrStore.importBandPackage(
             context, uri, corners.first().first, corners.first().second, allowMismatch, corners,
+            threeWay = ThreeWayCrossover.isEnabled(dsp.values),
         )
         if (result?.startsWith("Crossover mismatch:") == true) {
             pendingPackage = uri
@@ -179,8 +185,9 @@ private class ConvolverIrUiState(private val context: Context) {
         val currentGain = dsp.get(NativeBmwDspValues.INDEX_CONVOLVER_GAIN)
         var targetGain = currentGain
         runAction {
-            if (target == ConvolverIrStore.MODE_BANDS && !ConvolverIrStore.allBandsStored(context)) {
-                return@runAction "Load Low, Mid and High IRs before selecting per-band mode"
+            val threeWay = ThreeWayCrossover.isEnabled(dsp.values)
+            if (target == ConvolverIrStore.MODE_BANDS && !ConvolverIrStore.bandSetStored(context, threeWay)) {
+                return@runAction if (threeWay) "Load Low, Mid and High IRs before selecting per-band mode" else "Load Low and Mid IRs before selecting per-band mode"
             }
             if (!ConvolverIrStore.saveGain(context, mode, currentGain)) {
                 return@runAction "Could not save the current gain"
@@ -353,7 +360,12 @@ private fun IrGroup(ir: ConvolverIrUiState, dsp: BmwDspState, row: ConvolverRow)
         // Red, apart at the end: it throws the slot's file away.
         GlassChip("Clear", arrow = false, enabled = !ir.busy && ir.name != null, accent = ErrorColor, onClick = { scope.launch { ir.clear(dsp) } })
     }
-    InfoLine(if (ir.allBandsStored) "Bands run in parallel: buffer delay not tripled" else "Load all 3 slots to enable per-band mode", row(302, 28))
+    val threeWay = ThreeWayCrossover.isEnabled(dsp.values)
+    InfoLine(when {
+        !ir.bandSetReady(threeWay) -> if (threeWay) "Load all 3 slots to enable per-band mode" else "2-way: load Low and Mid to enable per-band mode"
+        !threeWay && !ir.highStored -> "2-way: Low and Mid only, High stays silent"
+        else -> "Bands run in parallel: buffer delay not tripled"
+    }, row(302, 28))
     s?.error?.let { InfoLine(it, row(330, 28), ErrorColor) }
 }
 
