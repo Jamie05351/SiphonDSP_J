@@ -193,7 +193,8 @@ class PeqWorkspaceRenderTest {
         val x = geometry.xForFrequency(band.frequency).roundToInt()
         val y = geometry.yForGain(band.gain).roundToInt()
         var count = 0
-        for (py in y - 14..y + 14) for (px in x - 14..x + 14) {
+        // The node is drawn clear of the tune, above or below its point: look in a tall column.
+        for (py in y - 60..y + 60) for (px in x - 14..x + 14) {
             if (px !in 0 until bitmap.width || py !in 0 until bitmap.height) continue
             val color = bitmap.getPixel(px, py)
             if (android.graphics.Color.green(color) > 130 && android.graphics.Color.blue(color) > 90 &&

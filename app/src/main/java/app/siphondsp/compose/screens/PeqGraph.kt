@@ -93,6 +93,7 @@ import android.graphics.Color as AndroidColor
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -175,6 +176,8 @@ private val SumCurveColor = AndroidColor.rgb(0xEA, 0xF2, 0xFF)
 
 private const val ACTIVE_NODE_RADIUS_DP = 8f
 private const val NODE_TOUCH_RADIUS_DP = 22f
+/** The gap between a node's edge and the nearest tune line (see placeNodes). */
+private const val NODE_CLEARANCE_DP = 6f
 private const val TILT_HANDLE_DRAW_RADIUS_DP = 8f
 private const val METER_FLOOR_DB = -50f
 private const val METER_CEILING_DB = 0f
@@ -1302,39 +1305,58 @@ private fun drawUnifiedSpectrum(nc: Canvas, ctx: PeqDrawContext, frame: Int) {
 private fun scaleAlpha(base: Int, factor: Float) = (base * factor).roundToInt().coerceIn(0, 255)
 
 /**
- * The focused bank's numbered nodes, each on the bank's own curve at its frequency and in its
- * filter's colour (the same colour as its shape and callout). They fade with focus: while the full
- * curve has focus there are none.
+ * The focused bank's numbered nodes in their filters' colours (the same colour as its shape and
+ * callout), kept clear of the tune (see [placeNodes]), each with a thin stem to the point it marks.
+ * They fade with focus: while the full curve has focus there are none.
  */
 private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext) {
     if (ctx.focus <= 0f || !bankAudible(ctx, ctx.activeBank)) return
     val bands = ctx.bandsOf(ctx.activeBank)
     if (bands.isEmpty()) return
-    val g = ctx.geometry
     val p = ctx.paints
     val gl = ctx.glass
     val d = ctx.density
-    // Without the individual filter shapes, a node sits on the curve shown at its frequency.
-    val perChannel = nodeCurves(ctx.curves, ctx.activeBank)
     val numberOffset = ctx.bankNumberOffset(ctx.activeBank)
     val dotAlpha = ctx.focus.coerceIn(0f, 1f)
     fun withAlpha(a: Int) = scaleAlpha(a, dotAlpha)
-    bands.forEachIndexed { index, band ->
+    val placements = placeNodes(
+        bands, ctx.channelDisplay, nodeCurves(ctx.curves, ctx.activeBank), ctx.model, ctx.showIndividualFilters,
+        ctx.sampleRate, ctx.maxFrequency, ctx.geometry, d,
+    )
+    // Stems first, so every node sits over them: from the node's edge to the point it marks, with
+    // a small dot there when that's the cap of its shape. A stem to the tune itself stops just short
+    // of the line, so nothing is drawn on it.
+    for (n in placements) {
+        val color = peqFilterColor(numberOffset + n.index)
+        val onTune = !ctx.showIndividualFilters && n.band.enabled
+        val dir = if (n.anchorY >= n.y) 1f else -1f
+        val from = n.y + dir * ACTIVE_NODE_RADIUS_DP * d
+        val to = if (onTune) n.anchorY - dir * 3f * d else n.anchorY
+        nodeStemPaint.strokeWidth = 1.25f * d
+        nodeStemPaint.color = color
+        nodeStemPaint.alpha = withAlpha(170)
+        if ((to - from) * dir > 0f) nc.drawLine(n.x, from, n.x, to, nodeStemPaint)
+        if (!onTune) {
+            nodeAnchorPaint.color = color
+            nodeAnchorPaint.alpha = withAlpha(230)
+            nc.drawCircle(n.x, n.anchorY, 2.5f * d, nodeAnchorPaint)
+        }
+    }
+    for (n in placements) {
+        val band = n.band
+        val index = n.index
+        val x = n.x
+        val y = n.y
         // §3 glass treatment: radial "lit from above" fill, real blurred glow when highlighted,
         // crisp ring + border, a top-left highlight arc, the R-channel dark ring and a
         // luminance-contrasted number.
-        val channel = channelFor(band, ctx.channelDisplay) ?: return@forEachIndexed
         val color = peqFilterColor(numberOffset + index)
-        val x = g.xForFrequency(band.frequency)
-        val y = g.yForGain(
-            nodeDb(ctx.model, band, perChannel[channel], ctx.showIndividualFilters, ctx.sampleRate, ctx.maxFrequency, g),
-        )
         val highlighted = band.uuid == ctx.selectedId ||
             band.uuid == ctx.calloutBandId ||
             band.uuid == ctx.highlightId
         val radius = (if (highlighted) ACTIVE_NODE_RADIUS_DP + 3f else ACTIVE_NODE_RADIUS_DP) * d
 
-        if (band.uuid == ctx.selectedId && band.enabled) drawBandwidthMarkers(nc, ctx, band, x, y, color)
+        if (band.uuid == ctx.selectedId && band.enabled) drawBandwidthMarkers(nc, ctx, band, x, n.anchorY, color)
 
         if (!band.enabled) {
             // Bypassed: a hollow, dashed node in its colour (still tappable, so it can be re-enabled).
@@ -1353,7 +1375,7 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext) {
             p.nodeTextPaint.alpha = withAlpha(230)
             val bypassBaseline = y - (p.nodeTextPaint.ascent() + p.nodeTextPaint.descent()) / 2
             nc.drawText((numberOffset + index + 1).toString(), x, bypassBaseline, p.nodeTextPaint)
-            return@forEachIndexed
+            continue
         }
 
         if (highlighted) {
@@ -1403,6 +1425,88 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext) {
 }
 
 private val bypassedNodePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val nodeStemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+private val nodeAnchorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+/** A node as drawn: at [x], [y], clear of the tune; [anchorY] is the point on its shape it marks. */
+private class NodePlacement(val index: Int, val band: ParametricEqBand, val x: Float, val y: Float, val anchorY: Float)
+
+/**
+ * Where the focused bank's nodes go, so none sits on the tune (the purple / green lines) or on
+ * another node. Each marks a point (its anchor: the cap of its own shape, or the curve, see
+ * [nodeDb]) but is drawn [NODE_CLEARANCE_DP] clear of every tune line shown within its width: above
+ * the tune for a filter that lifts it, below for one that cuts, on the other side when there's no
+ * room. A node that would overlap one already placed moves further out. Values are set with
+ * steppers, so a node is only a marker and a tap target: it needn't sit on its point.
+ * [drawFocusedNodes] and [hitTestFocusedBank] both use this, so a tap finds the node where it's drawn.
+ */
+private fun placeNodes(
+    bands: List<ParametricEqBand>,
+    channelDisplay: PeqChannelDisplay,
+    tune: Array<DoubleArray>,
+    model: PeqResponseModel,
+    showIndividualFilters: Boolean,
+    sampleRate: Double,
+    maxFrequency: Double,
+    g: PeqPlotGeometry,
+    density: Float,
+): List<NodePlacement> {
+    val radius = (ACTIVE_NODE_RADIUS_DP + 3f) * density // room for a highlighted node too
+    val clearance = radius + NODE_CLEARANCE_DP * density
+    val spacing = 2 * radius + 2f * density
+    val shown = buildList {
+        if (channelDisplay != PeqChannelDisplay.RIGHT) add(tune[BmwOutputChannel.LEFT.ordinal])
+        if (channelDisplay != PeqChannelDisplay.LEFT) add(tune[BmwOutputChannel.RIGHT.ordinal])
+    }.filter { it.isNotEmpty() }
+    val topLimit = g.top + radius
+    val bottomLimit = g.bottom - radius
+    val placed = ArrayList<NodePlacement>()
+    // Left to right, so a crowded group fans out the same way every time.
+    val order = bands.indices.sortedBy { bands[it].frequency }
+    for (index in order) {
+        val band = bands[index]
+        val channel = channelFor(band, channelDisplay) ?: continue
+        val x = g.xForFrequency(band.frequency)
+        val anchorY = g.yForGain(
+            nodeDb(model, band, tune[channel], showIndividualFilters, sampleRate, maxFrequency, g),
+        )
+        // The tune's highest and lowest point across the node's width.
+        var tuneTop = Float.POSITIVE_INFINITY
+        var tuneBottom = Float.NEGATIVE_INFINITY
+        for (values in shown) {
+            val last = values.size - 1
+            if (last < 1) continue
+            fun indexAt(px: Float) = ((px - g.left) / (g.right - g.left) * last)
+            val from = floor(indexAt(x - radius)).toInt().coerceIn(0, last)
+            val to = ceil(indexAt(x + radius)).toInt().coerceIn(0, last)
+            for (i in from..to) {
+                val y = g.yForGain(values[i])
+                if (y < tuneTop) tuneTop = y
+                if (y > tuneBottom) tuneBottom = y
+            }
+        }
+        if (tuneTop > tuneBottom) { tuneTop = anchorY; tuneBottom = anchorY }
+        val aboveBase = tuneTop - clearance
+        val belowBase = tuneBottom + clearance
+        // A cut's anchor is under the tune: its node goes under too, near its shape.
+        val preferBelow = anchorY > (tuneTop + tuneBottom) / 2 + 1f
+        fun fits(y: Float) = y in topLimit..bottomLimit
+        fun clear(y: Float) = placed.none { hypot(it.x - x, it.y - y) < spacing }
+        fun search(below: Boolean): Float? {
+            var y = if (below) belowBase else aboveBase
+            while (fits(y)) {
+                if (clear(y)) return y
+                y += if (below) spacing else -spacing
+            }
+            return null
+        }
+        val y = search(preferBelow) ?: search(!preferBelow)
+            // No clear spot either side (a crowded, very tall tune): the roomier side's edge.
+            ?: if (aboveBase - topLimit > bottomLimit - belowBase) topLimit else bottomLimit
+        placed += NodePlacement(index, band, x, y, anchorY)
+    }
+    return placed
+}
 private val bandwidthPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 private val bandwidthPath = Path()
 private val BYPASSED_NODE_FILL = AndroidColor.rgb(0x0B, 0x0C, 0x0F)
@@ -1565,21 +1669,19 @@ private fun hitTestFocusedBank(
     }
     // Mirrors drawFocusedNodes: a silent High band (3-way off) draws no nodes, so none can be hit.
     if (bank == BmwPeqBank.HIGH && !curves.highBranchActive) return null
-    // Mirrors drawFocusedNodes: on the curve shown unless on their own filter shapes.
-    val perChannel = nodeCurves(curves, bank)
+    // Mirrors drawFocusedNodes: where the nodes are drawn, clear of the tune.
+    val placements = placeNodes(
+        bands, channelDisplay, nodeCurves(curves, bank), model, showIndividualFilters, sampleRate, maxFrequency,
+        geometry, density,
+    )
     val radius = NODE_TOUCH_RADIUS_DP * density
     var best: NodeHit? = null
     var bestDistance = Float.MAX_VALUE
-    bands.forEachIndexed { index, band ->
-        val channel = channelFor(band, channelDisplay) ?: return@forEachIndexed
-        val x = geometry.xForFrequency(band.frequency)
-        val y = geometry.yForGain(
-            nodeDb(model, band, perChannel[channel], showIndividualFilters, sampleRate, maxFrequency, geometry),
-        )
-        val distance = hypot(tap.x - x, tap.y - y)
+    for (n in placements) {
+        val distance = hypot(tap.x - n.x, tap.y - n.y)
         if (distance <= radius && distance < bestDistance) {
             bestDistance = distance
-            best = NodeHit(band, bank, numberOffset + index + 1, Offset(x, y))
+            best = NodeHit(n.band, bank, numberOffset + n.index + 1, Offset(n.x, n.y))
         }
     }
     return best
