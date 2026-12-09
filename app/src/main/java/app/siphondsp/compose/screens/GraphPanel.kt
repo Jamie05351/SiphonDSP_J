@@ -18,7 +18,7 @@ private val GraphPanelShape = RoundedCornerShape(10.dp)
 
 /**
  * Channel colours for response curves, shared by every graph: left neon purple (the app's meter
- * purple), right cyan. Solid lines, never dashed. Not green: in the PEQ, green means a cut.
+ * purple), right neon green (the lit-switch green). Solid lines, never dashed.
  */
 internal val LeftChannelColor = android.graphics.Color.rgb(0xB1, 0x4D, 0xFF)
-internal val RightChannelColor = android.graphics.Color.rgb(0x19, 0xD9, 0xF0)
+internal val RightChannelColor = android.graphics.Color.rgb(0x39, 0xFF, 0x14)

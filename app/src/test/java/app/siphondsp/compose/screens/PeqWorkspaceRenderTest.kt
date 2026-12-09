@@ -196,10 +196,9 @@ class PeqWorkspaceRenderTest {
         for (py in y - 14..y + 14) for (px in x - 14..x + 14) {
             if (px !in 0 until bitmap.width || py !in 0 until bitmap.height) continue
             val color = bitmap.getPixel(px, py)
-            // Filter 1's teal node centre (2DE1C2: more green than blue); the cyan R curve and
-            // ring (19D9F0) are always more blue than green, however faded.
-            if (android.graphics.Color.green(color) > 180 &&
-                android.graphics.Color.green(color) - android.graphics.Color.blue(color) > 15 &&
+            // Filter 1's teal node centre (2DE1C2); the neon green R curve and ring (39FF14)
+            // have almost no blue.
+            if (android.graphics.Color.green(color) > 180 && android.graphics.Color.blue(color) in 150..215 &&
                 android.graphics.Color.red(color) < 120) count++
         }
         bitmap.recycle()
@@ -294,9 +293,8 @@ class PeqWorkspaceRenderTest {
                         android.graphics.Color.red(color) > 100 && android.graphics.Color.blue(color) > 170 &&
                             android.graphics.Color.green(color) < 150
                     } else {
-                        // R is cyan.
-                        android.graphics.Color.green(color) > 170 && android.graphics.Color.blue(color) > 170 &&
-                            android.graphics.Color.red(color) < 100
+                        android.graphics.Color.green(color) > 170 && android.graphics.Color.red(color) < 140 &&
+                            android.graphics.Color.blue(color) < 140
                     }
                 }
             } })

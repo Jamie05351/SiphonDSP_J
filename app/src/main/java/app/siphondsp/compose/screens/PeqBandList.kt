@@ -43,8 +43,8 @@ import app.siphondsp.model.ParametricEqChannel
 
 /**
  * The filters page: every filter in the selected bank at a glance, read only, in frequency order
- * (left to right on the graph). Each row is the filter's badge (number, colour, channel ring) and
- * type icon, then its type, frequency, gain (boosts red, cuts green), Q and channel. Tuning is on
+ * (left to right on the graph). Each row is the filter's badge (number, colour, channel ring),
+ * then its type, frequency, gain (boosts red, cuts lime), Q and channel. Tuning is on
  * the graph page: tapping a row opens that filter there ([onOpen]). Two columns where the page is
  * wide enough, so a full bank fits without scrolling.
  */
@@ -62,7 +62,7 @@ fun PeqBandList(
     BoxWithConstraints(modifier.fillMaxSize().testTag("peq-filter-table")) {
         // Two columns on the head unit (a full bank of 16 fits); one on a phone in landscape.
         val columns = if (maxWidth >= 1000.dp) 2 else 1
-        // Below this a row drops its type name (the icon still shows the type).
+        // Below this a row shows its type short (PK, LS, HS, NO) instead of in full.
         val compact = (maxWidth - 10.dp * (columns - 1)) / columns < 480.dp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ListHeader(bands.size, compact)
@@ -149,12 +149,11 @@ private fun FilterRow(number: Int, band: ParametricEqBand, selected: Boolean, co
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
     ) {
         PeqFilterBadge(number, band.channel, size = 30.dp)
-        FilterTypeIcon(band.filterType, PeqControlText, cut = band.gain < 0.0)
-        if (!compact) {
-            Text(if (band.enabled) band.filterType.displayName else "${band.filterType.displayName} · off",
-                color = PeqMutedText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(92.dp))
-        }
+        // The type in words (short where the row is narrow): no shape icons.
+        val type = if (compact) band.filterType.displayLabel else band.filterType.displayName
+        Text(if (band.enabled) type else "$type · off",
+            color = PeqMutedText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.width(if (compact) 52.dp else 92.dp))
         Text("${formatPeqValue(band.frequency)} Hz", color = PeqControlText, fontSize = 17.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1.15f))
         Text("${signedGain(band.gain)} dB", color = peqGainColour(band.gain), fontSize = 17.sp,
