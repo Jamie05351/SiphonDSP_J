@@ -167,14 +167,25 @@ internal fun GroupDelayPlot(curves: DelayCurves, enabled: Boolean, modifier: Mod
 }
 
 /**
- * The y range in ms: the data with a little room, never past −20…+10 ms and never under 4 ms tall.
- * A correction IR mostly pulls the bass's delay below 0, so the floor reaches well under it.
+ * The y range in ms, fitted both ways to what the curves show: the car's bass delay (often well
+ * over +10 ms) and the IR taking it out (below 0). Each curve's outermost [DelayTrim] of points at
+ * either end is left out of the fit, so a narrow spike (group delay at a dip in the car's response,
+ * not real delay) runs off the edge instead of squashing the rest. With a little room, never past
+ * [MinDelayMs]…[MaxDelayMs] and never under [MinSpanMs] tall.
  */
 internal fun delayRange(curves: List<DoubleArray>): Pair<Double, Double> {
-    val finite = curves.flatMap { c -> c.filter { it.isFinite() } }
-    if (finite.isEmpty()) return -1.0 to 3.0
-    var lo = (finite.min() - 0.5).coerceIn(MinDelayMs, MaxDelayMs)
-    var hi = (finite.max() + 0.5).coerceIn(MinDelayMs, MaxDelayMs)
+    var dataLo = Double.POSITIVE_INFINITY
+    var dataHi = Double.NEGATIVE_INFINITY
+    for (c in curves) {
+        val finite = c.filter { it.isFinite() }.sorted()
+        if (finite.isEmpty()) continue
+        val cut = (finite.size * DelayTrim).toInt()
+        dataLo = minOf(dataLo, finite[cut])
+        dataHi = maxOf(dataHi, finite[finite.lastIndex - cut])
+    }
+    if (dataLo > dataHi) return -1.0 to 3.0
+    var lo = (dataLo - DelayPadMs).coerceIn(MinDelayMs, MaxDelayMs)
+    var hi = (dataHi + DelayPadMs).coerceIn(MinDelayMs, MaxDelayMs)
     if (hi - lo < MinSpanMs) {
         val mid = (hi + lo) / 2
         lo = (mid - MinSpanMs / 2).coerceAtLeast(MinDelayMs)
@@ -197,7 +208,8 @@ private fun DrawScope.drawGroupDelay(curves: DelayCurves, enabled: Boolean, meas
     val step = when {
         hi - lo <= 6 -> 1.0
         hi - lo <= 15 -> 2.0
-        else -> 5.0
+        hi - lo <= 40 -> 5.0
+        else -> 10.0
     }
     var g = ceil(lo / step) * step
     while (g <= hi + 1e-9) {
@@ -240,8 +252,11 @@ private fun DrawScope.drawGroupDelay(curves: DelayCurves, enabled: Boolean, meas
 internal val DelayGrid = DoubleArray(240) { 20.0 * 1000.0.pow(it / 239.0) } // 20 Hz .. 20 kHz
 /** The IR is fetched at 1/48 octave so its phase steps are small enough to difference. */
 private val PhaseGrid = DoubleArray(481) { 20.0 * 1000.0.pow(it / 480.0) }
-private const val MinDelayMs = -20.0
-private const val MaxDelayMs = 10.0
+private const val MinDelayMs = -30.0
+private const val MaxDelayMs = 40.0
+/** The share of each curve's points left out of the range fit at either end (its spikes). */
+private const val DelayTrim = 0.03
+private const val DelayPadMs = 1.0
 private const val MinSpanMs = 4.0
 private val Muted = Color(0xFF9AA1AB)
 private val LowColor = Color(BmwDashboardSkin.LIGHT_BLUE)
