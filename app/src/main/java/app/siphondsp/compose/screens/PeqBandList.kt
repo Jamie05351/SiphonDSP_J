@@ -149,11 +149,17 @@ private fun FilterRow(number: Int, band: ParametricEqBand, selected: Boolean, co
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
     ) {
         PeqFilterBadge(number, band.channel, size = 30.dp)
-        // The type in words (short where the row is narrow): no shape icons.
-        val type = if (compact) band.filterType.displayLabel else band.filterType.displayName
-        Text(if (band.enabled) type else "$type · off",
-            color = PeqMutedText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.width(if (compact) 52.dp else 92.dp))
+        // The type in words (short where the row is narrow): no shape icons. A bypassed filter
+        // says so on its own line underneath, so "off" is never the part that gets cut short.
+        Column(Modifier.width(if (compact) 44.dp else 92.dp)) {
+            Text(if (compact) band.filterType.displayLabel else band.filterType.displayName,
+                color = PeqMutedText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            if (!band.enabled) {
+                Text("OFF", color = PeqMutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    lineHeight = 11.sp, maxLines = 1)
+            }
+        }
         Text("${formatPeqValue(band.frequency)} Hz", color = PeqControlText, fontSize = 17.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1.15f))
         Text("${signedGain(band.gain)} dB", color = peqGainColour(band.gain), fontSize = 17.sp,
