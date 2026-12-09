@@ -1,6 +1,5 @@
 package app.siphondsp.compose.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,8 +35,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -122,6 +119,7 @@ internal fun PeqSelectedFilter(
             Column {
                 Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PeqFilterBadge(number, band.channel, size = 30.dp)
                     Column(Modifier.weight(1f)) {
                         Text("FILTER $number", color = colour, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text("${holder.selectedScope.label.uppercase(Locale.ROOT)} · ${index + 1} of ${bands.size}" +
@@ -320,33 +318,7 @@ private fun SmallButton(label: String, onClick: () -> Unit, modifier: Modifier =
     }
 }
 
-/** The filter's response shape as a small line icon. */
-@Composable
-private fun FilterTypeIcon(type: ParametricEqFilterType, colour: Color) {
-    Canvas(Modifier.width(22.dp).height(14.dp)) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            when (type) {
-                ParametricEqFilterType.PEAKING -> {
-                    moveTo(0f, h); cubicTo(w * .3f, h, w * .35f, 0f, w * .5f, 0f); cubicTo(w * .65f, 0f, w * .7f, h, w, h)
-                }
-                ParametricEqFilterType.LOW_SHELF -> {
-                    moveTo(0f, 0f); lineTo(w * .3f, 0f); cubicTo(w * .5f, 0f, w * .5f, h, w * .7f, h); lineTo(w, h)
-                }
-                ParametricEqFilterType.HIGH_SHELF -> {
-                    moveTo(0f, h); lineTo(w * .3f, h); cubicTo(w * .5f, h, w * .5f, 0f, w * .7f, 0f); lineTo(w, 0f)
-                }
-                ParametricEqFilterType.NOTCH -> {
-                    moveTo(0f, h * .2f); lineTo(w * .4f, h * .2f); lineTo(w * .5f, h); lineTo(w * .6f, h * .2f); lineTo(w, h * .2f)
-                }
-            }
-        }
-        drawPath(path, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-    }
-}
-
-private val ParametricEqFilterType.displayName: String
+internal val ParametricEqFilterType.displayName: String
     get() = when (this) {
         ParametricEqFilterType.PEAKING -> "Peak"
         ParametricEqFilterType.LOW_SHELF -> "Low shelf"
@@ -391,7 +363,10 @@ private fun signed(value: Double): String = (if (value > 0) "+" else "") + forma
 
 // --- filter bar -----------------------------------------------------------------------------------
 
-/** 64dp filter bar chip: colour bar, number, type, channel and a freq / gain summary. */
+/**
+ * 64dp filter bar chip: the filter's badge (its number, colour and channel, as on its node) and
+ * type icon, then its frequency and gain (boosts red, cuts green).
+ */
 @Composable
 internal fun PeqFilterChip(
     number: Int,
@@ -412,28 +387,25 @@ internal fun PeqFilterChip(
             .border(if (selected) 2.dp else 1.dp, if (selected) colour else Color(0xFF353840), shape)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
             .bmwFocusRing(source)
-            .semantics {
+            .testTag("peq-filter-chip-$number")
+            .semantics(mergeDescendants = true) {
                 this.selected = selected
                 contentDescription = "Filter $number ${band.filterType.displayName} ${band.channel.displayLabel}" +
                     if (band.enabled) "" else " bypassed"
-            },
+            }
+            .padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.padding(start = 4.dp).width(3.dp).fillMaxHeight(.62f).clip(RoundedCornerShape(2.dp)).background(colour))
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("%02d".format(Locale.ROOT, number), color = PeqControlText, fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
-                Text(if (band.enabled) band.filterType.displayLabel else "${band.filterType.displayLabel}·off",
-                    color = PeqMutedText, fontSize = 12.sp, maxLines = 1)
-                Spacer(Modifier.weight(1f))
-                Text(if (band.channel == ParametricEqChannel.LEFT_RIGHT) "LR" else band.channel.displayLabel,
-                    color = if (band.channel == ParametricEqChannel.LEFT_RIGHT) PeqMutedText else channelColour(band.channel),
-                    fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        PeqFilterBadge(number, band.channel, size = 28.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterTypeIcon(band.filterType, PeqControlText, cut = band.gain < 0.0)
+                if (!band.enabled) Text("off", color = PeqMutedText, fontSize = 11.sp, maxLines = 1)
             }
             val hz = if (band.frequency >= 1000.0) "${formatPeqValue(band.frequency / 1000.0)}k" else formatPeqValue(band.frequency)
-            Text("$hz ${signed(band.gain)}", color = PeqMutedText, fontSize = 13.sp,
-                fontFamily = FontFamily.Monospace, maxLines = 1)
+            Text(hz, color = PeqControlText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("${signed(band.gain)} dB", color = peqGainColour(band.gain), fontSize = 12.sp, maxLines = 1)
         }
     }
 }
@@ -459,7 +431,7 @@ internal fun PeqAddTile(onClick: () -> Unit) {
 
 /**
  * Pre EQ preamp (the same value the Output page sets) with the loudest point of the response it
- * leads to after the engine's headroom: green while it stays at or below 0 dBFS, red when it clips.
+ * leads to after the engine's headroom: plain while it stays at or below 0 dBFS, red when it clips.
  */
 @Composable
 internal fun PeqPreampControl(holder: PeqStateHolder, systemValues: FloatArray, sampleRate: Double, modifier: Modifier = Modifier) {
@@ -512,7 +484,8 @@ internal fun PeqPreampControl(holder: PeqStateHolder, systemValues: FloatArray, 
                 color = when {
                     outputPeakDb == null -> PeqMutedText
                     clipping -> Color(0xFFFF4D4D)
-                    else -> Color(RightChannelColor)
+                    // Not green: green is a cut's colour in the PEQ.
+                    else -> PeqControlText
                 },
                 fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
             )
