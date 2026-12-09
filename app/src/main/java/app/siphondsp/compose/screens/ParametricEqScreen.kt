@@ -153,67 +153,53 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().testTag("peq-pages")) { page ->
             if (page == 0) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val wide = maxWidth >= 720.dp || (maxHeight < 360.dp && maxWidth >= 520.dp)
-                        // A fixed width plus the gutter that keeps it off the right edge: the head
-                        // unit's recessed screen only; a phone's edge is reachable.
-                        val editorWidth = PeqInspectorWidth + gutter
-                        val editorHeight = (maxHeight * 0.45f).coerceAtMost(260.dp)
-                        val graph: @Composable (Modifier) -> Unit = { graphModifier ->
-                            PeqGraph(
-                                systemValues = systemValues,
-                                peqState = responsePeqState,
-                                activeBank = holder.selectedScope.bank,
-                                selectedBandId = responseSelection,
-                                emphasisBandId = holder.visibleBands.getOrNull(editorIndex)?.uuid,
-                                // The workspaces' panel: rounded, edged in the workspace's colour.
-                                modifier = graphModifier.testTag("peq-response-graph")
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(1.5.dp, PeqControlBlue, RoundedCornerShape(14.dp))
-                                    // Inside the edge, so the legend along the top clears the border.
-                                    .padding(top = 6.dp, start = 3.dp, end = 3.dp, bottom = 3.dp),
-                                mode = graphMode,
-                                channelDisplay = channelDisplay,
-                                showIndividualFilters = showOverlays,
-                                showConvolver = showConvolver,
-                                showTiltHandles = true,
-                                showGainMeters = false,
-                                showSpectrum = showSpectrum,
-                                showNodeCallout = false,
-                                compactPlotPadding = true,
-                                onSelectionCleared = { editorId = null },
-                                sampleRate = (RootlessAudioProcessorService.nativeBmwPeqSampleRate() ?: 48_000f).toDouble(),
-                                onNodeTapped = ::select,
-                                graphOptions = PeqGraphOptions(
-                                    onModeChange = { graphMode = it; graphPrefs.responseMode = it; editorId = null },
-                                    onChannelDisplayChange = {
-                                        channelDisplay = it; graphPrefs.channelDisplay = it; editorId = null
-                                    },
-                                    onShowIndividualFiltersChange = { showOverlays = it; graphPrefs.showIndividualFilters = it },
-                                    onShowConvolverChange = { graphPrefs.showConvolverInGraphs = it },
-                                ),
-                                carBaseline = holder.graphBaseline,
-                                houseCurve = holder.houseCurve,
-                                showHouseCurve = holder.showHouseCurve,
-                                onShowHouseCurveChange = holder::setHouseCurveShown,
-                            )
-                        }
-                        if (wide) {
-                            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                graph(Modifier.weight(1f).fillMaxHeight())
-                                if (editorIndex >= 0) PeqSelectedFilter(holder, editorIndex, { editorId = null }, ::select,
-                                    Modifier.width(editorWidth).fillMaxHeight().padding(end = gutter))
-                            }
-                        } else {
-                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                graph(Modifier.weight(1f).fillMaxWidth())
-                                if (editorIndex >= 0) PeqSelectedFilter(holder, editorIndex, { editorId = null }, ::select,
-                                    Modifier.heightIn(max = editorHeight).fillMaxWidth())
-                            }
-                        }
+                    // The graph keeps the full width: the selected filter's controls take the
+                    // filter bar below it instead of a panel beside it.
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
+                        PeqGraph(
+                            systemValues = systemValues,
+                            peqState = responsePeqState,
+                            activeBank = holder.selectedScope.bank,
+                            selectedBandId = responseSelection,
+                            emphasisBandId = holder.visibleBands.getOrNull(editorIndex)?.uuid,
+                            // The workspaces' panel: rounded, edged in the workspace's colour.
+                            modifier = Modifier.fillMaxSize().testTag("peq-response-graph")
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.5.dp, PeqControlBlue, RoundedCornerShape(14.dp))
+                                // Inside the edge, so the legend along the top clears the border.
+                                .padding(top = 6.dp, start = 3.dp, end = 3.dp, bottom = 3.dp),
+                            mode = graphMode,
+                            channelDisplay = channelDisplay,
+                            showIndividualFilters = showOverlays,
+                            showConvolver = showConvolver,
+                            showTiltHandles = true,
+                            showGainMeters = false,
+                            showSpectrum = showSpectrum,
+                            showNodeCallout = false,
+                            compactPlotPadding = true,
+                            onSelectionCleared = { editorId = null },
+                            sampleRate = (RootlessAudioProcessorService.nativeBmwPeqSampleRate() ?: 48_000f).toDouble(),
+                            onNodeTapped = ::select,
+                            graphOptions = PeqGraphOptions(
+                                onModeChange = { graphMode = it; graphPrefs.responseMode = it; editorId = null },
+                                onChannelDisplayChange = {
+                                    channelDisplay = it; graphPrefs.channelDisplay = it; editorId = null
+                                },
+                                onShowIndividualFiltersChange = { showOverlays = it; graphPrefs.showIndividualFilters = it },
+                                onShowConvolverChange = { graphPrefs.showConvolverInGraphs = it },
+                            ),
+                            carBaseline = holder.graphBaseline,
+                            houseCurve = holder.houseCurve,
+                            showHouseCurve = holder.showHouseCurve,
+                            onShowHouseCurveChange = holder::setHouseCurveShown,
+                        )
                     }
                     // 64dp: the filter bar took over the old 24dp bottom clearance for bigger chips.
-                    Row(
+                    // With a filter open, its controls replace the chips (and the preamp).
+                    if (editorIndex >= 0) {
+                        PeqFilterStrip(holder, editorIndex, { editorId = null }, ::select,
+                            Modifier.fillMaxWidth().height(64.dp).padding(end = gutter))
+                    } else Row(
                         Modifier.fillMaxWidth().height(64.dp).padding(end = gutter).testTag("peq-filter-bar"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

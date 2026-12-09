@@ -38,7 +38,10 @@ class PeqSurfacePaints(
         alpha = 125
     }
 
-    // No solid background fill (see drawUnifiedSystem): the workspace's own background shows through.
+    // No solid background fill any more (see drawUnifiedSystem) -- the workspace's own designed
+    // background shows through instead. bgBottomColor survives as nodeRingPaint's stroke colour
+    // below, a leftover dark tone that still reads correctly against either background.
+    val bgBottomColor = Color.rgb(13, 13, 15)
     val unifiedGridColor = Color.rgb(58, 60, 66)
     val unifiedTextColor = Color.rgb(176, 178, 186)
     // Neon revision of the existing colour map: same identities (Full = white, Low = blue,
@@ -171,12 +174,16 @@ class PeqSurfacePaints(
         alpha = 90
     }
     val unifiedOverlayDashEffect = DashPathEffect(floatArrayOf(6f * density, 4f * density), 0f)
-    // A node's number, inside its 13dp filter-coloured centre.
+    val nodeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val nodeRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f * density
+        color = bgBottomColor
+    }
     val nodeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
         textAlign = Paint.Align.CENTER
-        textSize = 11f * density
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        textSize = 14f * density
     }
     // Tapped-node info card (see drawInfoCard): a dark rounded panel, edged in that band's own
     // palette colour, holding its type / freq / gain / Q / channel / bank for a few seconds.
