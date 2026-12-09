@@ -46,7 +46,12 @@ object ConvolverIrStore {
         settings(context).getFloat("gain_$mode", fallback).takeIf { it.isFinite() } ?: fallback
     fun saveGain(context: Context, mode: Int, gain: Float): Boolean =
         gain.isFinite() && settings(context).edit().putFloat("gain_$mode", gain).commit()
-    fun allBandsStored(context: Context): Boolean = (0..2).all { hasIr(context, it) }
+    /**
+     * The per-band set is complete: Low and Mid, plus High when it plays ([threeWay]). With High
+     * silenced (2-way) it needs no IR; the engine keeps High silent in per-band mode without one.
+     */
+    fun bandSetStored(context: Context, threeWay: Boolean): Boolean =
+        hasIr(context, 0) && hasIr(context, 1) && (!threeWay || hasIr(context, 2))
 
     /**
      * Runs [block] with the stored files held still: an import (which swaps the whole band
@@ -136,8 +141,12 @@ object ConvolverIrStore {
         File(directory(context, band), NAME_FILE).delete()
     }
 
-    /** A mismatch is returned before touching stored files; the caller may explicitly retry. */
-    fun importBandPackage(context: Context, uri: Uri, lowMid: Float, midHigh: Float, allowMismatch: Boolean = false, currentCorners: List<Pair<Float, Float>> = emptyList()): String? = synchronized(lock) {
+    /**
+     * A mismatch is returned before touching stored files; the caller may explicitly retry. A
+     * 2-way package (no High IR) in a [threeWay] app counts as one: High would stay silent in
+     * per-band mode. Installing a 2-way set removes the stored High IR with the rest of the set.
+     */
+    fun importBandPackage(context: Context, uri: Uri, lowMid: Float, midHigh: Float, allowMismatch: Boolean = false, currentCorners: List<Pair<Float, Float>> = emptyList(), threeWay: Boolean = true): String? = synchronized(lock) {
         try {
             val input = context.contentResolver.openInputStream(uri) ?: return "Can't open the package"
             BandIrPackage.prepare(input, context.cacheDir) {
@@ -145,7 +154,11 @@ object ConvolverIrStore {
             }.use { prepared ->
                 val manifest = prepared.manifest
                 if (!allowMismatch && (!manifest.matchesCrossovers(lowMid, midHigh) || currentCorners.any { !manifest.matchesCrossovers(it.first, it.second) })) {
-                    return "Crossover mismatch: package ${manifest.lowMidHz}/${manifest.midHighHz} Hz, app $lowMid/$midHigh Hz (all left/right band corners must match). Import without changing app crossovers?"
+                    return if (manifest.twoWay) "Crossover mismatch: 2-way package, Low/Mid ${manifest.lowMidHz} Hz; app Low/Mid $lowMid Hz (both sides must match). Import without changing app crossovers?"
+                    else "Crossover mismatch: package ${manifest.lowMidHz}/${manifest.midHighHz} Hz, app $lowMid/$midHigh Hz (all left/right band corners must match). Import without changing app crossovers?"
+                }
+                if (!allowMismatch && manifest.twoWay && threeWay) {
+                    return "Crossover mismatch: this is a 2-way package (Low and Mid IRs, no High) but the app is 3-way. In per-band mode High stays silent until it has an IR. Import anyway?"
                 }
                 val base = directory(context)
                 if (!base.isDirectory && !base.mkdirs()) return "Can't create the IR folder"

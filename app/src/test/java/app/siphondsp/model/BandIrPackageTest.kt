@@ -32,6 +32,15 @@ class BandIrPackageTest {
         assertFalse(directory.exists())
     }
 
+    @Test fun twoWayPackageNeedsOnlyLowAndMid() {
+        val twoWay = """{"format":"siphondsp-band-ir","version":1,"correction_only":true,"sample_rate":48000,"taps":32,"latency_frames":16,"crossover_hz":{"low_mid":150},"files":{"low":"low.wav","mid":"mid.wav"}}"""
+        val checked = mutableListOf<String>()
+        BandIrPackage.prepare(archive(mapOf("manifest.json" to twoWay.toByteArray(), "low.wav" to wav(), "mid.wav" to wav())), temporary.root) { checked += it.name; null }.use {
+            assertTrue(it.manifest.twoWay)
+        }
+        assertEquals(listOf("low.wav", "mid.wav"), checked)
+    }
+
     @Test fun missingOrRejectedBandLeavesNoPartialSet() {
         val missing = archive(mapOf("manifest.json" to manifest.toByteArray(), "low.wav" to wav(), "mid.wav" to wav()))
         assertThrows(IllegalArgumentException::class.java) { BandIrPackage.prepare(missing, temporary.root) { null } }
