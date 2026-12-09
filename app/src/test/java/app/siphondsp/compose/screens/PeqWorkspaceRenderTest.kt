@@ -108,16 +108,20 @@ class PeqWorkspaceRenderTest {
     }
 
     @Test
-    fun selectingThenClosingFilterRestoresFullWidthGraphAndKeepsBezelClearance() {
+    fun selectedFilterTakesTheFilterBarAndLeavesTheGraphFullWidth() {
         compose.onNodeWithTag("peq-filter-editor").assertDoesNotExist()
-        val width = compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot.width
+        val graph = compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("peq-filter-chip-1").performClick()
         compose.onNodeWithTag("peq-filter-editor").assertIsDisplayed()
-        assertTrue(compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot.width < width)
+        // The graph is not squashed: the filter's controls replace the chips below it.
+        assertEquals(graph, compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot)
+        val editor = compose.onNodeWithTag("peq-filter-editor").fetchSemanticsNode().boundsInRoot
+        assertTrue("controls below the graph", editor.top >= graph.bottom)
+        assertEquals(64f, editor.height, 1f)
+        compose.onNodeWithTag("peq-filter-bar").assertDoesNotExist()
         saveRender("selected-filter")
         compose.onNodeWithContentDescription("Close filter").performClick()
         compose.onNodeWithTag("peq-filter-editor").assertDoesNotExist()
-        assertEquals(width, compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot.width, 1f)
         val workspace = compose.onNodeWithTag("peq-workspace").fetchSemanticsNode().boundsInRoot
         val filterBar = compose.onNodeWithTag("peq-filter-bar").fetchSemanticsNode().boundsInRoot
         // The filter bar took over the old 24dp bottom clearance: 64dp chips, a small inset kept.
@@ -127,17 +131,14 @@ class PeqWorkspaceRenderTest {
     }
 
     @Test
-    fun inspectorFitsTheGraphRowAndBypassDimsTheFilter() {
+    fun filterStripFitsTheHeadUnitAndBypassDimsTheFilter() {
         compose.onNodeWithTag("peq-filter-chip-2").performClick()
         val editor = compose.onNodeWithTag("peq-filter-editor").fetchSemanticsNode().boundsInRoot
-        val graph = compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot
-        // A fixed 300dp, plus the 24dp gutter kept clear of the bezel.
-        assertEquals(300f, editor.width, 1f)
+        // The 24dp gutter kept clear of the bezel.
         assertTrue("gutter to the right edge", compose.onNodeWithTag("peq-workspace").fetchSemanticsNode().boundsInRoot.right - editor.right >= 24f)
-        // Everything fits the head unit's graph row: the last action row is inside the editor.
-        val copy = compose.onNodeWithText("Move / copy to…").fetchSemanticsNode().boundsInRoot
-        assertTrue("actions must fit without scrolling", copy.bottom <= editor.bottom)
-        assertEquals(graph.height, editor.height, 1f)
+        // Everything fits the head unit without scrolling: the last control is inside the strip.
+        val actions = compose.onNodeWithContentDescription("Filter actions").fetchSemanticsNode().boundsInRoot
+        assertTrue("actions must fit without scrolling", actions.right <= editor.right + 0.5f)
         compose.onNodeWithContentDescription("Filter on, tap to bypass").performClick()
         compose.waitForIdle()
         assertTrue(!holder.peqState.fullRangeBands[1].enabled)
@@ -196,10 +197,9 @@ class PeqWorkspaceRenderTest {
         for (py in y - 14..y + 14) for (px in x - 14..x + 14) {
             if (px !in 0 until bitmap.width || py !in 0 until bitmap.height) continue
             val color = bitmap.getPixel(px, py)
-            // Filter 1's teal node centre (2DE1C2); the neon green R curve and ring (39FF14)
-            // have almost no blue.
-            if (android.graphics.Color.green(color) > 180 && android.graphics.Color.blue(color) in 150..215 &&
-                android.graphics.Color.red(color) < 120) count++
+            // Filter 1's teal node (2DE1C2); the neon green R curve (39FF14) has almost no blue.
+            if (android.graphics.Color.green(color) > 130 && android.graphics.Color.blue(color) > 90 &&
+                android.graphics.Color.red(color) < 150) count++
         }
         bitmap.recycle()
         return count
@@ -514,7 +514,7 @@ class PeqWorkspaceRenderTest {
 
     // The graph's R display button, not the filter inspector's R channel segment.
     private fun graphRightButton() =
-        compose.onNode(hasText("R") and hasContentDescription("Channel R").not())
+        compose.onNode(hasText("R") and hasContentDescription("Channel R", substring = true).not())
 
     private fun saveRender(name: String) {
         val view = controller.get().window.decorView

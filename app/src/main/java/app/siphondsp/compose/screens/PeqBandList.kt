@@ -6,15 +6,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,11 +42,11 @@ import app.siphondsp.compose.state.PeqStateHolder
 import app.siphondsp.model.BmwPeqState
 import app.siphondsp.model.ParametricEqBand
 import app.siphondsp.model.ParametricEqChannel
+import java.util.Locale
 
 /**
  * The filters page: every filter in the selected bank at a glance, read only, in frequency order
- * (left to right on the graph). Each row is the filter's badge (number, colour, channel ring),
- * then its type, frequency, gain (boosts red, cuts lime), Q and channel. Tuning is on
+ * (left to right on the graph). Each row is the filter's colour bar and number, then its type, frequency, gain (boosts red, cuts lime), Q and channel. Tuning is on
  * the graph page: tapping a row opens that filter there ([onOpen]). Two columns where the page is
  * wide enough, so a full bank fits without scrolling.
  */
@@ -88,40 +90,19 @@ fun PeqBandList(
     }
 }
 
-/** The count and a key to the colours: ring = channel, centre = filter, boost / cut. */
+/** The count and a key to the colours: channel squares, boost / cut. */
 @Composable
 private fun ListHeader(count: Int, compact: Boolean) {
     Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("$count/${BmwPeqState.MAX_BANDS} FILTERS", color = PeqControlText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         if (!compact) Text("by frequency · tap one to open it on the graph", color = PeqMutedText, fontSize = 13.sp, maxLines = 1)
         Spacer(Modifier.weight(1f))
-        KeyRing(ParametricEqChannel.LEFT, "L")
-        KeyRing(ParametricEqChannel.RIGHT, "R")
-        KeyRing(ParametricEqChannel.LEFT_RIGHT, "L+R")
-        Text("boost", color = PeqBoostColour, fontSize = 13.sp)
-        Text("cut", color = PeqCutColour, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun KeyRing(channel: ParametricEqChannel, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
-            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())
-            val r = size.minDimension / 2f - stroke.width / 2f
-            val topLeft = androidx.compose.ui.geometry.Offset(center.x - r, center.y - r)
-            val arc = androidx.compose.ui.geometry.Size(r * 2f, r * 2f)
-            when (channel) {
-                ParametricEqChannel.LEFT -> drawCircle(Color(LeftChannelColor), r, style = stroke)
-                ParametricEqChannel.RIGHT -> drawCircle(Color(RightChannelColor), r, style = stroke)
-                ParametricEqChannel.LEFT_RIGHT -> {
-                    drawArc(Color(LeftChannelColor), 90f, 180f, false, topLeft, arc, style = stroke)
-                    drawArc(Color(RightChannelColor), 270f, 180f, false, topLeft, arc, style = stroke)
-                }
-            }
-        }
-        Text(label, color = PeqControlText, fontSize = 13.sp)
+        ChannelSquare(ParametricEqChannel.LEFT, size = 24.dp)
+        ChannelSquare(ParametricEqChannel.RIGHT, size = 24.dp)
+        ChannelSquare(ParametricEqChannel.LEFT_RIGHT, size = 24.dp)
+        Text("boost", color = PeqBoostColour, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("cut", color = PeqCutColour, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -148,7 +129,10 @@ private fun FilterRow(number: Int, band: ParametricEqBand, selected: Boolean, co
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
     ) {
-        PeqFilterBadge(number, band.channel, size = 30.dp)
+        // The filter's colour bar and number, as on its chip.
+        Box(Modifier.width(4.dp).fillMaxHeight(.62f).clip(RoundedCornerShape(2.dp)).background(Color(peqFilterColor(number - 1))))
+        Text("%02d".format(Locale.ROOT, number), color = PeqControlText, fontSize = 17.sp,
+            fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1)
         // The type in words (short where the row is narrow): no shape icons. A bypassed filter
         // says so on its own line underneath, so "off" is never the part that gets cut short.
         Column(Modifier.width(if (compact) 44.dp else 92.dp)) {
@@ -163,11 +147,10 @@ private fun FilterRow(number: Int, band: ParametricEqBand, selected: Boolean, co
         Text("${formatPeqValue(band.frequency)} Hz", color = PeqControlText, fontSize = 17.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1.15f))
         Text("${signedGain(band.gain)} dB", color = peqGainColour(band.gain), fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
-        Text("Q ${formatPeqValue(band.q)}", color = PeqControlText, fontSize = 15.sp, maxLines = 1,
+            fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+        Text("Q ${formatPeqValue(band.q)}", color = PeqControlText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = Modifier.weight(.8f))
-        Text(band.channel.displayLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            color = channelColour(band.channel), modifier = Modifier.width(34.dp))
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { ChannelSquare(band.channel) }
     }
 }
 
