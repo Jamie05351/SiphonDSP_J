@@ -13,7 +13,7 @@ import java.util.TimeZone
 /**
  * A structural, privacy-safe snapshot of the DSP setup for a bug report. Deliberately carries
  * **no** audio, no filter/crossover/compressor *values*, no file contents, paths, usernames or
- * account identifiers — only shapes, counts, flags, health and timestamps (roadmap Phase 10g §8).
+ * account identifiers — only shapes, counts, flags, health and timestamps.
  */
 object PeqDiagnosticReport {
     fun create(

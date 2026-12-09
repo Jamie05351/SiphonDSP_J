@@ -41,10 +41,10 @@ import java.util.UUID
 private const val MIN_ASSUMED_SAMPLE_RATE = 44_100f
 
 /**
- * Compose state layer for the three-bank Parametric EQ (roadmap Phase 10a). Ports
- * `ParametricEqualizerFragment`'s state + the `applyCandidate` mutation funnel, with a bounded
- * [PeqStateHistory] of committed states behind the toolbar's Undo / Redo. The visible band list is
- * derived from `peqState` + `selectedScope`, not explicitly rebound.
+ * Compose state layer for the three-bank Parametric EQ: the PEQ state and the `applyCandidate`
+ * mutation funnel, with a bounded [PeqStateHistory] of committed states behind the toolbar's
+ * Undo / Redo. The visible band list is derived from `peqState` + `selectedScope`, not explicitly
+ * rebound.
  */
 class PeqStateHolder internal constructor(private val appContext: Context) {
 

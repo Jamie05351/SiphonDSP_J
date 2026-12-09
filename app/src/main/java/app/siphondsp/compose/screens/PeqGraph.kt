@@ -100,46 +100,29 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * The Compose-drawn Parametric EQ response graph (roadmap Phase 10c-i) — the replacement for the
- * `AndroidView(ParametricEqSurface)` wrapper. Built in stacked sub-PRs:
+ * The Parametric EQ response graph, drawn on a Compose canvas. Geometry comes from
+ * [PeqPlotGeometry] / [PeqGraphMath], the modelled response from [BmwResponseCalculator] /
+ * [BmwResponseCurves], and the base paints from [PeqSurfacePaints].
  *
- *  - 10c-i-a: the static plot frame — grid, axis labels, crossover + mono-bass shading, legend.
- *  - **10c-i-b (this):** the branch / per-band / sum curves, the individual-filter overlays, and
- *    the live spectrum trace. Adds [PeqGraph]; still verified via a temporary side-by-side
- *    `ComposeView` next to the live `ParametricEqSurface`, not wired as the real graph yet.
- *  - 10c-i-c: numbered nodes, tap hit-testing, the auto-fading detail callout, tilt handles,
- *    gain meters, and the graph-options menu.
- *
- * Drawing is kept 1:1 with `ParametricEqSurface`: geometry routes through the same
- * [PeqPlotGeometry] / [PeqGraphMath], the modelled response comes from the same
- * [BmwResponseCalculator] / [BmwResponseCurves], and every stroke uses the very same
- * [PeqSurfacePaints] the View draws with, so "the Compose graph" and "the old View graph" render
- * identically until 10c-ii deliberately changes the paint treatment.
- *
- * The magnitude view no longer matches the View (2026-10-01 redesign, Figma "PEQ graph —
- * redesign"): band areas instead of branch lines and crossover shading, one bank in focus at a
- * time with its filters as translucent per-filter shapes and its nodes on its own curve, a
- * 5 s idle that hands focus back to the full curve, a cool-white sum, per-filter colours clear of
- * the bank colours, and a gain axis on the user's fixed [GraphDbRange] (no longer fitted to the curves). The phase view is unchanged.
+ * Magnitude view: band areas (Low / Mid / High) for context, one bank in focus at a time with its
+ * filters as translucent per-filter shapes and its numbered nodes, a 5 s idle that hands focus
+ * back to the full curve, per-filter colours clear of the bank colours, and a gain axis on the
+ * user's fixed [GraphDbRange] (not fitted to the curves). Design: Figma "PEQ graph — redesign".
+ * The phase view shows each channel's phase.
  */
 
-/**
- * Display modes the Compose graph supports. Deliberately just two (2026-09-09 direction):
- * `ParametricEqSurface.DisplayMode` still also carries `MAGNITUDE_PHASE` and `GROUP_DELAY` for the
- * not-yet-retired View fragment, but the port drops both.
- */
+/** What the graph plots: the magnitude response, or the phase. */
 enum class PeqGraphMode { MAGNITUDE, PHASE }
 
-/** Which channel(s) to draw — mirror of `ParametricEqSurface.ChannelDisplay`. */
+/** Which channel(s) to draw. */
 enum class PeqChannelDisplay { BOTH, LEFT, RIGHT }
 
-// --- constants, all 1:1 with ParametricEqSurface ------------------------------------------------
+// --- constants ----------------------------------------------------------------------------------
 
 private const val SYSTEM_POINT_COUNT = 192
 private const val SPECTRUM_STEPS = 240
-// Band focus (2026-10-01 redesign): tapping the graph focuses the selected bank -- its own curve,
-// its filters' shapes and its nodes -- in place of the full EQ'd curve (Pre EQ keeps the full
-// curve). After
+// Band focus: tapping the graph focuses the selected bank -- its own curve, its filters' shapes
+// and its nodes -- in place of the full EQ'd curve (Pre EQ keeps the full curve). After
 // FOCUS_IDLE_MS untouched that fades and the full curve takes focus again, whichever bank is
 // selected; the next tap brings the bank back. The band areas stay throughout.
 private const val FOCUS_IDLE_MS = 5_000L
@@ -165,8 +148,8 @@ private val FilterPalette = intArrayOf(
 
 internal fun peqFilterColor(globalIndex: Int): Int = FilterPalette[globalIndex.mod(FilterPalette.size)]
 
-// The "SUM" label: a cool white, distinct from
-// Pre EQ's pure white and every band. (The bright full curve itself uses the channel colours.)
+// The "SUM" label: a cool white, distinct from Pre EQ's pure white and every band. (The full curve
+// itself uses the channel colours.)
 private val SumCurveColor = AndroidColor.rgb(0xEA, 0xF2, 0xFF)
 
 // Every response curve (the full curve and the focused bank's) uses the shared LeftChannelColor /
@@ -178,16 +161,16 @@ private const val TILT_HANDLE_DRAW_RADIUS_DP = 8f
 private const val METER_FLOOR_DB = -50f
 private const val METER_CEILING_DB = 0f
 
-// Plot insets — 1:1 with ParametricEqSurface.padLeft/padTop/padRight/padBottom.
+// Plot insets.
 private val PlotPadLeft = 44.dp
 private val PlotPadTop = 24.dp
 private val PlotPadRight = 52.dp
 private val PlotPadBottom = 30.dp
 
-// Horizontal gridline values per mode — 1:1 with drawUnifiedGrid / drawPhaseGrid.
+// The phase view's horizontal gridlines (the magnitude view's come from the dB range).
 private val PhaseGridLines = floatArrayOf(180f, 90f, 0f, -90f, -180f)
 
-// Decade-ish vertical frequency markers — 1:1 with ParametricEqSurface.FREQ_SCALE.
+// The vertical frequency markers, every 2/3 octave.
 private val FreqScale = doubleArrayOf(
     25.0, 40.0, 63.0, 100.0, 160.0, 250.0, 400.0, 630.0,
     1000.0, 1600.0, 2500.0, 4000.0, 6300.0, 10000.0, 16000.0,
@@ -202,7 +185,7 @@ private val FreqScale = doubleArrayOf(
  *
  * @param systemValues the 192-float native BMW DSP config array ([BmwSignalChain.VALUE_COUNT]);
  *        only the crossover-frequency and mono-bass fields are read. A wrong-sized array is
- *        tolerated — the shading passes just no-op, exactly as the View guards.
+ *        tolerated — the shading passes just no-op.
  */
 @Composable
 fun PeqGraphFrame(
@@ -248,16 +231,15 @@ class PeqGraphOptions(
 )
 
 /**
- * The full response graph: [PeqGraphFrame]'s frame plus the modelled branch / per-band / sum
- * curves, the individual-filter overlays, the live spectrum trace (10c-i-b), and now (10c-i-c)
- * the numbered nodes with tap-to-detail, the read-only tilt handles, the L/R gain meters, and the
- * ⋮ graph-options menu.
+ * The full response graph: [PeqGraphFrame]'s frame plus the modelled curves, the individual-filter
+ * shapes, the live spectrum trace, the numbered nodes with tap-to-detail, the read-only tilt
+ * handles, the L/R gain meters, and the ⋮ graph-options menu.
  *
- * Magnitude view (2026-10-01 redesign): the band areas (Low / Mid / High) are always there. A tap
+ * Magnitude view: the band areas (Low / Mid / High) are always there. A tap
  * focuses [activeBank]: its own curve, each of its filters as a shape in that filter's colour, and
  * its numbered nodes on that curve; a Low, Mid or High bank's curve replaces the full EQ'd curve
- * (Pre EQ shows the full curve). After 5 s untouched the
- * filters fade and the full curve takes focus again, whichever bank is selected.
+ * (Pre EQ shows the full curve). After 5 s untouched the filters fade and the full curve takes
+ * focus again, whichever bank is selected.
  *
  * Stateless: the caller passes the current native config, PEQ state, active bank and selection,
  * plus [onNodeTapped] (select the band + scroll its list row). Focus is owned here — any tap or any
@@ -334,7 +316,7 @@ fun PeqGraph(
     // The two PeakHoldMeters decay on the same tick (only while showGainMeters).
     //
     // ~20 fps: each tick redraws the spectrum between the two cached static layers (see
-    // renderPeqGraph). 20 fps + the §7 peak-hold markers still read as "alive".
+    // renderPeqGraph). 20 fps + the peak-hold markers still read as "alive".
     val spectrumTick = remember { mutableIntStateOf(0) }
     val leftMeter = remember { PeakHoldMeter(floorDb = SpectrumEngine.LEVEL_FLOOR_DB) }
     val rightMeter = remember { PeakHoldMeter(floorDb = SpectrumEngine.LEVEL_FLOOR_DB) }
@@ -428,7 +410,7 @@ fun PeqGraph(
                                 Offset(it.anchor.x.coerceIn(0f, maxX), it.anchor.y.coerceIn(0f, maxY)),
                             )
                         }
-                        // Match ParametricEqSurface: only an active-bank node opens in the list.
+                        // Only an active-bank node opens in the list.
                         if (hit != null && hit.bank == activeBank) onNodeTapped(hit.band)
                         else onSelectionCleared()
                     }
@@ -535,7 +517,7 @@ private fun rememberPeqSurfacePaints(): PeqSurfacePaints {
             themeTextColor = themeColor(context, android.R.attr.textColorPrimary),
             themeAccentColor = themeColor(context, android.R.attr.colorAccent),
         ).apply {
-            // ANALYZER_VISUAL_SPEC §4 grid hierarchy: recede the regular mesh so the brightened
+            // Grid hierarchy: recede the regular mesh so the brightened
             // 0 dB / octave lines actually read as emphasised rather than one-more-line.
             unifiedGridPaint.alpha = 90
             unifiedZeroPaint.color = AndroidColor.rgb(132, 136, 146)
@@ -550,7 +532,7 @@ private fun rememberPeqSurfacePaints(): PeqSurfacePaints {
             sumPaintSolid.strokeWidth = 2.2f * density
             sumPaintDashed.color = RightChannelColor
             sumPaintDashed.strokeWidth = 2.2f * density
-            sumPaintDashed.pathEffect = null // R: solid neon green, not dashed (name kept from the View)
+            sumPaintDashed.pathEffect = null // R: solid neon green; the paint's name is historical
         }
     }
 }
@@ -561,7 +543,7 @@ private fun rememberGlassPaints(): PeqGlassPaints {
     return remember(density) { PeqGlassPaints(density) }
 }
 
-// --- render orchestration — mirrors ParametricEqSurface.drawUnifiedSystem ----------------------
+// --- render orchestration ----------------------------------------------------------------------
 
 /**
  * Draws a frame. The static layers (grid + shading in `bg`, curves + nodes + tilt + legend +
@@ -684,7 +666,7 @@ private fun gainGridLines(g: PeqPlotGeometry): FloatArray {
     return lines.toFloatArray()
 }
 
-// ANALYZER_VISUAL_SPEC §4: octave-boundary verticals get their own weight.
+// Octave-boundary verticals get their own weight (brighter than the mesh, dimmer than 0 dB).
 private val OctaveFreqs = setOf(100.0, 1_000.0, 10_000.0)
 
 private fun drawGrid(
@@ -881,9 +863,9 @@ private fun bankColor(p: PeqSurfacePaints, bank: BmwPeqBank): Int = when (bank) 
     BmwPeqBank.HIGH -> p.bankColorHigh
 }
 
-// --- curve helpers — each mirrors the same-named ParametricEqSurface method --------------------
+// --- curve helpers -------------------------------------------------------------------------------
 
-/** = ParametricEqSurface.drawSystemCurveForChannel. */
+/** One channel's curve. */
 private fun drawCurveForChannel(
     nc: Canvas,
     ctx: PeqDrawContext,
@@ -1119,7 +1101,7 @@ private fun drawBandAreas(nc: Canvas, ctx: PeqDrawContext) {
     }
 }
 
-/** ANALYZER_VISUAL_SPEC §5: a subtle corner vignette so the plot ground doesn't read as flat. */
+/** A subtle corner vignette so the plot ground doesn't read as flat. */
 private fun drawVignette(nc: Canvas, ctx: PeqDrawContext) {
     val g = ctx.geometry
     val glass = ctx.glass
@@ -1472,7 +1454,7 @@ private fun drawBandwidthMarkers(nc: Canvas, ctx: PeqDrawContext, band: Parametr
 // Scratch rect for the node highlight arc (single-threaded draw; never escapes a frame).
 private val nodeArcRect = android.graphics.RectF()
 
-/** Read-only tilt markers — pivot diamond (frequency) + amount circle. 1:1 with the View. */
+/** Read-only tilt markers — pivot diamond (frequency) + amount circle. */
 private fun drawTiltHandles(nc: Canvas, ctx: PeqDrawContext) {
     val g = ctx.geometry
     val p = ctx.paints
@@ -1710,7 +1692,7 @@ private fun PeqGraphOptionsButton(
 
 // --- draw-call context + reusable scratch -----------------------------------------------------
 
-/** Everything [renderPeqGraph]'s helpers read — the Compose equivalent of the View's fields. */
+/** Everything [renderPeqGraph]'s helpers read. */
 private class PeqDrawContext(
     val geometry: PeqPlotGeometry,
     val paints: PeqSurfacePaints,
@@ -1750,7 +1732,7 @@ private class PeqDrawContext(
     val midBands: List<ParametricEqBand> = peqState.midBandBands.toList()
     val highBands: List<ParametricEqBand> = peqState.highBandBands.toList()
 
-    /** Global 1-based filter numbering: Full, then Low, then Mid, then High — = ParametricEqSurface.bankNumberOffset. */
+    /** Global 1-based filter numbering: Full, then Low, then Mid, then High. */
     fun bankNumberOffset(bank: BmwPeqBank): Int = when (bank) {
         BmwPeqBank.FULL -> 0
         BmwPeqBank.LOW -> fullBands.size
@@ -1771,8 +1753,7 @@ private class HouseOverlay(val source: HouseCurve, val db: DoubleArray, val offs
 
 /**
  * The calculator + curves + all the reused per-frame scratch, held across recompositions by a
- * `remember`. Mirrors the equivalent private fields on `ParametricEqSurface` (nothing here is
- * reallocated after construction).
+ * `remember` (nothing here is reallocated after construction).
  */
 private class PeqResponseModel {
     private val calculator = BmwResponseCalculator(SYSTEM_POINT_COUNT)
@@ -1898,7 +1879,7 @@ private class PeqGlassPaints(density: Float) {
         pathEffect = DashPathEffect(floatArrayOf(7f * density, 5f * density), 0f)
     }
 
-    // §4: octave-boundary verticals (100 / 1k / 10k) — brighter than the mesh, dimmer than 0 dB.
+    // Octave-boundary verticals (100 / 1k / 10k) — brighter than the mesh, dimmer than 0 dB.
     val octaveGridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = density
@@ -1923,12 +1904,12 @@ private class PeqGlassPaints(density: Float) {
     }
 
 
-    // §5: corner vignette; shader rebuilt when the plot rect changes.
+    // Corner vignette; shader rebuilt when the plot rect changes.
     val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     var vignetteKey = Int.MIN_VALUE
 }
 
-/** Compose equivalent of `ParametricEqSurface.themeColor` — resolves a `?android:attr` colour. */
+/** Resolves a `?android:attr` colour. */
 private fun themeColor(context: Context, attribute: Int): Int {
     var color = AndroidColor.BLACK
     context.withStyledAttributes(TypedValue().data, intArrayOf(attribute)) {

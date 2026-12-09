@@ -3,10 +3,10 @@ package app.siphondsp.view
 import app.siphondsp.model.NativeBmwDspValues
 
 /**
- * Pure geometry / band-section helpers for [CompressorSurface], split out so the band-boundary
- * and axis math can be unit-tested without a Canvas.
+ * Pure geometry / band-section helpers for the compressor graph (`CompressorGraph`), kept apart so
+ * the band-boundary and axis math can be unit-tested without a Canvas.
  *
- * The surface uses a single dBFS Y-axis shared by everything it draws: the live dry/wet
+ * The graph uses a single dBFS Y-axis shared by everything it draws: the live dry/wet
  * spectrum, the per-band threshold lines, and the applied gain-reduction curve (which hangs
  * off the 0 dB reference). Frequencies in Hz on a log X-axis; see [PeqGraphMath] for the
  * frequency<->fraction mapping, reused here so there is one log-frequency implementation.
@@ -114,7 +114,7 @@ object CompressorSurfaceMath {
     fun dbToFraction(db: Double): Float =
         (1.0 - (db.coerceIn(MIN_DB, MAX_DB) - MIN_DB) / (MAX_DB - MIN_DB)).toFloat()
 
-    /** dBFS a [CompressorSurface] meter's gain-reduction reading places the gain curve at. */
+    /** dBFS a compressor meter's gain-reduction reading places the gain curve at. */
     fun gainCurveDbForReduction(gainReductionDb: Float): Double =
         (-gainReductionDb.toDouble()).coerceIn(MIN_DB, MAX_DB)
 }

@@ -31,16 +31,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.siphondsp.R
 
-private val DropdownStroke = Color(0xFF434952) // CrossoverDashboardBuilder.segmentStroke rgb(67,73,82)
+private val DropdownStroke = Color(0xFF434952) // rgb(67,73,82)
 private val DropdownIdle = Color(0xFF14171C) // segmentIdle rgb(20,23,28)
 private val DropdownText = Color(0xFFDCE2E8) // rgb(220,226,232)
 private val DropdownShape = RoundedCornerShape(4.dp)
 
 /**
- * Compose port of the outlined dropdown button in `CrossoverDashboardBuilder.addDropdownRow` --
- * a `segmentStroke`-bordered pill showing the current option, opening a [GlassMenu] on tap
- * (the View uses a `PopupMenu`). Same colours / 32dp min height / 4dp corner / trailing
- * down-arrow.
+ * The outlined dropdown button: a `segmentStroke`-bordered pill showing the current option,
+ * opening a [GlassMenu] on tap. 32dp min height, 4dp corner, trailing down-arrow.
  */
 @Composable
 fun BmwDropdown(
