@@ -166,7 +166,10 @@ internal fun GroupDelayPlot(curves: DelayCurves, enabled: Boolean, modifier: Mod
     Canvas(modifier) { drawGroupDelay(curves, enabled, measurer) }
 }
 
-/** The y range in ms: the data with a little room, never past −5…+25 ms and never under 4 ms tall. */
+/**
+ * The y range in ms: the data with a little room, never past −20…+10 ms and never under 4 ms tall.
+ * A correction IR mostly pulls the bass's delay below 0, so the floor reaches well under it.
+ */
 internal fun delayRange(curves: List<DoubleArray>): Pair<Double, Double> {
     val finite = curves.flatMap { c -> c.filter { it.isFinite() } }
     if (finite.isEmpty()) return -1.0 to 3.0
@@ -237,8 +240,8 @@ private fun DrawScope.drawGroupDelay(curves: DelayCurves, enabled: Boolean, meas
 internal val DelayGrid = DoubleArray(240) { 20.0 * 1000.0.pow(it / 239.0) } // 20 Hz .. 20 kHz
 /** The IR is fetched at 1/48 octave so its phase steps are small enough to difference. */
 private val PhaseGrid = DoubleArray(481) { 20.0 * 1000.0.pow(it / 480.0) }
-private const val MinDelayMs = -5.0
-private const val MaxDelayMs = 25.0
+private const val MinDelayMs = -20.0
+private const val MaxDelayMs = 10.0
 private const val MinSpanMs = 4.0
 private val Muted = Color(0xFF9AA1AB)
 private val LowColor = Color(BmwDashboardSkin.LIGHT_BLUE)

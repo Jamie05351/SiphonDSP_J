@@ -66,6 +66,8 @@ import app.siphondsp.model.BmwPeqState
 import app.siphondsp.model.NativeBmwDspValues
 import app.siphondsp.model.ThreeWayCrossover
 import kotlinx.coroutines.delay
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.roundToInt
 
@@ -148,7 +150,50 @@ private val PhaseGridLines = floatArrayOf(180f, 90f, 0f, -90f, -180f)
 private const val ALIGN_OVERLAP_DB = 15.0
 /** Below this a band counts as silent (a muted branch reads as the calculator's -120 dB floor). */
 private const val ALIGN_SILENT_DB = -100.0
-private val GroupDelayGridLines = floatArrayOf(10f, 6f, 2f, 0f, -2f)
+
+/**
+ * The group-delay view's y axis, fitted to the curves shown: [min]..[max] ms with [gridLines] on
+ * whole steps. A correction IR mostly moves delay below 0 (it takes out the bass's lag), so a
+ * fixed floor would cut off the very thing it does.
+ */
+internal class GroupDelayAxis(val min: Float, val max: Float, val gridLines: FloatArray)
+
+/**
+ * Fits [GroupDelayAxis] to the finite values of [curves], with a little room, inside
+ * [GROUP_DELAY_FLOOR_MS]..[GROUP_DELAY_CEILING_MS] (past those a spike near a notch or the band
+ * edge is clipped rather than squashing the rest) and at least [GROUP_DELAY_MIN_SPAN_MS] tall. The
+ * ends snap to the grid step, and 0 ms is always on the axis.
+ */
+internal fun groupDelayAxis(curves: List<DoubleArray>): GroupDelayAxis {
+    var lo = Double.POSITIVE_INFINITY
+    var hi = Double.NEGATIVE_INFINITY
+    for (c in curves) for (v in c) if (v.isFinite()) { if (v < lo) lo = v; if (v > hi) hi = v }
+    if (lo > hi) { lo = 0.0; hi = 0.0 }
+    lo = (minOf(lo, 0.0) - GROUP_DELAY_PAD_MS).coerceIn(GROUP_DELAY_FLOOR_MS, 0.0)
+    hi = (maxOf(hi, 0.0) + GROUP_DELAY_PAD_MS).coerceIn(0.0, GROUP_DELAY_CEILING_MS)
+    if (hi - lo < GROUP_DELAY_MIN_SPAN_MS) {
+        // Grow upward first: delay is mostly positive without an IR.
+        hi = (lo + GROUP_DELAY_MIN_SPAN_MS).coerceAtMost(GROUP_DELAY_CEILING_MS)
+        lo = hi - GROUP_DELAY_MIN_SPAN_MS
+    }
+    val span = hi - lo
+    val step = when {
+        span <= 6.0 -> 1.0
+        span <= 15.0 -> 2.0
+        else -> 5.0
+    }
+    lo = (floor(lo / step) * step).coerceAtLeast(floor(GROUP_DELAY_FLOOR_MS / step) * step)
+    hi = (ceil(hi / step) * step).coerceAtMost(ceil(GROUP_DELAY_CEILING_MS / step) * step)
+    val lines = ArrayList<Float>()
+    var g = hi
+    while (g >= lo - 1e-9) { lines += g.toFloat(); g -= step }
+    return GroupDelayAxis(lo.toFloat(), hi.toFloat(), lines.toFloatArray())
+}
+
+private const val GROUP_DELAY_FLOOR_MS = -20.0
+private const val GROUP_DELAY_CEILING_MS = 10.0
+private const val GROUP_DELAY_MIN_SPAN_MS = 4.0
+private const val GROUP_DELAY_PAD_MS = 0.5
 private val FreqGridLines =
     floatArrayOf(20f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f)
 
@@ -392,18 +437,25 @@ fun CrossoverResponseGraph(
         val morphT = if (morph.started == generation) (morphClock.value - (generation - 1)).coerceAtLeast(0f) else 0f
         morph.blend(curves, morphT, generation)
         val spectrumOn = showSpectrum && mode.showsSpectrum()
+        // Fitted to the channels shown, so hiding one rescales to the other.
+        val delayAxis = if (mode == CrossoverGraphMode.GROUP_DELAY) {
+            groupDelayAxis(listOfNotNull(
+                curves.groupDelayMsFor(BmwOutputChannel.LEFT).takeIf { showLeft },
+                curves.groupDelayMsFor(BmwOutputChannel.RIGHT).takeIf { showRight },
+            ))
+        } else null
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
             val toY: (Float) -> Float = when (mode) {
                 CrossoverGraphMode.MAGNITUDE, CrossoverGraphMode.MAGNITUDE_PHASE ->
                     { v -> dbToY(v, axis, top, bottom) }
                 CrossoverGraphMode.PHASE, CrossoverGraphMode.ALIGN -> { v -> valueToY(v, -180f, 180f, top, bottom) }
-                CrossoverGraphMode.GROUP_DELAY -> { v -> valueToY(v, -2f, 10f, top, bottom) }
+                CrossoverGraphMode.GROUP_DELAY -> { v -> valueToY(v, delayAxis!!.min, delayAxis.max, top, bottom) }
             }
             val gridLines = when (mode) {
                 CrossoverGraphMode.MAGNITUDE, CrossoverGraphMode.MAGNITUDE_PHASE -> axis.gridLines
                 CrossoverGraphMode.PHASE, CrossoverGraphMode.ALIGN -> PhaseGridLines
-                CrossoverGraphMode.GROUP_DELAY -> GroupDelayGridLines
+                CrossoverGraphMode.GROUP_DELAY -> delayAxis!!.gridLines
             }
             // Under the spectrum: the mode's key line, the grid and the crossover markers.
             val drawBehind: (Canvas) -> Unit = { c ->
@@ -440,7 +492,7 @@ fun CrossoverResponseGraph(
                     c, mode, curves, morph, axis, left, right, top, bottom, lowPaint, midPaint, highPaint,
                     ChannelPaints(leftPaint, rightPaint),
                     rightPhasePaints, phaseOverlayLeft, phaseOverlayRight,
-                    showLeft, showRight, bandLines,
+                    showLeft, showRight, bandLines, delayAxis,
                 )
                 if (mode == CrossoverGraphMode.MAGNITUDE || mode == CrossoverGraphMode.MAGNITUDE_PHASE) {
                     drawSystemOverlays(
@@ -449,10 +501,11 @@ fun CrossoverResponseGraph(
                     )
                 }
             }
-            // The draw-phase inputs of the layers: the size, the dB range and where the morph is
-            // (it moves every frame only while new curves spring in).
-            val key = (((size.width.toLong() * 31 + size.height.toLong()) * 31 + axis.top.toBits()) * 31 +
-                axis.bottom.toBits()) * 31 + morphT.toBits()
+            // The draw-phase inputs of the layers: the size, the dB range, the delay axis and where
+            // the morph is (it moves every frame only while new curves spring in).
+            val key = (((((size.width.toLong() * 31 + size.height.toLong()) * 31 + axis.top.toBits()) * 31 +
+                axis.bottom.toBits()) * 31 + morphT.toBits()) * 31 + (delayAxis?.min?.toBits() ?: 0)) * 31 +
+                (delayAxis?.max?.toBits() ?: 0)
             val cached = spectrumOn &&
                 layers.draw(nc, size.width.toInt(), size.height.toInt(), key, drawBehind, drawFront, spectrum)
             if (!cached) {
@@ -629,6 +682,7 @@ private fun drawResponse(
     showLeft: Boolean,
     showRight: Boolean,
     bands: BandLines,
+    delayAxis: GroupDelayAxis?,
 ) {
     val lastIndex = POINT_COUNT - 1
     fun pathFor(sample: (Int) -> Float): Path = Path().apply {
@@ -739,7 +793,9 @@ private fun drawResponse(
         }
         CrossoverGraphMode.GROUP_DELAY -> {
             // Per channel too: an average would hide the very L/R difference this view is for.
-            fun delayPath(ms: DoubleArray) = pathFor { i -> valueToY(ms[i].toFloat().coerceIn(-2f, 10f), -2f, 10f, top, bottom) }
+            val lo = delayAxis!!.min
+            val hi = delayAxis.max
+            fun delayPath(ms: DoubleArray) = pathFor { i -> valueToY(ms[i].toFloat().coerceIn(lo, hi), lo, hi, top, bottom) }
             strokeSum(delayPath(curves.groupDelayMsFor(r)), isLeft = false)
             strokeSum(delayPath(curves.groupDelayMsFor(l)), isLeft = true)
         }
