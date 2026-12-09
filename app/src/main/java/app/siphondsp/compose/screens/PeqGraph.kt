@@ -1,7 +1,6 @@
 package app.siphondsp.compose.screens
 
 import android.content.Context
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
@@ -1344,9 +1343,9 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
     val dotAlpha = ctx.focus.coerceIn(0f, 1f)
     fun withAlpha(a: Int) = scaleAlpha(a, dotAlpha)
     bands.forEachIndexed { index, band ->
-        // §3 glass treatment: radial "lit from above" fill, real blurred glow when highlighted,
-        // crisp ring + border, a top-left highlight arc, the R-channel dark ring and a
-        // luminance-contrasted number.
+        // §3 glass treatment: radial "lit from above" fill, crisp ring + border, a top-left
+        // highlight arc, the R-channel dark ring and a luminance-contrasted number. Every node is
+        // the same size: the selected one only gets a white ring, its number is what matters.
         val channel = channelFor(band, ctx.channelDisplay) ?: return@forEachIndexed
         val color = peqFilterColor(numberOffset + index)
         val x = g.xForFrequency(band.frequency)
@@ -1356,8 +1355,8 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
         val highlighted = band.uuid == ctx.selectedId ||
             band.uuid == ctx.calloutBandId ||
             band.uuid == ctx.highlightId
-        val radius = (if (highlighted) ACTIVE_NODE_RADIUS_DP + 3f else ACTIVE_NODE_RADIUS_DP) * d
-        footprint.addCircle(x, y, radius + 2.5f * d, Path.Direction.CW)
+        val radius = ACTIVE_NODE_RADIUS_DP * d
+        footprint.addCircle(x, y, radius + 1f * d, Path.Direction.CW)
 
         if (band.uuid == ctx.selectedId && band.enabled) drawBandwidthMarkers(nc, ctx, band, x, y, color)
 
@@ -1379,18 +1378,6 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
             val bypassBaseline = y - (p.nodeTextPaint.ascent() + p.nodeTextPaint.descent()) / 2
             nc.drawText((numberOffset + index + 1).toString(), x, bypassBaseline, p.nodeTextPaint)
             return@forEachIndexed
-        }
-
-        if (highlighted) {
-            p.nodeHaloPaint.color = color
-            p.nodeHaloPaint.alpha = withAlpha(160)
-            nc.drawCircle(x, y, ACTIVE_NODE_RADIUS_DP * d + 11f * d, p.nodeHaloPaint)
-            gl.nodeGlowPaint.color = color
-            gl.nodeGlowPaint.alpha = withAlpha(180)
-            nc.drawCircle(x, y, radius + 5f * d, gl.nodeGlowPaint)
-            gl.nodeRingPaint.color = ColorUtils.blendARGB(color, AndroidColor.WHITE, 0.8f)
-            gl.nodeRingPaint.alpha = withAlpha(255)
-            nc.drawCircle(x, y, radius + 2.5f * d, gl.nodeRingPaint)
         }
 
         gl.nodeFillPaint.shader = RadialGradient(
@@ -1418,6 +1405,11 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
             p.nodeRingPaint.alpha = withAlpha(255)
             nc.drawCircle(x, y, radius, p.nodeRingPaint)
         }
+        if (highlighted) {
+            selectedNodeRingPaint.strokeWidth = 2f * d
+            selectedNodeRingPaint.alpha = withAlpha(255)
+            nc.drawCircle(x, y, radius - 1f * d, selectedNodeRingPaint)
+        }
 
         p.nodeTextPaint.color =
             if (ColorUtils.calculateLuminance(color) > 0.5) AndroidColor.BLACK else AndroidColor.WHITE
@@ -1428,6 +1420,10 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
 }
 
 private val bypassedNodePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val selectedNodeRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    color = AndroidColor.WHITE
+}
 private val bandwidthPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 private val bandwidthPath = Path()
 private val BYPASSED_NODE_FILL = AndroidColor.rgb(0x0B, 0x0C, 0x0F)
@@ -1874,8 +1870,7 @@ private class PeqResponseModel {
 
 /**
  * Extra paints for the 10c-ii visual pass (`ANALYZER_VISUAL_SPEC.md` §1–5, §7) — constructed
- * once per composition, reused every frame. Real Gaussian blur comes from [BlurMaskFilter] (the
- * same mechanism `GlassSwitchThumbDrawable` uses); no `RenderEffect` layer juggling.
+ * once per composition, reused every frame. No blur: it's drawn in software on Android.
  */
 private class PeqGlassPaints(density: Float) {
     // Band areas: a wash under each band's curve (shader set per band) and its thin outline.
@@ -1911,10 +1906,6 @@ private class PeqGlassPaints(density: Float) {
     }
 
     // §3: glass node treatment.
-    val nodeGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        maskFilter = BlurMaskFilter((6f * density).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-    }
     val nodeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val nodeRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
