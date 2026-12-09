@@ -646,14 +646,16 @@ private fun renderStaticLayers(bg: Canvas, fg: Canvas, ctx: PeqDrawContext) {
             drawGrid(bg, g, ctx.paints, ctx.density, gainGridLines(g), { g.yForGain(it) }, ctx.glass.octaveGridPaint)
             drawMonoBassShading(bg, g, ctx.paints, ctx.systemValues, ctx.density)
 
-            // Back to front: band areas (context), the focused bank's filter shapes, the tuned
-            // curve (the full result, or a focused band on its own), then its nodes on top.
+            // Back to front: band areas (context), the focused bank's filter shapes, its nodes,
+            // then the tuned curve (the full result, or a focused band on its own) over them: the
+            // nodes stay on their filters, and never hide the line being tuned.
             drawBandAreas(fg, ctx)
             if (ctx.showIndividualFilters) drawFocusedFilterShapes(fg, ctx)
             if (ctx.houseShown) drawHouseCurve(fg, ctx)
-            drawSumCurve(fg, ctx)
+            val nodes = nodeFootprint.apply { rewind() }
+            drawFocusedNodes(fg, ctx, nodes)
+            drawSumCurve(fg, ctx, nodes)
             if (ctx.showTiltHandles) drawTiltHandles(fg, ctx)
-            drawFocusedNodes(fg, ctx)
         }
         PeqGraphMode.PHASE -> {
             drawGrid(bg, g, ctx.paints, ctx.density, PhaseGridLines, { g.yForPhaseDeg(it) }, ctx.glass.octaveGridPaint)
@@ -997,34 +999,55 @@ private fun drawHouseCurve(nc: Canvas, ctx: PeqDrawContext) {
  * through the crossover with its EQ, so moving a filter shows straight away what it does to the
  * band. The two crossfade with focus; the full result is never left faint behind the band.
  */
-private fun drawSumCurve(nc: Canvas, ctx: PeqDrawContext) {
+private fun drawSumCurve(nc: Canvas, ctx: PeqDrawContext, nodes: Path) {
     val band = isolatedBank(ctx)
     if (band == null) {
-        drawCurvePair(nc, ctx, ctx.curves.sumDb, 1f)
+        drawCurvePair(nc, ctx, ctx.curves.sumDb, 1f, nodes)
     } else {
-        drawCurvePair(nc, ctx, ctx.curves.sumDb, 1f - ctx.focus)
-        drawCurvePair(nc, ctx, bankCurves(ctx.curves, band), ctx.focus)
+        drawCurvePair(nc, ctx, ctx.curves.sumDb, 1f - ctx.focus, nodes)
+        drawCurvePair(nc, ctx, bankCurves(ctx.curves, band), ctx.focus, nodes)
     }
 }
 
-private fun drawCurvePair(nc: Canvas, ctx: PeqDrawContext, perChannel: Array<DoubleArray>, strength: Float) {
+/**
+ * One L / R pair of tune lines at [strength]. Where they cross a node ([nodes], the nodes'
+ * footprint) a dark casing goes under them first, so the line stays crisp over the node's colour.
+ */
+private fun drawCurvePair(nc: Canvas, ctx: PeqDrawContext, perChannel: Array<DoubleArray>, strength: Float, nodes: Path) {
     if (strength <= 0f) return
     val g = ctx.geometry
     val p = ctx.paints
-    if (ctx.channelDisplay != PeqChannelDisplay.RIGHT) {
-        val values = perChannel[BmwOutputChannel.LEFT.ordinal]
-        if (values.isNotEmpty()) {
-            p.sumPaintSolid.alpha = scaleAlpha(255, strength)
-            nc.drawPath(curvePath(g, values), p.sumPaintSolid)
+    val left = perChannel[BmwOutputChannel.LEFT.ordinal].takeIf { ctx.channelDisplay != PeqChannelDisplay.RIGHT && it.isNotEmpty() }
+    val right = perChannel[BmwOutputChannel.RIGHT.ordinal].takeIf { ctx.channelDisplay != PeqChannelDisplay.LEFT && it.isNotEmpty() }
+    if (!nodes.isEmpty) {
+        nc.save()
+        nc.clipPath(nodes)
+        for ((values, paint) in listOf(left to p.sumPaintSolid, right to p.sumPaintDashed)) {
+            values ?: continue
+            tuneCasingPaint.strokeWidth = paint.strokeWidth + 3f * ctx.density
+            tuneCasingPaint.alpha = scaleAlpha(210, strength)
+            nc.drawPath(curvePath(g, values), tuneCasingPaint)
         }
+        nc.restore()
     }
-    if (ctx.channelDisplay != PeqChannelDisplay.LEFT) {
-        val values = perChannel[BmwOutputChannel.RIGHT.ordinal]
-        if (values.isNotEmpty()) {
-            p.sumPaintDashed.alpha = scaleAlpha(230, strength)
-            nc.drawPath(curvePath(g, values), p.sumPaintDashed)
-        }
+    left?.let {
+        p.sumPaintSolid.alpha = scaleAlpha(255, strength)
+        nc.drawPath(curvePath(g, it), p.sumPaintSolid)
     }
+    right?.let {
+        p.sumPaintDashed.alpha = scaleAlpha(230, strength)
+        nc.drawPath(curvePath(g, it), p.sumPaintDashed)
+    }
+}
+
+// The nodes' footprint, rebuilt each layer render (single-threaded draw), and the dark casing a
+// tune line gets where it crosses one.
+private val nodeFootprint = Path()
+private val tuneCasingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeJoin = Paint.Join.ROUND
+    strokeCap = Paint.Cap.ROUND
+    color = AndroidColor.BLACK
 }
 
 /** The band (Low, Mid or High) shown on its own while it has focus; null for Pre EQ or a silent High. */
@@ -1302,11 +1325,12 @@ private fun drawUnifiedSpectrum(nc: Canvas, ctx: PeqDrawContext, frame: Int) {
 private fun scaleAlpha(base: Int, factor: Float) = (base * factor).roundToInt().coerceIn(0, 255)
 
 /**
- * The focused bank's numbered nodes, each on the bank's own curve at its frequency and in its
- * filter's colour (the same colour as its shape and callout). They fade with focus: while the full
- * curve has focus there are none.
+ * The focused bank's numbered nodes, each on its filter (the cap of its shape, or the curve, see
+ * [nodeDb]) and in its filter's colour (the same colour as its shape and callout). They fade with
+ * focus: while the full curve has focus there are none. Each node's circle is added to [footprint],
+ * where the tune drawn over them gets its casing.
  */
-private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext) {
+private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
     if (ctx.focus <= 0f || !bankAudible(ctx, ctx.activeBank)) return
     val bands = ctx.bandsOf(ctx.activeBank)
     if (bands.isEmpty()) return
@@ -1333,6 +1357,7 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext) {
             band.uuid == ctx.calloutBandId ||
             band.uuid == ctx.highlightId
         val radius = (if (highlighted) ACTIVE_NODE_RADIUS_DP + 3f else ACTIVE_NODE_RADIUS_DP) * d
+        footprint.addCircle(x, y, radius + 2.5f * d, Path.Direction.CW)
 
         if (band.uuid == ctx.selectedId && band.enabled) drawBandwidthMarkers(nc, ctx, band, x, y, color)
 
