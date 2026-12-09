@@ -114,6 +114,8 @@ public:
         if (source_.convolverMode == 1) {
             std::string error;
             for (int b = 0; b < 3; ++b) {
+                // A 2-way set has no High IR (the engine then holds High silent, as here).
+                if (b == 2 && !source_.bandIrs[b]) continue;
                 if (!source_.bandIrs[b] || !p->loadBandConvolverIr(b, *source_.bandIrs[b], error)) return false;
             }
             if (!p->setConvolverMode(1, error)) return false;

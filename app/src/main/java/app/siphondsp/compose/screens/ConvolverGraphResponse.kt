@@ -67,10 +67,14 @@ fun rememberConvolverResponse(show: Boolean, grid: DoubleArray): ConvolverRespon
                 } else {
                     withContext(Dispatchers.IO) {
                         if (activeMode == 1) {
-                            val slots = (0..2).map { RootlessAudioProcessorService.convolverResponse(grid, it) }
+                            // A 2-way set has no High IR; a missing High response is only a failed
+                            // fetch when High has one.
+                            val highLoaded = RootlessAudioProcessorService.convolverStatus(2)
+                                ?.let { it.loaded && it.streamFrames > 0 } == true
+                            val slots = (0..(if (highLoaded) 2 else 1)).map { RootlessAudioProcessorService.convolverResponse(grid, it) }
                             val complete = slots.filterNotNull()
                             val after = RootlessAudioProcessorService.convolverGeneration()
-                            if (complete.size == 3 && after == generation &&
+                            if (complete.size == slots.size && after == generation &&
                                 complete.all { it.generation == generation && it.sampleRate == complete.first().sampleRate }
                             ) ConvolverResponse.bandSet(complete) else null
                         } else RootlessAudioProcessorService.convolverResponse(grid)

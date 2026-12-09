@@ -109,7 +109,7 @@ internal fun ConvolverOnCarGraph(enabled: Boolean, modifier: Modifier = Modifier
             if (response.bands != null) {
                 Text("— Low", color = LowColor, fontSize = 10.sp)
                 Text("— Mid", color = MidColor, fontSize = 10.sp)
-                Text("— High", color = HighColor, fontSize = 10.sp)
+                if (response.bands.size > 2) Text("— High", color = HighColor, fontSize = 10.sp)
                 if (shown?.car != null) Text("- - car baseline", color = Muted, fontSize = 10.sp)
             } else {
                 Text(if (enabled) "— IR" else "- - IR (off)", color = DspColors.Output, fontSize = 10.sp, fontWeight = FontWeight.Bold)

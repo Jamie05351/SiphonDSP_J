@@ -1,5 +1,6 @@
 #include "test_support.h"
 #include "NativeBmwConvolver.h"
+#include "NativeBmwSelfTest.h"
 #include <random>
 using namespace nbtest;
 namespace {
@@ -268,4 +269,18 @@ TEST_CASE("a 2-way band set runs per-band without a High IR and keeps High silen
     double diff=0;
     for(std::size_t i=0;i<z.size();++i) diff=std::max(diff,std::fabs(double(z[i]-w[i])));
     CHECK(diff>1e-4);
+}
+
+TEST_CASE("the self-test runs a 2-way band set (no High IR)") {
+    NativeBmwDspProcessor p; std::string error;
+    auto c=defaultConfig(); c[nbschema::kConvolverEnabled]=1;
+    p.configure(c.data(),c.size());
+    REQUIRE(p.loadBandConvolverIr(0,bandDelta(),error));
+    REQUIRE(p.loadBandConvolverIr(1,bandDelta(),error));
+    REQUIRE(p.setConvolverMode(1,error));
+    warm(p);
+    NativeBmwDspProcessor::SelfTestSource source;
+    REQUIRE(p.selfTestSource(source));
+    CHECK(source.convolverMode==1);
+    CHECK(NativeBmwDsp::runSelfTest(source).ran);
 }
