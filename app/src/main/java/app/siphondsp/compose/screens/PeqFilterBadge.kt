@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,10 +27,10 @@ import app.siphondsp.model.ParametricEqFilterType
 /** A boost's gain, in the chips and the filter list. */
 internal val PeqBoostColour = Color(0xFFFF6B6B)
 
-/** A cut's gain. (Green is a cut, which is why the R channel is cyan, not green.) */
-internal val PeqCutColour = Color(0xFF5BE37A)
+/** A cut's gain: lime, yellower than the R channel's neon green. */
+internal val PeqCutColour = Color(0xFFC8F542)
 
-/** Boosts red, cuts green, 0 dB neutral. */
+/** Boosts red, cuts lime, 0 dB neutral. */
 internal fun peqGainColour(gain: Double): Color = when {
     gain > 0.0 -> PeqBoostColour
     gain < 0.0 -> PeqCutColour
@@ -39,7 +38,7 @@ internal fun peqGainColour(gain: Double): Color = when {
 }
 
 /**
- * A filter's badge, as its graph node draws it: a ring in its channel's colour (L purple, R cyan,
+ * A filter's badge, as its graph node draws it: a ring in its channel's colour (L purple, R green,
  * L+R half and half), a dark gap, and a centre in the filter's own colour holding its number.
  * [selected] adds a white ring outside.
  */
@@ -88,12 +87,9 @@ internal fun PeqFilterBadge(
 
 private val PeqBadgeGap = Color(0xFF0B0C0F)
 
-/**
- * The filter's response shape as a small line icon. With [cut] a bell or shelf is drawn the way a
- * cut bends (a dip, or a shelf stepping down); a notch is always a dip.
- */
+/** The filter's response shape as a small line icon, for the editor's type selector. */
 @Composable
-internal fun FilterTypeIcon(type: ParametricEqFilterType, colour: Color, modifier: Modifier = Modifier, cut: Boolean = false) {
+internal fun FilterTypeIcon(type: ParametricEqFilterType, colour: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.width(22.dp).height(14.dp)) {
         val w = size.width
         val h = size.height
@@ -113,9 +109,6 @@ internal fun FilterTypeIcon(type: ParametricEqFilterType, colour: Color, modifie
                 }
             }
         }
-        val flip = cut && type != ParametricEqFilterType.NOTCH
-        scale(scaleX = 1f, scaleY = if (flip) -1f else 1f) {
-            drawPath(path, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-        }
+        drawPath(path, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 }

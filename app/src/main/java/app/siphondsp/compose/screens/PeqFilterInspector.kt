@@ -34,7 +34,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -364,8 +366,10 @@ private fun signed(value: Double): String = (if (value > 0) "+" else "") + forma
 // --- filter bar -----------------------------------------------------------------------------------
 
 /**
- * 64dp filter bar chip: the filter's badge (its number, colour and channel, as on its node) and
- * type icon, then its frequency and gain (boosts red, cuts green).
+ * 64dp filter bar chip: a bar in the filter's colour, its number, type and channel, then its
+ * frequency and gain (boosts red, cuts lime). The chip is edged in a thin neon line of its
+ * channel's colour and faintly tinted with it (L purple, R green, L+R purple into green), so the
+ * channel reads at a glance without drowning the values.
  */
 @Composable
 internal fun PeqFilterChip(
@@ -377,14 +381,16 @@ internal fun PeqFilterChip(
 ) {
     val source = remember { MutableInteractionSource() }
     val colour = Color(peqFilterColor(number - 1))
-    // Styled like the Convolver's slot tiles: edged in the filter's colour while selected.
+    val channel = channelBrush(band.channel)
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier.width(118.dp).fillMaxHeight()
             .alpha(if (band.enabled) 1f else .5f)
             .clip(shape)
             .background(Color(0xFF111216))
-            .border(if (selected) 2.dp else 1.dp, if (selected) colour else Color(0xFF353840), shape)
+            // Selected: a stronger tint and a thicker edge, still in the channel's colour.
+            .background(channel, shape, alpha = if (selected) .26f else .13f)
+            .border(if (selected) 2.5.dp else 1.dp, channel, shape)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
             .bmwFocusRing(source)
             .testTag("peq-filter-chip-$number")
@@ -392,22 +398,37 @@ internal fun PeqFilterChip(
                 this.selected = selected
                 contentDescription = "Filter $number ${band.filterType.displayName} ${band.channel.displayLabel}" +
                     if (band.enabled) "" else " bypassed"
-            }
-            .padding(horizontal = 7.dp),
+            },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        PeqFilterBadge(number, band.channel, size = 28.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterTypeIcon(band.filterType, PeqControlText, cut = band.gain < 0.0)
-                if (!band.enabled) Text("off", color = PeqMutedText, fontSize = 11.sp, maxLines = 1)
+        Box(Modifier.padding(start = 5.dp).width(4.dp).fillMaxHeight(.62f).clip(RoundedCornerShape(2.dp)).background(colour))
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("%02d".format(Locale.ROOT, number), color = PeqControlText, fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(if (band.enabled) band.filterType.displayLabel else "${band.filterType.displayLabel}·off",
+                    color = PeqMutedText, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text(if (band.channel == ParametricEqChannel.LEFT_RIGHT) "LR" else band.channel.displayLabel,
+                    color = if (band.channel == ParametricEqChannel.LEFT_RIGHT) PeqControlText else channelColour(band.channel),
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             val hz = if (band.frequency >= 1000.0) "${formatPeqValue(band.frequency / 1000.0)}k" else formatPeqValue(band.frequency)
-            Text(hz, color = PeqControlText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("${signed(band.gain)} dB", color = peqGainColour(band.gain), fontSize = 12.sp, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(hz, color = PeqControlText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace, maxLines = 1)
+                Text(signed(band.gain), color = peqGainColour(band.gain), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace, maxLines = 1)
+            }
         }
     }
+}
+
+/** A channel's colour as a brush: L purple, R green, L+R purple into green. */
+private fun channelBrush(channel: ParametricEqChannel): Brush = when (channel) {
+    ParametricEqChannel.LEFT -> SolidColor(Color(LeftChannelColor))
+    ParametricEqChannel.RIGHT -> SolidColor(Color(RightChannelColor))
+    ParametricEqChannel.LEFT_RIGHT -> Brush.horizontalGradient(listOf(Color(LeftChannelColor), Color(RightChannelColor)))
 }
 
 /** "+ Add": a dashed tile beside the filter tiles. */
@@ -431,7 +452,7 @@ internal fun PeqAddTile(onClick: () -> Unit) {
 
 /**
  * Pre EQ preamp (the same value the Output page sets) with the loudest point of the response it
- * leads to after the engine's headroom: plain while it stays at or below 0 dBFS, red when it clips.
+ * leads to after the engine's headroom: green while it stays at or below 0 dBFS, red when it clips.
  */
 @Composable
 internal fun PeqPreampControl(holder: PeqStateHolder, systemValues: FloatArray, sampleRate: Double, modifier: Modifier = Modifier) {
@@ -484,8 +505,7 @@ internal fun PeqPreampControl(holder: PeqStateHolder, systemValues: FloatArray, 
                 color = when {
                     outputPeakDb == null -> PeqMutedText
                     clipping -> Color(0xFFFF4D4D)
-                    // Not green: green is a cut's colour in the PEQ.
-                    else -> PeqControlText
+                    else -> Color(RightChannelColor)
                 },
                 fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
             )
