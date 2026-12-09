@@ -10,10 +10,9 @@ import app.siphondsp.view.GraphDbRange
  * Typed access to the Parametric EQ graph's `peq_graph_display` SharedPreferences: overlay
  * visibility, which channel(s) to draw, the response mode, and the raw Graph/List mode name.
  *
- * Since the graph is a Compose `PeqGraph` now (roadmap Phase 10c), the persisted enums are the
- * Compose ones — `PeqChannelDisplay` / `PeqGraphMode`. Their names still match the old
- * `ParametricEqSurface` enums (`BOTH`/`LEFT`/`RIGHT`, `MAGNITUDE`/`PHASE`), so an on-disk value
- * from before the port still parses; a dropped mode (`MAGNITUDE_PHASE` / `GROUP_DELAY`) simply
+ * The persisted enums are `PeqChannelDisplay` / `PeqGraphMode`. Their names match the ones the
+ * earlier View-based graph saved (`BOTH`/`LEFT`/`RIGHT`, `MAGNITUDE`/`PHASE`), so an old on-disk
+ * value still parses; a mode the graph no longer has (`MAGNITUDE_PHASE` / `GROUP_DELAY`) simply
  * falls back to `MAGNITUDE`.
  */
 class PeqGraphPreferences(context: Context) {

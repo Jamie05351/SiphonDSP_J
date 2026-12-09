@@ -72,43 +72,24 @@ import kotlin.math.log10
 import kotlin.math.roundToInt
 
 /**
- * Compose port of [app.siphondsp.fragment.NativeBmwDspResponseView] -- the read-only "unified
- * live BMW DSP response" preview (Full-Range PEQ/preamp + headroom + low/mid crossover branches +
- * branch PEQ/gain/delay/polarity + complex summation + tilt + post gain, with a live spectrum
- * behind it). No nodes, no tap interaction.
+ * The read-only response graph of the whole system: Pre EQ / preamp, headroom, the Low / Mid /
+ * High crossover branches with their PEQ, gain, delay and polarity, the complex sum, tilt and post
+ * gain, over a live spectrum. No nodes, no tap interaction.
  *
- * Drawing is kept 1:1 with `NativeBmwDspResponseView.onDraw` / `drawGrid` / `drawLegend` /
- * `drawSpectrum` / `drawResponse`. Two Compose-side differences, both deliberate:
- *  - the response curves are computed in a `remember` keyed on the DSP values, not re-run on
- *    every spectrum frame the way the View's `drawResponse` does (curves don't depend on the
- *    spectrum);
- *  - a dashed crossover-Hz marker is added at the Lowpass / Highpass corner frequencies -- the
- *    View has none, but this graph now lives on the Crossovers page where it earns its place
- *    (`CrossoverHandoffSurface` drew the same markers).
- *
- * Colours: the View resolves `lowPaint`/`midPaint`/`sumPaint` from the Android theme attrs
- * `colorAccent` / `textColorLink` / `textColorPrimary`. Here we use the already-resolved
- * appearance directly -- [BmwTheme.colors] `sliderLowBand` / `midBandYellow` / white -- and keep
- * the theme-attr lookup only for the grid/label/spectrum/marker greys (`textColorSecondary`) and
- * the legend text (`textColorPrimary`).
- *
- * `docs/ANALYZER_VISUAL_SPEC.md` polish applied on top of the 1:1 port:
- *  - §1 the summed curve drawn as a plain, sharp line (no blur glow: it read as a soft halo and was
- *    the heaviest thing in each spectrum frame);
- *  - §2 gradient area fill under the summed magnitude curve, fading to nothing at the 0 dB line
- *    (MAGNITUDE / MAGNITUDE_PHASE only -- a fill under a wrapped phase or a group-delay curve
- *    is meaningless);
- *  - §4 grid hierarchy: the 0 line is brightest, the 100 Hz / 1 k / 10 k octave verticals are
- *    mid, every other gridline recedes.
- * The live spectrum is third-octave bars ([GraphSpectrumBars], the front page's style, shared with
- * the PEQ graph) at [SPECTRUM_ALPHA], drawn behind the curves in only two of the four modes, so it
- * never reads as a competing element.
- *
- * 2026-10-01 restyle to match the redesigned PEQ graph: the whole graph sits on [graphPanel]; in
- * the magnitude modes the Low / Mid / High branches are soft washes under their curves instead of
- * plain lines, and the sum is drawn per channel -- L neon purple, R neon green, solid, with a glow
- * -- instead of one white L/R average with a white area fill. The crossover markers are faint solid
- * lines (no dashes). Phase and group delay keep their curves.
+ * - **Curves:** computed in a `remember` keyed on the DSP values, not on every spectrum frame
+ *   (they don't depend on the spectrum). In the magnitude modes each branch is a soft wash under
+ *   its curve, and the sum is drawn per channel, L neon purple and R neon green, plain and sharp
+ *   (never averaged: the L/R difference is what the view is for). Phase and group delay draw
+ *   lines only.
+ * - **Markers:** a faint solid line at each crossover frequency.
+ * - **Grid:** three weights. The 0 line is brightest, the 100 Hz / 1 k / 10 k octave verticals
+ *   are mid, every other gridline recedes.
+ * - **Spectrum:** third-octave bars ([GraphSpectrumBars], the front page's style, shared with the
+ *   PEQ graph) at [SPECTRUM_ALPHA], behind the curves in only two of the modes, so it never reads
+ *   as a competing element.
+ * - **Colours:** the band colours come from [BmwTheme.colors] (`sliderLowBand` / `midBandYellow`);
+ *   the grid, labels, spectrum and markers use the theme's `textColorSecondary`, the legend its
+ *   `textColorPrimary`. The whole graph sits on [graphPanel], as the PEQ graph does.
  *
  * When a crossover, filter or preset changes, the magnitude curves (the L / R sums and the band
  * washes) spring from the shape last drawn to the new one over about 250 ms ([MagnitudeMorph]),
@@ -131,7 +112,7 @@ internal object CrossoverGraphView {
     var highPhase by mutableStateOf(false)
 }
 
-// --- geometry / constants, 1:1 with NativeBmwDspResponseView ---------------------------------
+// --- geometry / constants ----------------------------------------------------------------------
 private const val PAD_LEFT_DP = 42f
 private const val PAD_RIGHT_DP = 12f
 private const val PAD_TOP_DP = 8f
@@ -197,12 +178,12 @@ private const val GROUP_DELAY_PAD_MS = 0.5
 private val FreqGridLines =
     floatArrayOf(20f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f)
 
-// ANALYZER_VISUAL_SPEC.md polish
+// Band washes and the grid hierarchy.
 private const val BAND_WASH_ALPHA = 41   // band area wash at the top of the plot, -> 0 at the bottom
 private const val BAND_EDGE_ALPHA = 90   // the band's own curve, as the wash's outline
-private const val GRID_BASE_ALPHA = 42   // §4: everything that isn't a reference line recedes
-private const val GRID_OCTAVE_ALPHA = 78 // §4: 100 Hz / 1 k / 10 k slightly brighter
-private const val GRID_ZERO_ALPHA = 122  // §4: the 0 line is the brightest
+private const val GRID_BASE_ALPHA = 42   // everything that isn't a reference line recedes
+private const val GRID_OCTAVE_ALPHA = 78 // 100 Hz / 1 k / 10 k slightly brighter
+private const val GRID_ZERO_ALPHA = 122  // the 0 line is the brightest
 private val OctaveFreqs = setOf(100f, 1000f, 10000f)
 
 private fun CrossoverGraphMode.showsSpectrum() =
@@ -233,12 +214,11 @@ fun CrossoverResponseGraph(
     val gridArgb = remember(context) { themeColor(context, android.R.attr.textColorSecondary) }
     val legendArgb = remember(context) { themeColor(context, android.R.attr.textColorPrimary) }
 
-    // Paints built in the same apply-order the View uses (alpha set, then colour). setColor()
-    // overwrites the alpha channel, so this reproduces the View's final Paint state exactly
-    // whatever alpha the resolved theme colour carries.
-    // §4 grid hierarchy: three weights off the same grey. Base is dimmer than the View's so the
-    // brightened reference lines actually read as emphasised. `alpha` is set AFTER `color` here
-    // (unlike the 1:1 paints) precisely so it is not overwritten.
+    // Paints built alpha first, then colour: setColor() overwrites the alpha channel, so the
+    // resolved theme colour's own alpha is what's drawn.
+    // Grid hierarchy: three weights off the same grey, the base dim so the brightened reference
+    // lines actually read as emphasised. `alpha` is set AFTER `color` here (unlike the other
+    // paints) precisely so it is not overwritten.
     val gridPaint = remember(density, gridArgb) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -277,8 +257,8 @@ fun CrossoverResponseGraph(
             color = legendArgb
         }
     }
-    // The View draws the "LOW" / "MID" legend words with the same STROKE paints it draws the
-    // curves with (2.1dp stroke, alpha 180) -- reproduced here for 1:1.
+    // The "LOW" / "MID" legend words use the same STROKE paints as the curves (2.1dp stroke,
+    // alpha 180).
     val lowPaint = remember(density, lowArgb) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -349,7 +329,7 @@ fun CrossoverResponseGraph(
     }
 
     val overlays = remember(density) { OverlayPaints(density) }
-    // Response curves -- same shared engine the View and the full PEQ visualiser use. Recomputed
+    // Response curves -- the same shared engine the PEQ graph uses. Recomputed
     // only when the DSP values / PEQ snapshot change (not per spectrum frame).
     val calculator = remember { BmwResponseCalculator(pointCount = POINT_COUNT) }
     // With automatic headroom on, drawn at the computed headroom, as the engine runs it.
@@ -603,7 +583,7 @@ private fun GraphChip(text: String, on: Boolean, tint: ComposeColor, onClick: ()
 /** Which band phase lines PHASE draws under the sums. */
 private class BandLines(val low: Boolean, val mid: Boolean, val high: Boolean)
 
-// --- drawing, 1:1 with NativeBmwDspResponseView ---------------------------------------------
+// --- drawing -------------------------------------------------------------------------------------
 
 private fun drawGrid(
     nc: Canvas,
@@ -657,10 +637,8 @@ private fun drawAlignKey(nc: Canvas, left: Float, top: Float, density: Float, le
 }
 
 /**
- * = `NativeBmwDspResponseView.drawResponse` (Low / Mid / Sum, per display mode, plus the 3-way
- * High branch whenever it's audible), plus
- * ANALYZER_VISUAL_SPEC §1: each channel's sum is stroked over its blurred glow, L and R apiece
- * (never averaged), while the low/mid branch curves stay plain.
+ * The curves for [mode]: Low / Mid / Sum, plus the 3-way High branch whenever it's audible. Each
+ * channel's sum is its own plain, sharp line, L and R apiece (never averaged).
  */
 private fun drawResponse(
     nc: Canvas,
@@ -995,9 +973,7 @@ private fun drawBandAreas(
 
 /**
  * Faint vertical marker + Hz label at the Lowpass / Highpass corner frequencies (and, while 3-way
- * is on, Mid's lowpass and High's highpass). Not in
- * `NativeBmwDspResponseView`; matches what `CrossoverHandoffSurface.drawCornerMarker` showed on
- * this page.
+ * is on, Mid's lowpass and High's highpass).
  */
 private fun drawCrossoverMarkers(
     nc: Canvas,
@@ -1042,7 +1018,7 @@ private fun drawCrossoverMarkers(
     }
 }
 
-// --- axis mapping, 1:1 with the View's private helpers -------------------------------------
+// --- axis mapping --------------------------------------------------------------------------------
 
 /** The magnitude axis in use: the chosen [GraphDbRange], with curves clipped at its edges. */
 private class DbAxis(range: GraphDbRange) {
@@ -1075,7 +1051,7 @@ private fun frequencyToX(frequency: Float, left: Float, right: Float): Float {
     return left + fraction * (right - left)
 }
 
-/** = `NativeBmwDspResponseView.resolveColor`. */
+/** Resolves a theme colour attribute. */
 private fun themeColor(context: Context, attribute: Int): Int {
     val typedValue = TypedValue()
     context.theme.resolveAttribute(attribute, typedValue, true)

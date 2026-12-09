@@ -1,13 +1,12 @@
 package app.siphondsp.view
 
 /**
- * Pure coordinate mapping for [ParametricEqSurface]'s plot area: log-frequency across x, and
- * either the dB gain axis or a linear min..max axis (phase, group delay) down y.
+ * Pure coordinate mapping for the PEQ graph's plot area: log-frequency across x, and either the dB
+ * gain axis or a linear min..max axis (phase, group delay) down y.
  *
- * Built from the view's already-resolved plot rectangle plus its current [maximumFrequency];
- * every draw and hit-test call in the surface routes its x/y math through one of these. Lifted
- * verbatim out of ParametricEqSurface (plotLeft/Right/Top/Bottom + xForFrequency / yForGain /
- * yForRange / yForPhaseDeg / yForGroupDelayMs) so the mapping is unit-testable without a View.
+ * Built from the graph's plot rectangle plus its current [maximumFrequency]; every draw and
+ * hit-test call in the graph routes its x/y math through one of these, so the mapping is
+ * unit-testable without a Canvas.
  */
 class PeqPlotGeometry(
     val left: Float,

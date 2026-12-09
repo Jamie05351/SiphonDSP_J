@@ -68,9 +68,8 @@ import app.siphondsp.view.isHeadUnitDisplay
 import kotlin.math.roundToInt
 
 /**
- * Phase 7 of COMPOSE_MIGRATION_ROADMAP.md -- the pre-crossover multiband compressor. Five pages
- * on a Compose `HorizontalPager` (see `NativeBmwCompressorFragment`):
- * - [CompressorVisualiserPage] -- the `CompressorGraph` (Compose port of `CompressorSurface`) +
+ * The pre-crossover multiband compressor. Five pages on a Compose `HorizontalPager`:
+ * - [CompressorVisualiserPage] -- the `CompressorGraph` +
  *   MBC enable / dry-wet Mix master strip.
  * - [CompressorBandPage] x4 -- per-band enable + stereo-link, a live GR meter, and the
  *   threshold / ratio / knee / attack / release / makeup sliders.
@@ -101,7 +100,7 @@ fun CompressorVisualiserPage(modifier: Modifier = Modifier, onOpenBand: ((Int) -
     val mbcMeter = rememberMeterPoll(NativeDsp.METER_MBC, MbcMeterSize)
 
     val graph: @Composable (Modifier) -> Unit = { m ->
-        // Compose port of CompressorSurface: band regions, grid, threshold lines, GR readouts,
+        // Band regions, grid, threshold lines, GR readouts,
         // the live dry/wet spectrum + boost/cut delta fill, and the applied gain-reduction curve.
         // The meter goes in as a provider the graph calls from its draw lambda, so a meter tick
         // redraws the graph without recomposing this page.

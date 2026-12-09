@@ -31,8 +31,7 @@ import androidx.compose.ui.unit.sp
 import app.siphondsp.view.BmwDashboardSkin
 
 /**
- * Compose equivalent of `CrossoverDashboardBuilder.dashboardPanel` in `lean` mode -- the
- * no-card glass panel every DSP workspace page uses on the head unit. A thin bold header (with
+ * The no-card glass panel every DSP workspace page uses on the head unit. A thin bold header (with
  * an optional [BmwSwitch] gating the whole panel, aligned to where the slider rows begin), a
  * configurable gap, then the content [Column].
  *
@@ -68,7 +67,7 @@ fun BmwPanel(
             // +12dp slack so a label as wide as the measured text doesn't hit the maxLines=1
             // ellipsis -- TextMeasurer with a bare TextStyle underestimates the rendered width
             // by several px ("Highpass freq (LR4)" still clipped at +6dp). A SubcomposeLayout
-            // measuring the actual BoxedTitle composables would be exact -- Phase 11 cleanup.
+            // measuring the actual BoxedTitle composables would be exact.
             with(density) { widest.toDp() + BoxTitleHorizontalPadding * 2 + 12.dp }
         }
     }
@@ -214,7 +213,7 @@ fun BmwSectionHeader(
     }
 }
 
-// Shared slider-row metrics, 1:1 with CrossoverDashboardBuilder / BmwDashboardSkin.
+// Shared slider-row metrics (the comments name their BmwDashboardSkin constants).
 internal val FallbackTitleColumnWidth = 150.dp
 internal val RowToggleZoneWidth = 120.dp // TOGGLE_ZONE_WIDTH_DP
 internal val RowValueWidth = 88.dp // VALUE_WIDTH_DP

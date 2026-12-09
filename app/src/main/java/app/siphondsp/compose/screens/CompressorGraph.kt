@@ -34,25 +34,23 @@ import app.siphondsp.view.PeqGraphMath
 import kotlinx.coroutines.delay
 
 /**
- * Compose port of [app.siphondsp.view.CompressorSurface] -- the pinned, display-only visualiser
- * for the pre-crossover 4-band compressor: a log-frequency X-axis, a single dBFS Y-axis, the four
- * shaded crossover-band regions + split lines, each band's threshold line, the per-band GR
- * readout, the live dry/wet spectrum with its boost/cut delta fill, and the applied
- * gain-reduction curve hanging off the 0 dB reference. Nothing here is interactive.
+ * The pinned, display-only visualiser for the pre-crossover 4-band compressor: a log-frequency
+ * X-axis, a single dBFS Y-axis, the four shaded crossover-band regions + split lines, each band's
+ * threshold line, the per-band GR readout, the live dry/wet spectrum with its boost/cut delta
+ * fill, and the applied gain-reduction curve hanging off the 0 dB reference. Nothing here is
+ * interactive.
  *
- * Geometry, grid sets, colours, alpha values, label positions and the boost/cut-by-sign-change
- * delta technique are kept 1:1 with `CompressorSurface.onDraw`. `CompressorSurfaceMath` is a pure
- * object -- splits, band ranges, the freq/dB fraction mapping and the GR->dB conversion are
- * shared verbatim with the View. [mbcMeter] provides the page's MBC meter poll and is called only
- * in the draw lambda; the spectrum runs its own poll while this composable is on screen.
+ * The boost/cut fill is split where the dry/wet difference changes sign. `CompressorSurfaceMath`
+ * (a pure object) holds the splits, band ranges, the freq/dB fraction mapping and the GR->dB
+ * conversion. [mbcMeter] provides the page's MBC meter poll and is called only in the draw lambda;
+ * the spectrum runs its own poll while this composable is on screen.
  *
- * 2026-10-01 restyle to match the redesigned PEQ graph: the whole graph sits on [graphPanel]; the
- * four band regions are soft washes fading down the plot instead of flat blocks, the split lines
- * and the dry/wet difference fills are quieter, and the gain-reduction curve is a neon red over a
- * glow.
+ * Styled like the PEQ graph: the whole graph sits on [graphPanel], the four band regions are soft
+ * washes fading down the plot, the split lines and the dry/wet difference fills are quiet, and the
+ * gain-reduction curve is a plain neon-red line.
  */
 
-// --- geometry / constants, 1:1 with CompressorSurface ----------------------------------------
+// --- geometry / constants ----------------------------------------------------------------------
 private const val PAD_LEFT_DP = 28f
 private const val PAD_RIGHT_DP = 10f
 private const val PAD_TOP_DP = 12f
@@ -90,7 +88,7 @@ fun CompressorGraph(
     val density = LocalDensity.current.density
     val textPrimaryArgb = remember(context) { themeColor(context, android.R.attr.textColorPrimary) }
 
-    // Paints, 1:1 with CompressorSurface's fields (same apply-order -- colour then alpha).
+    // Paints (colour set first, then alpha).
     val gridPaint = remember(density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(58, 60, 66); style = Paint.Style.STROKE; strokeWidth = density
@@ -153,7 +151,7 @@ fun CompressorGraph(
         }
     }
 
-    // Reused paths / scratch arrays, like the View's members.
+    // Reused paths / scratch arrays.
     val scratch = remember { CompressorGraphScratch() }
     val grBarPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
     val grTrackPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x8C0B0C0F.toInt() } }
@@ -222,7 +220,7 @@ fun CompressorGraph(
     }
 }
 
-/** Reused `Path`s + per-step scratch arrays, mirroring `CompressorSurface`'s members. */
+/** Reused `Path`s + per-step scratch arrays. */
 private class CompressorGraphScratch {
     val wetPath = Path()
     val dryPath = Path()
@@ -233,7 +231,7 @@ private class CompressorGraphScratch {
     val wetYs = FloatArray(SPECTRUM_STEPS + 1)
 }
 
-// --- drawing, 1:1 with CompressorSurface ---------------------------------------------------
+// --- drawing -------------------------------------------------------------------------------------
 
 private fun drawBandRegions(
     nc: Canvas,
@@ -294,7 +292,7 @@ private fun drawGrid(
     labelPaint.textSize = baseTextSize
 }
 
-/** = `CompressorSurface.drawSpectrum` + `drawSpectrumDelta` + `fillDelta`. `tick` only forces the snapshot read to count. */
+/** The dry/wet spectrum and its boost/cut delta fill. `tick` only forces the snapshot read to count. */
 private fun drawSpectrum(
     nc: Canvas,
     left: Float,
@@ -393,9 +391,8 @@ private fun drawThresholdLines(
 }
 
 /**
- * = `CompressorSurface.drawGainCurve`: the applied gain reduction as a line at the 0 dB
- * reference that dips to `-GR` within each band, piecewise-flat per band with a steep step at
- * each crossover.
+ * The applied gain reduction as a line at the 0 dB reference that dips to `-GR` within each band,
+ * piecewise-flat per band with a steep step at each crossover.
  */
 private fun drawGainCurve(
     nc: Canvas,
@@ -496,7 +493,7 @@ private fun drawGainReductionBars(
 
 private const val GR_BAR_FULL_SCALE_DB = 12f
 
-// --- coordinate mapping, 1:1 with CompressorSurface.xForFrequency / yForDb -----------------
+// --- coordinate mapping --------------------------------------------------------------------------
 
 private fun xForFrequency(hz: Double, left: Float, right: Float): Float =
     left + CompressorSurfaceMath.frequencyToFraction(hz) * (right - left)
@@ -504,7 +501,7 @@ private fun xForFrequency(hz: Double, left: Float, right: Float): Float =
 private fun yForDb(db: Double, top: Float, bottom: Float): Float =
     top + CompressorSurfaceMath.dbToFraction(db) * (bottom - top)
 
-/** = `CompressorSurface.themeColor` (resolves a `?android:attr` colour). */
+/** Resolves a `?android:attr` colour. */
 private fun themeColor(context: Context, attribute: Int): Int {
     val typedValue = TypedValue()
     context.theme.resolveAttribute(attribute, typedValue, true)
