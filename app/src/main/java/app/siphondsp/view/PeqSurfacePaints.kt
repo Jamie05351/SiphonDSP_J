@@ -5,13 +5,9 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 
 /**
- * Every configured [Paint], colour and the per-band palette [ParametricEqSurface] draws with,
- * lifted out of the view's body verbatim so its ~330 lines of declarative paint setup no longer
- * sit between the reader and the actual behaviour. Field names are unchanged; the view now
- * reaches them as `paints.<name>`.
- *
- * [themeTextColor] / [themeAccentColor] are the two `?android:attr` colours the view resolves
- * once (via its own `themeColor(...)`) and hands in, so this class needs no `Context`.
+ * The PEQ graph's base [Paint]s, colours and per-band palette, kept out of the graph's drawing
+ * code. [themeTextColor] / [themeAccentColor] are the two `?android:attr` colours the graph
+ * resolves once and hands in, so this class needs no `Context`.
  */
 class PeqSurfacePaints(
     private val density: Float,

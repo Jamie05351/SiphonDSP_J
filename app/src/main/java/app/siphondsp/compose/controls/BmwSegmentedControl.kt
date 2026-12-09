@@ -40,10 +40,9 @@ import androidx.compose.ui.unit.sp
 import app.siphondsp.view.BmwDashboardSkin
 
 /**
- * Compose port of `CrossoverDashboardBuilder.buildGlassSegmentGroup` -- a 2+ way glass segment
- * toggle: a dark rounded capsule shell ([GlassSegmentTrackDrawable]) with the selected segment
+ * A 2+ way glass segment toggle: a dark rounded capsule shell ([GlassSegmentTrackDrawable]) with the selected segment
  * drawn as a glowing gradient pill ([GlassSegmentDrawable]). All-caps bold labels, white when
- * selected, muted grey otherwise. Values 1:1 with `BmwDashboardSkin.GLASS_SEGMENT_*`.
+ * selected, muted grey otherwise. Values from `BmwDashboardSkin.GLASS_SEGMENT_*`.
  *
  * [optionAccents], when given, tints each segment's selected fill/glow/border to its own colour
  * (the Polarity toggle uses green NORMAL / red INVERT); default is the neutral cyan.

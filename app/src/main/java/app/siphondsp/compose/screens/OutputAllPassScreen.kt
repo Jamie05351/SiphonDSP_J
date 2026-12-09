@@ -138,7 +138,7 @@ fun AllPassPage(modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
 private typealias SectionRow = (y: Int, h: Int) -> Modifier
 
 /**
- * One output's all-pass controls (Phase 9 of COMPOSE_MIGRATION_ROADMAP.md): its name, the
+ * One output's all-pass controls: its name, the
  * Section 1 / 2 tabs, and the picked section -- a header with its on/off switch, the order, and
  * Frequency and Q steppers -- in the output's band colour ([colorArgb]). Each section reads and
  * writes its own `base..base+3` slots (enabled / order / freq / Q).

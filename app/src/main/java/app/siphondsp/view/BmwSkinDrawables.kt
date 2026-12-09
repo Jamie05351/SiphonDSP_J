@@ -305,8 +305,7 @@ internal class GlassSwitchTrackDrawable(context: Context) : Drawable() {
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        // Same 14sp the title/value glass boxes use (CrossoverDashboardBuilder's
-        // createBoxedTitleText/createBoxedValueText) -- density-scaled the same way every other
+        // Same 14sp the title/value glass boxes use -- density-scaled the same way every other
         // dp measurement in this file is, since Paint.textSize on a raw Canvas draw is px, not sp.
         textSize = 14f * density
         letterSpacing = 0.03f

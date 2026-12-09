@@ -167,7 +167,7 @@ internal class BiquadCascade(maxSections: Int) {
     /**
      * Multiplies [acc] by this cascade's H(e^jw) at the point described by [cosW]/[sinW]
      * (angle w = 2*pi*f/sr) and [cos2W]/[sin2W] (double angle, for z^-2). z^-1 = cos(w) -
-     * j*sin(w), matching NativeBmwDspResponseView's unitDelay convention.
+     * j*sin(w).
      */
     fun accumulate(cosW: Double, sinW: Double, cos2W: Double, sin2W: Double, acc: ComplexAcc) {
         val z1Re = cosW

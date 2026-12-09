@@ -52,3 +52,9 @@ is aimed at the head unit's in-order cores, where a section waiting on the one b
 the core; Processing time on the device shows what it buys there.
 
 Biggest left: the MBC's split tree, the Pre EQ, the crossovers and tilt.
+
+## Not done yet
+
+- **A native output callback (Oboe / AAudio)** in place of the `AudioTrack` write loop. Only
+  worth doing if the trace markers around read / process / write show dropouts that the
+  direct-buffer loop doesn't fix, so it needs measurements from the head unit first.

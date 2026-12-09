@@ -327,11 +327,10 @@ private fun PhoneOutputPage(
 }
 
 /**
- * The master-limiter gain-reduction meter -- the View `MbcBandGrMeter` (stage = LIMITER) kept
- * as-is via `AndroidView` (roadmap section 2 / Phase 5): its bar is coloured by how hard the
- * limiter is working (clear / working / heavy), which reads faster than one fixed colour. Polled
- * at ~30fps while the composition is at least STARTED, mirroring the fragment's old
- * `onStart`/`onStop` `Handler` loop.
+ * The master-limiter gain-reduction meter -- the View `MbcBandGrMeter` (stage = LIMITER) hosted
+ * via `AndroidView`: its bar is coloured by how hard the limiter is working (clear / working /
+ * heavy), which reads faster than one fixed colour. Polled at ~30fps while the composition is at
+ * least STARTED.
  */
 @Composable
 private fun LimiterGrMeter(modifier: Modifier = Modifier) {
