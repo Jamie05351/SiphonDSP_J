@@ -22,7 +22,10 @@ class ConvolverResponse(
     val peakGainDb: Double,
     val latencyFrames: Int,
     val sampleRate: Double,
-    /** Non-null only for the three correction FIRs before band summation. */
+    /**
+     * Non-null only for the correction FIRs before band summation: Low, Mid and High, or Low and
+     * Mid for a 2-way set (no High IR; the engine keeps High silent in per-band mode).
+     */
     val bands: List<ConvolverResponse>? = null,
 ) {
     /** True when this was computed on exactly [grid]. */
@@ -30,7 +33,7 @@ class ConvolverResponse(
 
     companion object {
         fun bandSet(responses: List<ConvolverResponse>): ConvolverResponse {
-            require(responses.size == 3)
+            require(responses.size == 2 || responses.size == 3)
             val first = responses.first()
             require(responses.all { it.matches(first.frequencies) && it.sampleRate == first.sampleRate })
             // The set's peak is its loudest IR's: native caps all three bands by that one amount.

@@ -6,6 +6,7 @@ import app.siphondsp.model.NativeBmwDspValues
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -138,6 +139,14 @@ class ConvolverResponseModelTest {
             assertEquals(stereo.first[ch][i], bands.first[ch][i], 1e-6)
             assertEquals(0.0, wrap(stereo.second[ch][i] - bands.second[ch][i]), 1e-6)
         }
+    }
+
+    @Test
+    fun twoWayBandSetHasLowAndMidOnly() {
+        val f = grid()
+        val ir = response(f, MINUS_6_DB, MINUS_6_DB, -6.0)
+        assertEquals(2, ConvolverResponse.bandSet(listOf(ir, ir)).bands!!.size)
+        assertThrows(IllegalArgumentException::class.java) { ConvolverResponse.bandSet(listOf(ir)) }
     }
 
     @Test

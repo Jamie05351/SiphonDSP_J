@@ -244,8 +244,15 @@ void NativeBmwDspProcessor::processBandStages(std::size_t frames) {
         }
         bandMuted_[bi] = muted;
     }
+    // A 2-way band set (Low and Mid IRs only) is for High silenced. If High plays anyway, per-band
+    // mode keeps it silent rather than early; it starts clean once it has an IR or the mode ends.
+    const bool highUncorrected = audioConvolverMode_ == 1 && p_.convolverEnabled && !bandConvolvers_[2].kernelActive();
+    if (highUncorrected_ && !highUncorrected) {
+        clearBandState(Band::High);
+    }
+    highUncorrected_ = highUncorrected;
     auto silent = [this](Band band) {
-        return (band == Band::High && p_.highXoPass) || bandMuted_[static_cast<std::size_t>(band)];
+        return (band == Band::High && (p_.highXoPass || highUncorrected_)) || bandMuted_[static_cast<std::size_t>(band)];
     };
     auto lanes = [this](Band band, float*& xl, float*& xr) {
         const BandOutputs ids = bandOutputs(band);
@@ -989,7 +996,8 @@ void NativeBmwDspProcessor::readEngineStatus(float* v, std::size_t n) const {
         // The convolver counts only while a kernel is installed on the audio side.
         auto mask = static_cast<std::uint32_t>(v[1]);
         const bool loaded = activeConvolverMode() == 1
-            ? bandConvolvers_[0].kernelActive() && bandConvolvers_[1].kernelActive() && bandConvolvers_[2].kernelActive()
+            // High may have none: a 2-way set.
+            ? bandConvolvers_[0].kernelActive() && bandConvolvers_[1].kernelActive()
             : convolver_.kernelActive();
         if (!loaded) {
             mask &= ~(1u << nbschema::kStageConvolver);
@@ -1542,9 +1550,12 @@ bool NativeBmwDspProcessor::setConvolverMode(int mode, std::string& error) {
     std::lock_guard<std::mutex> lock(convolverMutex_);
     if (mode != 0 && mode != 1) { error = "Unknown convolver mode"; return false; }
     if (mode == 1) {
-        for (const auto& info : bandConvolverInfos_) {
+        for (int band = 0; band < 3; ++band) {
+            const auto& info = bandConvolverInfos_[band];
+            // A 2-way set has no High IR (High is silenced); High stays silent in this mode without one.
+            if (band == 2 && !info.loaded && info.error.empty()) continue;
             if (!info.loaded || info.streamFrames == 0 || !info.error.empty()) {
-                error = "Load valid Low, Mid and High IRs before selecting per-band mode";
+                error = "Load valid Low and Mid IRs (and High, if it has one) before selecting per-band mode";
                 return false;
             }
         }

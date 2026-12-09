@@ -441,7 +441,8 @@ class BmwResponseCalculator(private val pointCount: Int = 192) {
             val highInvert = highOutputValue(values, highOutput, NativeBmwDspValues.FIELD_INVERT) >= .5f
             anyLowActive = anyLowActive || (!lowMuted && !crossoverBypassed)
             anyMidActive = anyMidActive || (!midMuted && !crossoverBypassed)
-            anyHighActive = anyHighActive || (!highMuted && !crossoverBypassed)
+            // A 2-way band set (no High IR) keeps High silent while it runs.
+            anyHighActive = anyHighActive || (!highMuted && !crossoverBypassed && !(bandIr != null && bandIr.size < 3))
 
             val muteThisOutput = (channelMuteMode == 1 && channel == BmwOutputChannel.RIGHT) ||
                 (channelMuteMode == 2 && channel == BmwOutputChannel.LEFT)
@@ -534,6 +535,8 @@ class BmwResponseCalculator(private val pointCount: Int = 192) {
                 branchAcc.scale(dbToLinear(highGainDb.toDouble()))
                 if (highInvert) branchAcc.scale(-1.0)
                 if (highMuted) branchAcc.setZero()
+                // A 2-way band set (no High IR): the engine holds High silent in per-band mode.
+                if (bandIr != null && bandIr.size < 3) branchAcc.setZero()
                 bandIr?.getOrNull(2)?.let { ir ->
                     branchAcc.mul(ir.re[ch][i], ir.im[ch][i])
                     // One cap for the set, the loudest IR's, as native's shared band cap.
