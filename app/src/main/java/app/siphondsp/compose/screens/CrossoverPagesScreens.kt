@@ -308,6 +308,20 @@ private fun rememberSystemContext(dsp: BmwDspState): SystemContext {
     val context = LocalContext.current
     val holder = remember(context) { app.siphondsp.compose.state.PeqStateHolder(context.applicationContext) }
     androidx.compose.runtime.LaunchedEffect(holder) { holder.loadCarBaseline(); holder.loadHouseCurve() }
+    // A Tune A/B switch, preset or restore replaces the PEQ (and the DSP values) on disk: re-read
+    // both, or the graph keeps drawing the old tune until the page is left and reopened.
+    androidx.compose.runtime.LaunchedEffect(holder, dsp) {
+        app.siphondsp.utils.AppEvents.flow.collect { event ->
+            when (event) {
+                app.siphondsp.utils.AppEvent.ParametricEqChanged -> holder.refreshFromDisk()
+                app.siphondsp.utils.AppEvent.PresetLoaded, app.siphondsp.utils.AppEvent.BackupRestored -> {
+                    holder.refreshFromDisk()
+                    dsp.refreshFromDisk()
+                }
+                else -> Unit
+            }
+        }
+    }
     val bandAlign = rememberBandAlignModel()
     return SystemContext(
         peqState = holder.peqState,
