@@ -128,7 +128,7 @@ private fun ArrowSegment(glyph: String, enabled: Boolean, accent: Color, onClick
             .bmwFocusRing(interactionSource),
         contentAlignment = Alignment.Center,
     ) {
-        // material-icons isn't on the classpath here (see PeqBandList) -- glyph it.
+        // material-icons isn't on the classpath here -- glyph it.
         // Sized up from 20sp: at that size the glyph read as lost inside a 60x30dp box instead of
         // filling it the way the box's own border chrome does.
         Text(

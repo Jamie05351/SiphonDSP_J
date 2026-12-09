@@ -7,7 +7,8 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onParent
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasText
@@ -17,7 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -111,7 +111,7 @@ class PeqWorkspaceRenderTest {
     fun selectingThenClosingFilterRestoresFullWidthGraphAndKeepsBezelClearance() {
         compose.onNodeWithTag("peq-filter-editor").assertDoesNotExist()
         val width = compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot.width
-        compose.onNodeWithText("01").performClick()
+        compose.onNodeWithTag("peq-filter-chip-1").performClick()
         compose.onNodeWithTag("peq-filter-editor").assertIsDisplayed()
         assertTrue(compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot.width < width)
         saveRender("selected-filter")
@@ -128,7 +128,7 @@ class PeqWorkspaceRenderTest {
 
     @Test
     fun inspectorFitsTheGraphRowAndBypassDimsTheFilter() {
-        compose.onNodeWithText("02").performClick()
+        compose.onNodeWithTag("peq-filter-chip-2").performClick()
         val editor = compose.onNodeWithTag("peq-filter-editor").fetchSemanticsNode().boundsInRoot
         val graph = compose.onNodeWithTag("peq-response-graph").fetchSemanticsNode().boundsInRoot
         // A fixed 300dp, plus the 24dp gutter kept clear of the bezel.
@@ -152,7 +152,7 @@ class PeqWorkspaceRenderTest {
 
     @Test
     fun nodesFadeAfterFiveIdleSecondsAndInteractionRestartsTheTimer() {
-        compose.onNodeWithText("01").performClick()
+        compose.onNodeWithTag("peq-filter-chip-1").performClick()
         compose.onNodeWithTag("peq-response-graph").performTouchInput { click(Offset(10f, 100f)) }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -196,8 +196,11 @@ class PeqWorkspaceRenderTest {
         for (py in y - 14..y + 14) for (px in x - 14..x + 14) {
             if (px !in 0 until bitmap.width || py !in 0 until bitmap.height) continue
             val color = bitmap.getPixel(px, py)
-            if (android.graphics.Color.green(color) > 130 && android.graphics.Color.blue(color) > 90 &&
-                android.graphics.Color.red(color) < 150) count++
+            // Filter 1's teal node centre (2DE1C2: more green than blue); the cyan R curve and
+            // ring (19D9F0) are always more blue than green, however faded.
+            if (android.graphics.Color.green(color) > 180 &&
+                android.graphics.Color.green(color) - android.graphics.Color.blue(color) > 15 &&
+                android.graphics.Color.red(color) < 120) count++
         }
         bitmap.recycle()
         return count
@@ -214,7 +217,7 @@ class PeqWorkspaceRenderTest {
     @Test
     fun combinedResponseTracksCrossoversAndDelayWhileEditingFilters() {
         compose.onNodeWithText("L").performClick()
-        compose.onNodeWithText("01").performClick()
+        compose.onNodeWithTag("peq-filter-chip-1").performClick()
         val values = NativeBmwDspValues.load(controller.get()).apply {
             this[NativeBmwDspValues.INDEX_HEADROOM_AUTO] = 0f
             this[NativeBmwDspValues.INDEX_HEADROOM] = 0f
@@ -291,8 +294,9 @@ class PeqWorkspaceRenderTest {
                         android.graphics.Color.red(color) > 100 && android.graphics.Color.blue(color) > 170 &&
                             android.graphics.Color.green(color) < 150
                     } else {
-                        android.graphics.Color.green(color) > 170 && android.graphics.Color.red(color) < 140 &&
-                            android.graphics.Color.blue(color) < 140
+                        // R is cyan.
+                        android.graphics.Color.green(color) > 170 && android.graphics.Color.blue(color) > 170 &&
+                            android.graphics.Color.red(color) < 100
                     }
                 }
             } })
@@ -301,7 +305,7 @@ class PeqWorkspaceRenderTest {
     @Test
     fun livePreviewRedrawsTheResponseBeforeCommit() {
         compose.onNodeWithText("L").performClick()
-        compose.onNodeWithText("01").performClick()
+        compose.onNodeWithTag("peq-filter-chip-1").performClick()
         val before = graphBitmap()
         compose.runOnIdle { holder.previewBandEdit(0, "curve-preview") { it.withGain(-12.0) } }
         val after = graphBitmap()
@@ -314,7 +318,7 @@ class PeqWorkspaceRenderTest {
     @Test
     fun changingFilterParametersRedrawsThePlottedCurve() {
         compose.onNodeWithText("L").performClick()
-        compose.onNodeWithText("01").performClick()
+        compose.onNodeWithTag("peq-filter-chip-1").performClick()
         val before = graphBitmap()
         repeat(8) { compose.onNodeWithContentDescription("Increase Gain").performClick() }
         assertEquals(0.5, holder.visibleBands[0].gain, 0.001)
@@ -355,7 +359,6 @@ class PeqWorkspaceRenderTest {
         graphRightButton().performClick().assertIsSelected()
         assertEquals(PeqChannelDisplay.RIGHT, PeqGraphPreferences(controller.get()).channelDisplay)
         swipeToFilters()
-        compose.onNodeWithText("FREQUENCY").assertIsDisplayed()
         compose.onNodeWithText("648 Hz").assertIsDisplayed()
         saveRender("filters")
         swipeToGraph()
@@ -367,92 +370,62 @@ class PeqWorkspaceRenderTest {
     fun addedBandUsesTheGraphNumberInItsChipAndEditor() {
         compose.onNodeWithText("LOW").performClick()
         compose.onNodeWithText("+ Add").performClick()
-        compose.onNodeWithText("03").assertIsDisplayed()
+        compose.onNodeWithTag("peq-filter-chip-3").assertIsDisplayed()
         compose.onNodeWithText("FILTER 3").assertIsDisplayed()
         swipeToFilters()
-        compose.onNodeWithText("3").assertIsDisplayed()
-        listOf("frequency", "gain", "Q").forEach { parameter ->
-            compose.onNodeWithContentDescription("Edit Filter 3 $parameter").assertIsDisplayed()
-        }
+        compose.onNodeWithTag("peq-filter-row-3").assertIsDisplayed()
     }
 
     @Test
-    fun selectingAClippedRowRevealsTheWholeRow() {
+    fun tappingAListedFilterOpensItOnTheGraph() {
+        swipeToFilters()
+        compose.onNodeWithTag("peq-filter-row-2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("peq-response-graph").assertIsDisplayed()
+        compose.onNodeWithTag("peq-filter-editor").assertIsDisplayed()
+        compose.onNodeWithText("FILTER 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun headUnitListsFiltersByFrequencyDownTwoColumns() {
         compose.runOnIdle {
-            repeat(8) { holder.addBand() }
-            holder.selectedUuid = null
+            // Filter 3 at 100 Hz: first in frequency order, though last in number.
+            holder.addBand()
+            holder.commitBandEdit(2, "low-freq") { it.withFrequency(100.0) }
         }
         swipeToFilters()
-        val row = compose.onNodeWithTag("peq-filter-row-1")
-        val original = row.fetchSemanticsNode().boundsInRoot
-        row.onParent()
-            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 28f) }
-        compose.waitForIdle()
-        assertTrue(row.fetchSemanticsNode().boundsInRoot.height < original.height)
-        compose.runOnIdle { holder.selectedUuid = holder.visibleBands.first().uuid }
-        compose.waitForIdle()
-        assertEquals(original.height, row.fetchSemanticsNode().boundsInRoot.height, 0.5f)
-    }
-
-    @Test
-    fun wideTableSeparatesAdjacentParameterSteppers() {
-        swipeToFilters()
-        val plus = compose.onNodeWithContentDescription("Increase Filter 1 frequency").fetchSemanticsNode()
-        val minus = compose.onNodeWithContentDescription("Decrease Filter 1 gain").fetchSemanticsNode()
-        assertEquals(20f, minus.boundsInRoot.left - plus.boundsInRoot.right, 1f)
-    }
-
-    @Test
-    fun adjustingAnotherVisibleFilterKeepsItsRowInPlace() {
-        compose.runOnIdle {
-            repeat(8) { holder.addBand() }
-            holder.selectedUuid = holder.visibleBands.first().uuid
-        }
-        swipeToFilters()
-        val row = compose.onNodeWithTag("peq-filter-row-3")
-        val top = row.fetchSemanticsNode().boundsInRoot.top
-        val gain = holder.visibleBands[2].gain
-        compose.onNodeWithContentDescription("Increase Filter 3 gain").performTouchInput { click() }
-        compose.waitForIdle()
-        assertEquals(gain + 0.5, holder.visibleBands[2].gain, 0.001)
-        assertEquals(top, row.fetchSemanticsNode().boundsInRoot.top, 0.5f)
-    }
-
-    @Test
-    fun tapsNearTheValueStillStepTheFilter() {
-        swipeToFilters()
-        val row = compose.onNodeWithTag("peq-filter-row-1")
-        val rowBounds = row.fetchSemanticsNode().boundsInRoot
-        val decrease = compose.onNodeWithContentDescription("Decrease Filter 1 gain").fetchSemanticsNode().boundsInRoot
-        val increase = compose.onNodeWithContentDescription("Increase Filter 1 gain").fetchSemanticsNode().boundsInRoot
-
-        try {
-            row.performTouchInput { click(Offset(decrease.left + 46f - rowBounds.left, center.y)) }
-            assertEquals(-4.0, holder.visibleBands[0].gain, 0.001)
-            row.performTouchInput { click(Offset(increase.right - 46f - rowBounds.left, center.y)) }
-            assertEquals(-3.5, holder.visibleBands[0].gain, 0.001)
-            compose.runOnIdle { assertEquals(null, AppDialogs.current) }
-
-            compose.onNodeWithContentDescription("Edit Filter 1 gain").performTouchInput { click() }
-            compose.runOnIdle {
-                assertEquals("Gain", (AppDialogs.current as? AppDialog.NumberInput)?.title)
-            }
-        } finally {
-            compose.runOnIdle { AppDialogs.dismiss() }
-        }
+        val third = compose.onNodeWithTag("peq-filter-row-3").fetchSemanticsNode().boundsInRoot
+        val first = compose.onNodeWithTag("peq-filter-row-1").fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithTag("peq-filter-row-2").fetchSemanticsNode().boundsInRoot
+        // Three filters, two columns: 100 Hz and 648 Hz down the first, 1100 Hz in the second.
+        assertEquals(third.left, first.left, 1f)
+        assertTrue("100 Hz above 648 Hz", third.bottom <= first.top)
+        assertTrue("1100 Hz in the second column", second.left > first.right)
+        assertTrue("The list has no steppers",
+            compose.onAllNodes(hasContentDescription("Increase", substring = true) and hasAnyAncestor(hasTestTag("peq-filter-table")))
+                .fetchSemanticsNodes().isEmpty())
+        saveRender("filters")
     }
 
     @Test
     @Config(qualifiers = "w832dp-h480dp-land-mdpi")
-    fun longFilterValuesFitOnTheSmallestFullStepperRow() {
+    fun longFilterValuesFitTheListOnAPhoneInLandscape() = assertLongValuesFit("filters-long-values")
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-mdpi")
+    fun longFilterValuesFitTheNarrowestLandscapeList() = assertLongValuesFit("filters-narrow-long-values")
+
+    private fun assertLongValuesFit(render: String) {
         compose.runOnIdle {
             holder.commitBandEdit(0, "long-values") {
                 it.withFrequency(19999.99).withGain(-29.5).withQ(29.99)
             }
         }
-        assertFilterButtonsFitWidth()
-        saveRender("filters-long-values")
-        listOf("19999.99 Hz", "-29.5 dB", "29.99").forEach { value ->
+        swipeToFilters()
+        val table = compose.onNodeWithTag("peq-filter-table").fetchSemanticsNode().boundsInRoot
+        val row = compose.onNodeWithTag("peq-filter-row-1").fetchSemanticsNode().boundsInRoot
+        assertTrue("row inside the page", row.left >= table.left - 0.5f && row.right <= table.right + 0.5f)
+        listOf("19999.99 Hz", "-29.5 dB", "Q 29.99").forEach { value ->
             val layouts = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText(value, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -465,97 +438,20 @@ class PeqWorkspaceRenderTest {
                 }
             })
         }
-        saveRender("filters-long-values")
-    }
-
-    @Test
-    @Config(qualifiers = "w600dp-h480dp-land-mdpi")
-    fun compactSteppersLeaveRoomForLongValuesAtTheirLowerWidthBoundary() {
-        compose.runOnIdle {
-            holder.commitBandEdit(0, "compact-long-values") {
-                it.withFrequency(999.99).withGain(-29.5).withQ(29.99)
-            }
-        }
-        assertFilterButtonsFitWidth(minTouchWidth = 35f)
-        listOf("999.99", "-29.5", "29.99").forEach { value ->
-            val layouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText(value, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertTrue("$value must fit beside the compact steppers", layouts.isNotEmpty() && layouts.all { layout ->
-                value.indices.all { character ->
-                    val glyph = layout.getBoundingBox(character)
-                    glyph.left >= -0.5f && glyph.right <= layout.size.width + 0.5f
-                }
-            })
-        }
-        saveRender("filters-compact-long-values")
-    }
-
-    @Test
-    @Config(qualifiers = "w800dp-h480dp-land-mdpi")
-    fun mediumWidthFiltersKeepEveryParameterButtonInsideThePage() {
-        assertFilterButtonsFitWidth()
-        saveRender("filters-medium")
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h800dp-port-mdpi")
-    fun phoneFiltersKeepEveryParameterButtonInsideThePage() {
-        assertFilterButtonsFitWidth(showSteppers = false)
-        saveRender("filters-phone")
-    }
-
-    private fun assertFilterButtonsFitWidth(showSteppers: Boolean = true, minTouchWidth: Float = 47f) {
-        swipeToFilters()
-        val table = compose.onNodeWithTag("peq-filter-table").fetchSemanticsNode().boundsInRoot
-        val center = compose.onNodeWithContentDescription("Edit Filter 1 frequency").fetchSemanticsNode().boundsInRoot.center.y
-        listOf("frequency", "gain", "Q").forEach { parameter ->
-            assertEquals("All parameters must stay on one line", center,
-                compose.onNodeWithContentDescription("Edit Filter 1 $parameter").fetchSemanticsNode().boundsInRoot.center.y, 1f)
-            (if (showSteppers) listOf("Decrease", "Edit", "Increase") else listOf("Edit")).forEach { action ->
-                val button = compose.onNodeWithContentDescription("$action Filter 1 $parameter")
-                button.assertIsDisplayed()
-                val bounds = button.fetchSemanticsNode().boundsInRoot
-                assertTrue("$action $parameter left edge", bounds.left >= table.left)
-                assertTrue("$action $parameter right edge", bounds.right <= table.right)
-                val requiredWidth = if (action == "Edit") minOf(minTouchWidth, 43f) else minTouchWidth
-                assertTrue("$action $parameter touch width", bounds.width >= requiredWidth)
-                if (action != "Edit") {
-                    assertTrue("$action $parameter touch height", bounds.height >= 47f)
-                }
-            }
-        }
+        saveRender(render)
     }
 
     @Test
     fun dpadLeftFromTheFiltersBoundaryReturnsToTheGraph() {
         swipeToFilters()
         compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
-        val channel = compose.onAllNodesWithText("L+R")[0]
-        channel.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
-        channel.assertIsFocused()
-        channel.performKeyInput { pressKey(Key.DirectionRight) }
-        val type = compose.onAllNodesWithText("PK")[0]
-        type.assertIsFocused()
-        type.performKeyInput { pressKey(Key.DirectionLeft) }
-        channel.assertIsFocused()
-        compose.onNodeWithTag("peq-filter-table").assertIsDisplayed()
-        channel.performKeyInput { pressKey(Key.DirectionLeft) }
+        val first = compose.onNodeWithTag("peq-filter-row-1")
+        first.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        first.assertIsFocused()
+        first.performKeyInput { pressKey(Key.DirectionLeft) }
         compose.waitForIdle()
         compose.onNodeWithTag("peq-response-graph").assertIsDisplayed()
         compose.onNodeWithTag("peq-filter-table").assertIsNotDisplayed()
-    }
-
-    @Test
-    fun dpadLeftFromAddFilterReturnsToTheGraph() {
-        swipeToFilters()
-        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
-        val add = compose.onNodeWithText("+ Add filter")
-        add.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
-        add.assertIsFocused()
-        add.performKeyInput { pressKey(Key.DirectionLeft) }
-        compose.waitForIdle()
-        compose.onNodeWithTag("peq-response-graph").assertIsDisplayed()
     }
 
     private fun swipeToFilters() {

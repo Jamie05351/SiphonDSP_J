@@ -165,6 +165,7 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                                 peqState = responsePeqState,
                                 activeBank = holder.selectedScope.bank,
                                 selectedBandId = responseSelection,
+                                emphasisBandId = holder.visibleBands.getOrNull(editorIndex)?.uuid,
                                 // The workspaces' panel: rounded, edged in the workspace's colour.
                                 modifier = graphModifier.testTag("peq-response-graph")
                                     .clip(RoundedCornerShape(14.dp))
@@ -245,7 +246,11 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                     }
                 }
             } else {
-                PeqBandList(holder, Modifier.fillMaxSize())
+                // Read only: a row opens its filter on the graph page.
+                PeqBandList(holder, onOpen = { band ->
+                    select(band)
+                    scope.launch { pager.animateScrollToPage(0) }
+                }, modifier = Modifier.fillMaxSize())
             }
         }
     }
