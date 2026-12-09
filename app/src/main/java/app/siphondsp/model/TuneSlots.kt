@@ -3,6 +3,8 @@ package app.siphondsp.model
 import android.content.Context
 import app.siphondsp.utils.AppEvent
 import app.siphondsp.utils.AppEvents
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
@@ -58,6 +60,15 @@ object TuneSlots {
 
     fun active(context: Context): Int =
         if (prefs(context).getInt(KEY_ACTIVE, A) == B) B else A
+
+    /** -1 until first read from the prefs. */
+    private val activeState = MutableStateFlow(-1)
+
+    /** The playing slot as it changes, for screens: every page reads the same value. */
+    fun activeFlow(context: Context): StateFlow<Int> {
+        activeState.compareAndSet(-1, active(context))
+        return activeState
+    }
 
     fun hasTune(context: Context, slot: Int): Boolean = file(context, slot).isFile
 
@@ -152,7 +163,7 @@ object TuneSlots {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun setActive(context: Context, slot: Int): Boolean =
-        prefs(context).edit().putInt(KEY_ACTIVE, slot).commit()
+        prefs(context).edit().putInt(KEY_ACTIVE, slot).commit().also { if (it) activeState.value = slot }
 
     private fun file(context: Context, slot: Int) =
         File(File(context.noBackupFilesDir, DIRECTORY), "tune_${name(slot).lowercase()}.json")

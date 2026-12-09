@@ -211,11 +211,39 @@ private fun StageCell(label: String, on: Boolean?, value: String?, sp: Float, on
 /** A tap on the A/B cell: what it shows, and the engine's A/B reading when it was tapped. */
 private data class CompareTap(val engineAtTap: EngineCompare?, val shown: EngineCompare)
 
-/** A comparison ends with the page: never leave the car playing the untuned input. */
+/**
+ * A comparison ends when the DSP pages are left, so the car is never left playing the untuned
+ * input. Moving from one DSP sub-menu to another keeps it: each page holds the guard, and the
+ * bypass only goes off when none has held it for [COMPARE_GRACE_MS] (the next page arrives well
+ * within that, whichever order the two pages enter and leave in).
+ */
 @Composable
 private fun EndComparisonWithPage() {
     DisposableEffect(Unit) {
-        onDispose { RootlessAudioProcessorService.setCompareBypass(false) }
+        ComparisonGuard.enter()
+        onDispose { ComparisonGuard.leave() }
+    }
+}
+
+private const val COMPARE_GRACE_MS = 1500L
+
+/** Counts the pages showing a bypass control; main thread only (composition). */
+private object ComparisonGuard {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pages = 0
+    private val endIfLeft = Runnable { if (pages == 0) RootlessAudioProcessorService.setCompareBypass(false) }
+
+    fun enter() {
+        pages++
+        handler.removeCallbacks(endIfLeft)
+    }
+
+    fun leave() {
+        pages = (pages - 1).coerceAtLeast(0)
+        if (pages == 0) {
+            handler.removeCallbacks(endIfLeft)
+            handler.postDelayed(endIfLeft, COMPARE_GRACE_MS)
+        }
     }
 }
 
@@ -259,9 +287,9 @@ internal fun CompareCells(modifier: Modifier = Modifier, sp: Float = 14f) {
     }
 }
 
-/** "Bypass" while off; "Bypass <match> dB" in amber, outlined, while the untuned input plays;
- *  "Bypass …" unoutlined while it's switched on but still waiting for a match (the tuned chain is
- *  still playing). A full 44 dp tall target: it's tapped back and forth while listening, in a car. */
+/** "Bypass" in grey while off; "Bypass <match> dB" in amber, outlined, while the untuned input
+ *  plays; "Bypass …" in amber, unoutlined, while it's switched on but still waiting for a match
+ *  (the tuned chain is still playing). A full 44 dp tall target: it's tapped back and forth while listening, in a car. */
 @Composable
 private fun AbCell(state: EngineCompare, sp: Float, compact: Boolean, onClick: () -> Unit) {
     val db = state.matchDb
@@ -269,7 +297,8 @@ private fun AbCell(state: EngineCompare, sp: Float, compact: Boolean, onClick: (
     val text = if (!state.on || compact) "Bypass"
         else if (!state.engaged || db == null) "Bypass …"
         else "Bypass ${if (db > 0f) "+" else ""}${formatDb((db * 10f).roundToInt() / 10f)} dB"
-    val color = if (state.engaged) WarnColor else if (state.on) OffColor else OnColor
+    // Lit only while the bypass is on (amber, the untuned input), grey while the tune plays.
+    val color = if (state.on) WarnColor else OffColor
     Box(
         Modifier
             .heightIn(min = 44.dp)
@@ -287,9 +316,13 @@ private fun AbCell(state: EngineCompare, sp: Float, compact: Boolean, onClick: (
  * while [busy] are ignored). Shared by [TuneCell] and [CompareMenu].
  */
 @Stable
-private class TuneControl(private val context: Context, private val scope: CoroutineScope) {
-    var active by mutableStateOf(TuneSlots.active(context))
-        private set
+private class TuneControl(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val activeState: androidx.compose.runtime.State<Int>,
+) {
+    /** The tune playing, shared by every page ([TuneSlots.activeFlow]), so a new page never shows a stale one. */
+    val active: Int get() = activeState.value
     var busy by mutableStateOf(false)
         private set
 
@@ -325,7 +358,6 @@ private class TuneControl(private val context: Context, private val scope: Corou
     private fun report(result: TuneSlots.Result) {
         when (result) {
             is TuneSlots.Result.Switched -> {
-                active = result.slot
                 val name = TuneSlots.name(result.slot)
                 context.toast(
                     if (result.copied) "Tune $name created as a copy of Tune ${TuneSlots.name(TuneSlots.other(result.slot))}"
@@ -343,7 +375,8 @@ private class TuneControl(private val context: Context, private val scope: Corou
 private fun rememberTuneControl(): TuneControl {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    return remember(context, scope) { TuneControl(context, scope) }
+    val active = TuneSlots.activeFlow(context).collectAsStateWithLifecycle()
+    return remember(context, scope, active) { TuneControl(context, scope, active) }
 }
 
 /**
