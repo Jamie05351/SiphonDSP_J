@@ -131,7 +131,7 @@ private const val FOCUS_FADE_MS = 400
 // Per-filter colours (node centre, shape, badge and callout), by global filter number. Chosen to
 // stay clear of the bank colours (Pre EQ white, Low cyan, Mid yellow, High pink), and different
 // enough from each other that overlapping shapes stay tellable apart. A node's channel is its ring
-// (L purple, R cyan, L+R half and half), so the centre is free to be the filter's own colour.
+// (L purple, R green, L+R half and half), so the centre is free to be the filter's own colour.
 // All saturated: each filter is drawn as its own filled shape from 0 dB, so a washed-out hue
 // (the old silver / bronze / peach) just read as grey.
 private val FilterPalette = intArrayOf(
@@ -543,7 +543,7 @@ private fun rememberPeqSurfacePaints(): PeqSurfacePaints {
             sumPaintSolid.strokeWidth = 2.2f * density
             sumPaintDashed.color = RightChannelColor
             sumPaintDashed.strokeWidth = 2.2f * density
-            sumPaintDashed.pathEffect = null // R: solid cyan; the paint's name is historical
+            sumPaintDashed.pathEffect = null // R: solid neon green; the paint's name is historical
         }
     }
 }
@@ -790,13 +790,13 @@ private fun drawLegend(
             nc.drawText("MID", g.left + 48f * density, baseline, tinted(p.bankColorMid))
             nc.drawText("HIGH", g.left + 92f * density, baseline, tinted(p.bankColorHigh))
             nc.drawText(
-                "FINAL SUM PHASE (L purple / R cyan) · compressor not shown (nonlinear)",
+                "FINAL SUM PHASE (L purple / R green) · compressor not shown (nonlinear)",
                 g.left + 146f * density, baseline, p.unifiedLegendPaint,
             )
             nc.restore()
         }
         PeqGraphMode.MAGNITUDE -> {
-            // Left: the bank colour key. Right: what the L purple / R cyan lines show (SUM, or the band).
+            // Left: the bank colour key. Right: what the L purple / R green lines show (SUM, or the band).
             var x = g.left
             for ((label, color) in listOf(
                 "PRE EQ" to p.bankColorFull, "LOW" to p.bankColorLow,
@@ -987,7 +987,7 @@ private fun drawHouseCurve(nc: Canvas, ctx: PeqDrawContext) {
 }
 
 /**
- * The tuned curve, L neon purple and R cyan. With Pre EQ selected (or once the graph has gone
+ * The tuned curve, L neon purple and R neon green. With Pre EQ selected (or once the graph has gone
  * idle) it's the full result. With Low, Mid or High in focus it's that band on its own: its branch
  * through the crossover with its EQ, so moving a filter shows straight away what it does to the
  * band. The two crossfade with focus; the full result is never left faint behind the band.
@@ -1320,7 +1320,7 @@ private fun scaleAlpha(base: Int, factor: Float) = (base * factor).roundToInt().
 
 /**
  * The focused bank's numbered nodes, each on its filter (the cap of its shape, or the curve, see
- * [nodeDb]). A node is a ring in its channel's colour (L purple, R cyan, L+R half and half), a dark
+ * [nodeDb]). A node is a ring in its channel's colour (L purple, R green, L+R half and half), a dark
  * gap, and a centre in its filter's own colour (the colour of its shape and callout) holding its
  * number. Every node is the same size; the selected one gets a white ring outside. While a filter
  * is open in the editor the others dim ([PeqDrawContext.emphasis]). They fade with focus: while the
@@ -1373,7 +1373,7 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
             ParametricEqChannel.LEFT -> drawRing(nc, LeftChannelColor, withAlpha(255))
             ParametricEqChannel.RIGHT -> drawRing(nc, RightChannelColor, withAlpha(255))
             ParametricEqChannel.LEFT_RIGHT -> {
-                // Left half purple, right half cyan, as on the filter badges.
+                // Left half purple, right half green, as on the filter badges.
                 drawRing(nc, LeftChannelColor, withAlpha(255), startDeg = 90f, sweepDeg = 180f)
                 drawRing(nc, RightChannelColor, withAlpha(255), startDeg = 270f, sweepDeg = 180f)
             }
