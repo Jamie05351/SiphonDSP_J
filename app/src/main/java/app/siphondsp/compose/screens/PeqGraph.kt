@@ -128,11 +128,12 @@ private const val SPECTRUM_STEPS = 240
 private const val FOCUS_IDLE_MS = 5_000L
 private const val FOCUS_FADE_MS = 400
 
-// Per-filter colours (node, shape and callout), by global filter number. Chosen to stay clear of
-// the bank colours (Pre EQ white, Low cyan, Mid yellow, High pink) and the L purple / R green
-// curves, so a filter never reads as a band or a channel, and different enough from each other
-// that overlapping shapes stay tellable apart. All saturated: each filter is drawn as its own
-// filled shape from 0 dB, so a washed-out hue (the old silver / bronze / peach) just read as grey.
+// Per-filter colours (node centre, shape, badge and callout), by global filter number. Chosen to
+// stay clear of the bank colours (Pre EQ white, Low cyan, Mid yellow, High pink), and different
+// enough from each other that overlapping shapes stay tellable apart. A node's channel is its ring
+// (L purple, R cyan, L+R half and half), so the centre is free to be the filter's own colour.
+// All saturated: each filter is drawn as its own filled shape from 0 dB, so a washed-out hue
+// (the old silver / bronze / peach) just read as grey.
 private val FilterPalette = intArrayOf(
     AndroidColor.rgb(0x2D, 0xE1, 0xC2), // teal
     AndroidColor.rgb(0x3F, 0xA9, 0xF5), // azure
@@ -155,7 +156,13 @@ private val SumCurveColor = AndroidColor.rgb(0xEA, 0xF2, 0xFF)
 // Every response curve (the full curve and the focused bank's) uses the shared LeftChannelColor /
 // RightChannelColor (GraphPanel.kt). The focused bank shows in its tab, area and label.
 
-private const val ACTIVE_NODE_RADIUS_DP = 8f
+// Outer radius: channel ring, a dark gap, then the filter-coloured centre with its number.
+private const val ACTIVE_NODE_RADIUS_DP = 10f
+private const val NODE_RING_WIDTH_DP = 2.5f
+private const val NODE_CENTRE_RADIUS_DP = 6.5f
+// While a filter is open in the editor, every other filter's node and shape is drawn at this
+// opacity, so the one being tuned stands out and the rest still show where they sit.
+private const val DIMMED_FILTER_ALPHA = 0.3f
 private const val NODE_TOUCH_RADIUS_DP = 22f
 private const val TILT_HANDLE_DRAW_RADIUS_DP = 8f
 private const val METER_FLOOR_DB = -50f
@@ -252,6 +259,9 @@ fun PeqGraph(
     activeBank: BmwPeqBank,
     selectedBandId: UUID?,
     modifier: Modifier = Modifier,
+    // The filter open in the editor: it stays bright and every other node and shape dims.
+    // null = none open, nothing dims.
+    emphasisBandId: UUID? = null,
     mode: PeqGraphMode = PeqGraphMode.MAGNITUDE,
     channelDisplay: PeqChannelDisplay = PeqChannelDisplay.BOTH,
     showIndividualFilters: Boolean = true,
@@ -440,6 +450,7 @@ fun PeqGraph(
                 peqState = peqState,
                 activeBank = activeBank,
                 selectedId = selectedBandId,
+                emphasisId = emphasisBandId,
                 channelDisplay = channelDisplay,
                 showIndividualFilters = showIndividualFilters,
                 sampleRate = sampleRate,
@@ -532,7 +543,7 @@ private fun rememberPeqSurfacePaints(): PeqSurfacePaints {
             sumPaintSolid.strokeWidth = 2.2f * density
             sumPaintDashed.color = RightChannelColor
             sumPaintDashed.strokeWidth = 2.2f * density
-            sumPaintDashed.pathEffect = null // R: solid neon green; the paint's name is historical
+            sumPaintDashed.pathEffect = null // R: solid cyan; the paint's name is historical
         }
     }
 }
@@ -608,6 +619,7 @@ private fun staticKeyOf(ctx: PeqDrawContext, w: Int, h: Int): Int {
     k = 31 * k + if (ctx.showIndividualFilters) 1 else 0
     k = 31 * k + if (ctx.showTiltHandles) 1 else 0
     k = 31 * k + (ctx.selectedId?.hashCode() ?: 0)
+    k = 31 * k + (ctx.emphasisId?.hashCode() ?: 0)
     k = 31 * k + (ctx.calloutBandId?.hashCode() ?: 0)
     k = 31 * k + (ctx.highlightId?.hashCode() ?: 0)
     k = 31 * k + ctx.activeBank.ordinal
@@ -778,13 +790,13 @@ private fun drawLegend(
             nc.drawText("MID", g.left + 48f * density, baseline, tinted(p.bankColorMid))
             nc.drawText("HIGH", g.left + 92f * density, baseline, tinted(p.bankColorHigh))
             nc.drawText(
-                "FINAL SUM PHASE (L purple / R green) · compressor not shown (nonlinear)",
+                "FINAL SUM PHASE (L purple / R cyan) · compressor not shown (nonlinear)",
                 g.left + 146f * density, baseline, p.unifiedLegendPaint,
             )
             nc.restore()
         }
         PeqGraphMode.MAGNITUDE -> {
-            // Left: the bank colour key. Right: what the L purple / R green lines show (SUM, or the band).
+            // Left: the bank colour key. Right: what the L purple / R cyan lines show (SUM, or the band).
             var x = g.left
             for ((label, color) in listOf(
                 "PRE EQ" to p.bankColorFull, "LOW" to p.bankColorLow,
@@ -975,7 +987,7 @@ private fun drawHouseCurve(nc: Canvas, ctx: PeqDrawContext) {
 }
 
 /**
- * The tuned curve, L neon purple and R neon green. With Pre EQ selected (or once the graph has gone
+ * The tuned curve, L neon purple and R cyan. With Pre EQ selected (or once the graph has gone
  * idle) it's the full result. With Low, Mid or High in focus it's that band on its own: its branch
  * through the crossover with its EQ, so moving a filter shows straight away what it does to the
  * band. The two crossfade with focus; the full result is never left faint behind the band.
@@ -1212,7 +1224,7 @@ private fun drawFocusedFilterShapes(nc: Canvas, ctx: PeqDrawContext) {
             bypassedShapePaint.color = peqFilterColor(offset + index)
             bypassedShapePaint.strokeWidth = 1.5f * ctx.density
             bypassedShapePaint.pathEffect = DashPathEffect(floatArrayOf(5f * ctx.density, 5f * ctx.density), 0f)
-            bypassedShapePaint.alpha = scaleAlpha(150, ctx.focus)
+            bypassedShapePaint.alpha = scaleAlpha(150, ctx.focus * ctx.emphasis(band))
             nc.drawPath(outline, bypassedShapePaint)
             return@forEachIndexed
         }
@@ -1225,12 +1237,13 @@ private fun drawFocusedFilterShapes(nc: Canvas, ctx: PeqDrawContext) {
 
         val color = peqFilterColor(offset + index)
         val extremeY = g.yForGain(extremeDb).coerceIn(g.top, g.bottom)
+        val fade = ctx.focus * ctx.emphasis(band)
         fill.shader = LinearGradient(
             0f, extremeY, 0f, zeroY,
             intArrayOf(
-                ColorUtils.setAlphaComponent(color, scaleAlpha(150, ctx.focus)),
-                ColorUtils.setAlphaComponent(color, scaleAlpha(70, ctx.focus)),
-                ColorUtils.setAlphaComponent(color, scaleAlpha(10, ctx.focus)),
+                ColorUtils.setAlphaComponent(color, scaleAlpha(150, fade)),
+                ColorUtils.setAlphaComponent(color, scaleAlpha(70, fade)),
+                ColorUtils.setAlphaComponent(color, scaleAlpha(10, fade)),
             ),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP,
@@ -1250,7 +1263,7 @@ private fun drawFocusedFilterShapes(nc: Canvas, ctx: PeqDrawContext) {
             drawing = active
         }
         edge.color = ColorUtils.blendARGB(color, AndroidColor.WHITE, 0.15f)
-        edge.alpha = scaleAlpha(210, ctx.focus)
+        edge.alpha = scaleAlpha(210, fade)
         nc.drawPath(outline, edge)
     }
     nc.restore()
@@ -1307,9 +1320,12 @@ private fun scaleAlpha(base: Int, factor: Float) = (base * factor).roundToInt().
 
 /**
  * The focused bank's numbered nodes, each on its filter (the cap of its shape, or the curve, see
- * [nodeDb]) and in its filter's colour (the same colour as its shape and callout). They fade with
- * focus: while the full curve has focus there are none. Each node's circle is added to [footprint],
- * where the tune drawn over them gets its casing.
+ * [nodeDb]). A node is a ring in its channel's colour (L purple, R cyan, L+R half and half), a dark
+ * gap, and a centre in its filter's own colour (the colour of its shape and callout) holding its
+ * number. Every node is the same size; the selected one gets a white ring outside. While a filter
+ * is open in the editor the others dim ([PeqDrawContext.emphasis]). They fade with focus: while the
+ * full curve has focus there are none. Each node's circle is added to [footprint], where the tune
+ * drawn over them gets its casing.
  */
 private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
     if (ctx.focus <= 0f || !bankAudible(ctx, ctx.activeBank)) return
@@ -1317,17 +1333,15 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
     if (bands.isEmpty()) return
     val g = ctx.geometry
     val p = ctx.paints
-    val gl = ctx.glass
     val d = ctx.density
     // Without the individual filter shapes, a node sits on the curve shown at its frequency.
     val perChannel = nodeCurves(ctx.curves, ctx.activeBank)
     val numberOffset = ctx.bankNumberOffset(ctx.activeBank)
-    val dotAlpha = ctx.focus.coerceIn(0f, 1f)
-    fun withAlpha(a: Int) = scaleAlpha(a, dotAlpha)
+    val radius = ACTIVE_NODE_RADIUS_DP * d
+    val ringWidth = NODE_RING_WIDTH_DP * d
+    val ringRadius = radius - ringWidth / 2f
+    val centreRadius = NODE_CENTRE_RADIUS_DP * d
     bands.forEachIndexed { index, band ->
-        // §3 glass treatment: radial "lit from above" fill, crisp ring + border, a top-left
-        // highlight arc, the R-channel dark ring and a luminance-contrasted number. Every node is
-        // the same size: the selected one only gets a white ring, its number is what matters.
         val channel = channelFor(band, ctx.channelDisplay) ?: return@forEachIndexed
         val color = peqFilterColor(numberOffset + index)
         val x = g.xForFrequency(band.frequency)
@@ -1337,71 +1351,67 @@ private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
         val highlighted = band.uuid == ctx.selectedId ||
             band.uuid == ctx.calloutBandId ||
             band.uuid == ctx.highlightId
-        val radius = ACTIVE_NODE_RADIUS_DP * d
+        val fade = ctx.focus.coerceIn(0f, 1f) * ctx.emphasis(band)
+        fun withAlpha(a: Int) = scaleAlpha(a, fade)
         footprint.addCircle(x, y, radius + 1f * d, Path.Direction.CW)
 
         if (band.uuid == ctx.selectedId && band.enabled) drawBandwidthMarkers(nc, ctx, band, x, y, color)
 
-        if (!band.enabled) {
-            // Bypassed: a hollow, dashed node in its colour (still tappable, so it can be re-enabled).
-            bypassedNodePaint.style = Paint.Style.FILL
-            bypassedNodePaint.pathEffect = null
-            bypassedNodePaint.color = BYPASSED_NODE_FILL
-            bypassedNodePaint.alpha = withAlpha(235)
-            nc.drawCircle(x, y, radius, bypassedNodePaint)
-            bypassedNodePaint.style = Paint.Style.STROKE
-            bypassedNodePaint.strokeWidth = (if (highlighted) 2.5f else 1.75f) * d
-            bypassedNodePaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
-            bypassedNodePaint.color = if (highlighted) AndroidColor.WHITE else color
-            bypassedNodePaint.alpha = withAlpha(230)
-            nc.drawCircle(x, y, radius, bypassedNodePaint)
-            p.nodeTextPaint.color = color
-            p.nodeTextPaint.alpha = withAlpha(230)
-            val bypassBaseline = y - (p.nodeTextPaint.ascent() + p.nodeTextPaint.descent()) / 2
-            nc.drawText((numberOffset + index + 1).toString(), x, bypassBaseline, p.nodeTextPaint)
-            return@forEachIndexed
+        // The dark disc under the ring and centre (also the gap between them).
+        nodeDiscPaint.color = BYPASSED_NODE_FILL
+        nodeDiscPaint.alpha = withAlpha(if (band.enabled) 255 else 235)
+        nc.drawCircle(x, y, radius, nodeDiscPaint)
+
+        // The channel ring. A bypassed filter's is dashed and it has no centre fill: still
+        // tappable, so it can be re-enabled, but plainly not part of what you hear.
+        nodeChannelRingPaint.strokeWidth = ringWidth
+        nodeChannelRingPaint.pathEffect =
+            if (band.enabled) null else DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
+        nodeChannelRingPaint.alpha = 255
+        nodeArcRect.set(x - ringRadius, y - ringRadius, x + ringRadius, y + ringRadius)
+        when (band.channel) {
+            ParametricEqChannel.LEFT -> drawRing(nc, LeftChannelColor, withAlpha(255))
+            ParametricEqChannel.RIGHT -> drawRing(nc, RightChannelColor, withAlpha(255))
+            ParametricEqChannel.LEFT_RIGHT -> {
+                // Left half purple, right half cyan, as on the filter badges.
+                drawRing(nc, LeftChannelColor, withAlpha(255), startDeg = 90f, sweepDeg = 180f)
+                drawRing(nc, RightChannelColor, withAlpha(255), startDeg = 270f, sweepDeg = 180f)
+            }
         }
+        nodeChannelRingPaint.pathEffect = null
 
-        gl.nodeFillPaint.shader = RadialGradient(
-            x, y - 0.16f * radius, radius.coerceAtLeast(1f),
-            ColorUtils.blendARGB(color, AndroidColor.WHITE, 0.30f),
-            color,
-            Shader.TileMode.CLAMP,
-        )
-        gl.nodeFillPaint.alpha = withAlpha(255)
-        nc.drawCircle(x, y, radius, gl.nodeFillPaint)
-        gl.nodeFillPaint.shader = null
-
-        gl.nodeRingPaint.color = ColorUtils.blendARGB(color, AndroidColor.WHITE, 0.45f)
-        gl.nodeRingPaint.alpha = withAlpha(200)
-        nc.drawCircle(x, y, radius, gl.nodeRingPaint)
-        gl.nodeBorderPaint.color = ColorUtils.blendARGB(color, AndroidColor.BLACK, 0.35f)
-        gl.nodeBorderPaint.alpha = withAlpha(220)
-        nc.drawCircle(x, y, radius, gl.nodeBorderPaint)
-
-        gl.nodeHighlightArcPaint.alpha = withAlpha(150)
-        nodeArcRect.set(x - radius * 0.62f, y - radius * 0.72f, x + radius * 0.62f, y + radius * 0.44f)
-        nc.drawArc(nodeArcRect, 200f, 70f, false, gl.nodeHighlightArcPaint)
-
-        if (band.channel == ParametricEqChannel.RIGHT) {
-            p.nodeRingPaint.alpha = withAlpha(255)
-            nc.drawCircle(x, y, radius, p.nodeRingPaint)
-        }
         if (highlighted) {
             selectedNodeRingPaint.strokeWidth = 2f * d
             selectedNodeRingPaint.alpha = withAlpha(255)
-            nc.drawCircle(x, y, radius - 1f * d, selectedNodeRingPaint)
+            nc.drawCircle(x, y, radius + 2.5f * d, selectedNodeRingPaint)
         }
 
-        p.nodeTextPaint.color =
-            if (ColorUtils.calculateLuminance(color) > 0.5) AndroidColor.BLACK else AndroidColor.WHITE
-        p.nodeTextPaint.alpha = withAlpha(255)
+        val number = (numberOffset + index + 1).toString()
+        if (band.enabled) {
+            nodeDiscPaint.color = color
+            nodeDiscPaint.alpha = withAlpha(255)
+            nc.drawCircle(x, y, centreRadius, nodeDiscPaint)
+            p.nodeTextPaint.color =
+                if (ColorUtils.calculateLuminance(color) > 0.5) AndroidColor.BLACK else AndroidColor.WHITE
+            p.nodeTextPaint.alpha = withAlpha(255)
+        } else {
+            p.nodeTextPaint.color = color
+            p.nodeTextPaint.alpha = withAlpha(230)
+        }
         val baseline = y - (p.nodeTextPaint.ascent() + p.nodeTextPaint.descent()) / 2
-        nc.drawText((numberOffset + index + 1).toString(), x, baseline, p.nodeTextPaint)
+        nc.drawText(number, x, baseline, p.nodeTextPaint)
     }
 }
 
-private val bypassedNodePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+/** One channel colour around [nodeArcRect]: the whole ring, or a [sweepDeg] arc of it. */
+private fun drawRing(nc: Canvas, color: Int, alpha: Int, startDeg: Float = 0f, sweepDeg: Float = 360f) {
+    nodeChannelRingPaint.color = color
+    nodeChannelRingPaint.alpha = alpha
+    nc.drawArc(nodeArcRect, startDeg, sweepDeg, false, nodeChannelRingPaint)
+}
+
+private val nodeDiscPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+private val nodeChannelRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 private val selectedNodeRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.STROKE
     color = AndroidColor.WHITE
@@ -1451,7 +1461,7 @@ private fun drawBandwidthMarkers(nc: Canvas, ctx: PeqDrawContext, band: Parametr
     }
 }
 
-// Scratch rect for the node highlight arc (single-threaded draw; never escapes a frame).
+// Scratch rect for a node's channel ring (single-threaded draw; never escapes a frame).
 private val nodeArcRect = android.graphics.RectF()
 
 /** Read-only tilt markers — pivot diamond (frequency) + amount circle. */
@@ -1645,7 +1655,7 @@ private fun PeqGraphOptionsButton(
             interactionSource = interactionSource,
             modifier = Modifier.bmwFocusRing(interactionSource),
         ) {
-            // material-icons isn't on the classpath here (see PeqBandList) — glyph it.
+            // material-icons isn't on the classpath here — glyph it.
             Text("⋮", fontSize = 20.sp, color = Color(0xFFB0B2BA))
         }
         GlassMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -1704,6 +1714,7 @@ private class PeqDrawContext(
     peqState: BmwPeqState,
     val activeBank: BmwPeqBank,
     val selectedId: UUID?,
+    val emphasisId: UUID? = null,
     val channelDisplay: PeqChannelDisplay,
     val showIndividualFilters: Boolean,
     val sampleRate: Double,
@@ -1739,6 +1750,10 @@ private class PeqDrawContext(
         BmwPeqBank.MID -> fullBands.size + lowBands.size
         BmwPeqBank.HIGH -> fullBands.size + lowBands.size + midBands.size
     }
+
+    /** 1 for the filter open in the editor (or for every filter while none is), else dimmed. */
+    fun emphasis(band: ParametricEqBand): Float =
+        if (emphasisId == null || band.uuid == emphasisId) 1f else DIMMED_FILTER_ALPHA
 
     fun bandsOf(bank: BmwPeqBank): List<ParametricEqBand> = when (bank) {
         BmwPeqBank.FULL -> fullBands
@@ -1850,8 +1865,8 @@ private class PeqResponseModel {
 }
 
 /**
- * Extra paints for the 10c-ii visual pass (`ANALYZER_VISUAL_SPEC.md` §1–5, §7) — constructed
- * once per composition, reused every frame. No blur: it's drawn in software on Android.
+ * Extra paints for the band areas, filter shapes, house curve, grid and vignette, constructed
+ * once per composition and reused every frame. No blur: it's drawn in software on Android.
  */
 private class PeqGlassPaints(density: Float) {
     // Band areas: a wash under each band's curve (shader set per band) and its thin outline.
@@ -1885,24 +1900,6 @@ private class PeqGlassPaints(density: Float) {
         strokeWidth = density
         color = AndroidColor.rgb(92, 96, 106)
     }
-
-    // §3: glass node treatment.
-    val nodeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    val nodeRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.2f * density
-    }
-    val nodeBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-    }
-    val nodeHighlightArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.4f * density
-        strokeCap = Paint.Cap.ROUND
-        color = AndroidColor.argb(150, 255, 255, 255)
-    }
-
 
     // Corner vignette; shader rebuilt when the plot rect changes.
     val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }

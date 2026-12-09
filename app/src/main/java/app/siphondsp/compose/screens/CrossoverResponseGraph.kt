@@ -78,7 +78,7 @@ import kotlin.math.roundToInt
  *
  * - **Curves:** computed in a `remember` keyed on the DSP values, not on every spectrum frame
  *   (they don't depend on the spectrum). In the magnitude modes each branch is a soft wash under
- *   its curve, and the sum is drawn per channel, L neon purple and R neon green, plain and sharp
+ *   its curve, and the sum is drawn per channel, L neon purple and R cyan, plain and sharp
  *   (never averaged: the L/R difference is what the view is for). Phase and group delay draw
  *   lines only.
  * - **Markers:** a faint solid line at each crossover frequency.
@@ -283,7 +283,7 @@ fun CrossoverResponseGraph(
             color = highArgb
         }
     }
-    // The sum per channel (every mode): L neon purple, R neon green, plain sharp lines.
+    // The sum per channel (every mode): L neon purple, R cyan, plain sharp lines.
     val leftPaint = remember(density) { channelCurvePaint(density, LeftChannelColor) }
     val rightPaint = remember(density) { channelCurvePaint(density, RightChannelColor) }
     // Band areas: a wash under each branch curve (shader set per band) and its outline.
@@ -670,7 +670,7 @@ private fun drawResponse(
             if (i == 0) moveTo(x, y) else lineTo(x, y)
         }
     }
-    // Magnitude modes: the sum per channel, L purple / R green. The branches
+    // Magnitude modes: the sum per channel, L purple / R cyan. The branches
     // are drawn by drawBandAreas, so no branch lines here.
     fun strokeChannelSums() {
         val leftSum = morph.shown[MagnitudeMorph.SUM_L]
