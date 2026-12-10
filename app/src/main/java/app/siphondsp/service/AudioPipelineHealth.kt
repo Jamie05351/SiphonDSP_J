@@ -66,7 +66,11 @@ internal object AudioPipelineHealth {
 
         val readReady = s.generatorActive || s.lastRead >= baseline
         val progressed = readReady && s.lastProcess >= baseline && s.lastWrite >= baseline
-        val endpointsReady = (s.generatorActive || s.recorderRecording) && s.trackPlaying
+        // The track only plays once the first block of a stream is ready (see the service's
+        // startPrimedTrack): until something is written, a track not playing yet is waiting on the
+        // read, and a stall there is reported as the read's.
+        val trackReady = s.trackPlaying || s.lastWrite < baseline
+        val endpointsReady = (s.generatorActive || s.recorderRecording) && trackReady
         if (inGrace && (!progressed || !endpointsReady))
             return result(State.STARTING, "waiting for first complete audio flow")
         if (!endpointsReady) return result(State.STALLED, "recorder not recording or track not playing")
