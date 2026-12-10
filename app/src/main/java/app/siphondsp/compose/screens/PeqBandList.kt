@@ -1,88 +1,105 @@
 package app.siphondsp.compose.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.siphondsp.compose.controls.bmwFocusRing
 import app.siphondsp.compose.state.PeqStateHolder
 import app.siphondsp.model.BmwPeqState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import app.siphondsp.compose.controls.bmwFocusRing
 import app.siphondsp.model.ParametricEqBand
 import app.siphondsp.model.ParametricEqChannel
-import java.util.Locale
 
 /**
- * The filters page: every filter in the selected bank at a glance, read only, in frequency order
- * (left to right on the graph). Each row is the filter's colour bar and number, then its type, frequency, gain (boosts red, cuts lime), Q and channel. Tuning is on
- * the graph page: tapping a row opens that filter there ([onOpen]). Two columns where the page is
- * wide enough, so a full bank fits without scrolling.
+ * One aligned line per filter, within the viewport; only additional lines scroll. The values are
+ * plain boxes (tap one for exact entry) and the channel is a solid tile in its colour. When the
+ * page is wide enough, two filters share a line (1|2, 3|4, ...), each half with its own header.
  */
 @Composable
 fun PeqBandList(
     holder: PeqStateHolder,
-    onOpen: (ParametricEqBand) -> Unit,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val bands = holder.visibleBands
-    val offset = holder.filterNumberOffset
-    // Numbers stay the graph's (bank order); only the listing is by frequency.
-    val rows = bands.mapIndexed { index, band -> offset + index + 1 to band }
-        .sortedWith(compareBy({ it.second.frequency }, { it.first }))
-    BoxWithConstraints(modifier.fillMaxSize().testTag("peq-filter-table")) {
-        // Two columns on the head unit (a full bank of 16 fits); one on a phone in landscape.
-        val columns = if (maxWidth >= 1000.dp) 2 else 1
-        // Below this a row shows its type short (PK, LS, HS, NO) instead of in full.
-        val compact = (maxWidth - 10.dp * (columns - 1)) / columns < 480.dp
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ListHeader(bands.size, compact)
-            if (rows.isEmpty()) {
-                Text("No filters in this bank. Add one with + Add on the graph page.",
-                    color = PeqMutedText, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp))
+    BoxWithConstraints(modifier.fillMaxWidth().testTag("peq-filter-table")) {
+        val columns = if (maxWidth >= TwoColumnMinWidth) 2 else 1
+        val columnWidth = (maxWidth - ColumnGap * (columns - 1)) / columns
+        val compact = columnWidth < 480.dp
+        val spec = BandRowSpec(
+            compact = compact,
+            numberWidth = if (compact) 20.dp else 24.dp,
+            buttonWidth = if (compact) 36.dp else 44.dp,
+            parameterGap = if (columnWidth >= 900.dp) 20.dp else 8.dp,
+            fontSize = if (compact) 14.sp else if (columnWidth < 900.dp) 16.sp else 20.sp,
+            parameterWeights = if (compact) listOf(1f, 1f, 1f) else listOf(1.15f, 1f, .85f),
+        )
+        val lines = bands.indices.chunked(columns)
+        LaunchedEffect(holder.selectedScope, holder.selectedUuid, columns) {
+            val selected = bands.indexOfFirst { it.uuid == holder.selectedUuid }
+            if (selected < 0) return@LaunchedEffect
+            val line = selected / columns
+            val key = lineKey(bands, lines[line])
+            val layout = listState.layoutInfo
+            val row = layout.visibleItemsInfo.firstOrNull { it.key == key }
+            if (row == null) {
+                listState.animateScrollToItem(line)
+            } else if (row.offset < layout.viewportStartOffset) {
+                listState.animateScrollBy((row.offset - layout.viewportStartOffset).toFloat())
+            } else if (row.offset + row.size > layout.viewportEndOffset) {
+                listState.animateScrollBy((row.offset + row.size - layout.viewportEndOffset).toFloat())
             }
-            Row(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Column by column (down the first, then the second), so frequency reads in order.
-                val perColumn = (rows.size + columns - 1) / columns
-                repeat(columns) { column ->
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        rows.drop(column * perColumn).take(perColumn).forEach { (number, band) ->
-                            FilterRow(number, band, band.uuid == holder.selectedUuid, compact) { onOpen(band) }
-                        }
+        }
+        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+            Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
+                repeat(columns) { BandHeader(spec, Modifier.weight(1f)) }
+            }
+            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                items(lines, key = { line -> lineKey(bands, line) }) { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
+                        line.forEach { index -> BandRow(holder, index, bands[index], spec, Modifier.weight(1f)) }
+                        // An odd last filter keeps its half width.
+                        repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (bands.size < BmwPeqState.MAX_BANDS) {
+                    item(key = "add-filter") {
+                        PeqActionButton("+ Add filter", holder::addBand, Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -90,68 +107,96 @@ fun PeqBandList(
     }
 }
 
-/** The count and a key to the colours: channel squares, boost / cut. */
-@Composable
-private fun ListHeader(count: Int, compact: Boolean) {
-    Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("$count/${BmwPeqState.MAX_BANDS} FILTERS", color = PeqControlText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        if (!compact) Text("by frequency · tap one to open it on the graph", color = PeqMutedText, fontSize = 13.sp, maxLines = 1)
-        Spacer(Modifier.weight(1f))
-        ChannelSquare(ParametricEqChannel.LEFT, size = 24.dp)
-        ChannelSquare(ParametricEqChannel.RIGHT, size = 24.dp)
-        ChannelSquare(ParametricEqChannel.LEFT_RIGHT, size = 24.dp)
-        Text("boost", color = PeqBoostColour, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Text("cut", color = PeqCutColour, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    }
-}
+/** Two filters share a line from this width: each half still has room for its values. */
+private val TwoColumnMinWidth = 1000.dp
+private val ColumnGap = 24.dp
+
+private fun lineKey(bands: List<ParametricEqBand>, line: List<Int>) =
+    line.joinToString("|") { bands[it].uuid.toString() }
+
+private class BandRowSpec(
+    val compact: Boolean,
+    val numberWidth: Dp,
+    val buttonWidth: Dp,
+    val parameterGap: Dp,
+    val fontSize: TextUnit,
+    val parameterWeights: List<Float>,
+)
 
 @Composable
-private fun FilterRow(number: Int, band: ParametricEqBand, selected: Boolean, compact: Boolean, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        Modifier.fillMaxWidth().height(40.dp)
-            // A bypassed filter's row is dimmed, as its chip and graph node are.
-            .alpha(if (band.enabled) 1f else .5f)
-            .clip(shape)
-            .background(PeqPanelFill)
-            .then(if (selected) Modifier.border(BorderStroke(1.5.dp, Color(peqFilterColor(number - 1))), shape) else Modifier)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-            .bmwFocusRing(source)
-            .testTag("peq-filter-row-$number")
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Filter $number, ${band.filterType.displayName}, ${band.channel.displayLabel}, " +
-                    "${formatPeqValue(band.frequency)} hertz, ${formatPeqValue(band.gain)} dB, Q ${formatPeqValue(band.q)}" +
-                    if (band.enabled) "" else ", bypassed"
-            }
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
-    ) {
-        // The filter's colour bar and number, as on its chip.
-        Box(Modifier.width(4.dp).fillMaxHeight(.62f).clip(RoundedCornerShape(2.dp)).background(Color(peqFilterColor(number - 1))))
-        Text("%02d".format(Locale.ROOT, number), color = PeqControlText, fontSize = 17.sp,
-            fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1)
-        // The type in words (short where the row is narrow): no shape icons. A bypassed filter
-        // says so on its own line underneath, so "off" is never the part that gets cut short.
-        Column(Modifier.width(if (compact) 44.dp else 92.dp)) {
-            Text(if (compact) band.filterType.displayLabel else band.filterType.displayName,
-                color = PeqMutedText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            if (!band.enabled) {
-                Text("OFF", color = PeqMutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    lineHeight = 11.sp, maxLines = 1)
+private fun BandHeader(spec: BandRowSpec, modifier: Modifier) {
+    Row(modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        TableHeading("#", Modifier.width(spec.numberWidth))
+        TableHeading("CH", Modifier.width(spec.buttonWidth))
+        TableHeading("TYPE", Modifier.width(spec.buttonWidth))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(spec.parameterGap)) {
+            listOf(if (spec.compact) "Hz" else "FREQUENCY", if (spec.compact) "dB" else "GAIN", "Q").forEachIndexed { i, label ->
+                TableHeading(label, Modifier.weight(spec.parameterWeights[i]))
             }
         }
-        Text("${formatPeqValue(band.frequency)} Hz", color = PeqControlText, fontSize = 17.sp,
-            fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1.15f))
-        Text("${signedGain(band.gain)} dB", color = peqGainColour(band.gain), fontSize = 17.sp,
-            fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-        Text("Q ${formatPeqValue(band.q)}", color = PeqControlText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            modifier = Modifier.weight(.8f))
-        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { ChannelSquare(band.channel) }
+        TableHeading("", Modifier.width(spec.buttonWidth))
     }
 }
 
-private fun signedGain(value: Double): String = (if (value > 0) "+" else "") + formatPeqValue(value)
+@Composable
+private fun BandRow(holder: PeqStateHolder, index: Int, band: ParametricEqBand, spec: BandRowSpec, modifier: Modifier) {
+    val actions = rememberPeqFilterActions(holder, index)
+    val number = holder.filterNumberOffset + index + 1
+    // A bypassed filter's row is dimmed, as its chip and graph node are.
+    Row(modifier.alpha(if (band.enabled) 1f else .5f)
+        .background(if (band.uuid == holder.selectedUuid) PeqPanelFill else Color.Transparent)
+        .padding(vertical = 6.dp).testTag("peq-filter-row-$number"),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("$number", color = Color(peqFilterColor(number - 1)),
+            textAlign = TextAlign.Center, modifier = Modifier.width(spec.numberWidth))
+        ChannelTile(band.channel, actions::channel, Modifier.width(spec.buttonWidth))
+        PeqActionButton(band.filterType.displayLabel, actions::type, Modifier.width(spec.buttonWidth), contentPadding = 2.dp)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(spec.parameterGap)) {
+            val frequency = if (spec.compact && band.frequency >= 1000.0) "${formatPeqValue(band.frequency / 1000.0)}k"
+                else formatPeqValue(band.frequency)
+            PeqNumericControl("Filter $number frequency", if (spec.compact) frequency else "$frequency Hz",
+                actions::frequency, actions::stepFrequency, actions::commit, Modifier.weight(spec.parameterWeights[0]),
+                showSteppers = false, valueFontSize = spec.fontSize)
+            PeqNumericControl("Filter $number gain", formatPeqValue(band.gain) + if (spec.compact) "" else " dB",
+                actions::gain, actions::stepGain, actions::commit, Modifier.weight(spec.parameterWeights[1]),
+                showSteppers = false, valueFontSize = spec.fontSize)
+            PeqNumericControl("Filter $number Q", formatPeqValue(band.q),
+                actions::q, actions::stepQ, actions::commit, Modifier.weight(spec.parameterWeights[2]),
+                showSteppers = false, valueFontSize = spec.fontSize)
+        }
+        PeqActionButton("×", { holder.deleteBand(index) }, Modifier.width(spec.buttonWidth), contentPadding = 2.dp)
+    }
+}
+
+/**
+ * The channel button: a solid tile in the channel's colour (L purple, R green, L+R split between
+ * the two), its letter in black. Tapping cycles the channel, as before.
+ */
+@Composable
+private fun ChannelTile(channel: ParametricEqChannel, onClick: () -> Unit, modifier: Modifier) {
+    val left = Color(LeftChannelColor)
+    val right = Color(RightChannelColor)
+    val fill = when (channel) {
+        ParametricEqChannel.LEFT -> SolidColor(left)
+        ParametricEqChannel.RIGHT -> SolidColor(right)
+        ParametricEqChannel.LEFT_RIGHT -> Brush.horizontalGradient(0f to left, .5f to left, .5f to right, 1f to right)
+    }
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier.height(44.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(fill)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .bmwFocusRing(interaction),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(channel.displayLabel, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun TableHeading(label: String, modifier: Modifier) {
+    Text(label, color = PeqMutedText, fontSize = 12.sp, maxLines = 1,
+        textAlign = TextAlign.Center, modifier = modifier)
+}
