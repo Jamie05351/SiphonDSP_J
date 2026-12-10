@@ -1118,6 +1118,9 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             val refusedGuard = RefusedBufferGuard()
             // Why the next stream start happens, for the stream-start log (Native DSP Truth).
             var startReason = "service start"
+            // The stream start below was announced and its track isn't playing yet: a read that
+            // fails or comes back empty before the first block doesn't announce it again.
+            var streamStartAnnounced = false
 
             while (!isProcessorDisposing && !isServiceDisposing) {
                 if (diagnostics?.isFinished == true) diagnostics = null
@@ -1137,6 +1140,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         lastRecreationAt = SystemClock.elapsedRealtime()
                         recreationPackages = emptySet()
                         startReason = "rebuild: $recreationReason"
+                        streamStartAnnounced = false
                         safeStop(recorder)
                         safeStop(track)
                         track?.flush()
@@ -1223,17 +1227,11 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                     if(currentRecorder.recordingState == AudioRecord.RECORDSTATE_STOPPED)
                         currentRecorder.startRecording()
                     diagnostics?.recordRecorderStarted(currentRecorder.recordingState)
-                    if(currentTrack.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                        currentTrack.play()
-                        primeTrack = true
-                    }
-                    diagnostics?.recordTrackStarted(currentTrack.playState)
+                    // Not played yet: the track starts once the first block is ready (see below).
+                    primeTrack = currentTrack.playState != AudioTrack.PLAYSTATE_PLAYING
                 }
-                // The loop writes one block per block read, so the track only ever holds what it's
-                // given: a larger buffer alone stays near empty. One block of silence on each start
-                // keeps a block in hand from then on, the slack a late process() draws on instead of
-                // underrunning (see TRACK_BUFFER_BLOCKS). The track has room, so this doesn't block.
-                if (primeTrack) {
+                if (primeTrack && !streamStartAnnounced) {
+                    streamStartAnnounced = true
                     // The track just (re)started: a new stream. Start the DSP chain from silence
                     // rather than whatever the last stream left in its filters, delays, limiters
                     // and convolver, fading the output in over 50 ms -- except while measuring
@@ -1244,7 +1242,6 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         SystemClock.elapsedRealtime(),
                     )
                     startReason = "track restart"
-                    writeFully(currentTrack, silence, bufferSizeBytes, bytesPerSample, diagnostics)
                 }
 
                 // The measurement generator fully replaces whatever's captured (see
@@ -1377,6 +1374,10 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                     diagnostics?.recordFloatOutput(audioFloats, processCount)
                     if (spectrum) SpectrumEngine.publishWet(audioFloats, sampleRate)
                 }
+                if (primeTrack) {
+                    startPrimedTrack(currentTrack, silence, bufferSizeBytes, bytesPerSample, diagnostics)
+                    streamStartAnnounced = false
+                }
                 writeFully(currentTrack, audio, processCount * bytesPerSample, bytesPerSample, diagnostics)
             }
         }
@@ -1427,6 +1428,35 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
      * (or the pipeline is being stopped or recreated). AudioTrack advances the position as it
      * goes; it's left cleared for the next block.
      */
+    /**
+     * Starts a (re)started track with a block in hand. The loop writes one block per block read, so
+     * the track only ever holds what it's given: a larger buffer alone stays near empty. Here a block
+     * of silence goes in, then play(), and the caller writes the first processed block straight
+     * after: two blocks queued, so one is always slack a late process() draws on instead of
+     * underrunning (see TRACK_BUFFER_BLOCKS).
+     *
+     * This waits for the first captured block. Playing (and priming) as soon as the stream started
+     * let the silence run out while the first read was still filling -- a block of capture plus the
+     * capture's own start-up delay plus the first process() -- so every start began with an
+     * underrun, and the slack it was meant to give was gone from then on. The silence goes in
+     * before play() so the track never starts empty; one block fits even a stopped track, so the
+     * write doesn't block.
+     */
+    private fun startPrimedTrack(
+        track: AudioTrack,
+        silence: ByteBuffer,
+        blockBytes: Int,
+        bytesPerSample: Int,
+        diagnostics: StartupAudioDiagnostics?,
+    ) {
+        writeFully(track, silence, blockBytes, bytesPerSample, diagnostics)
+        synchronized(recorderLifecycleLock) {
+            if (isProcessorDisposing || isServiceDisposing || recreateRecorderRequested) return
+            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+            diagnostics?.recordTrackStarted(track.playState)
+        }
+    }
+
     private fun writeFully(
         track: AudioTrack,
         buffer: ByteBuffer,
