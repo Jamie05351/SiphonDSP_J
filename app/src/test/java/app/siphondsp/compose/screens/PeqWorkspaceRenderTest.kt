@@ -355,7 +355,8 @@ class PeqWorkspaceRenderTest {
         graphRightButton().performClick().assertIsSelected()
         assertEquals(PeqChannelDisplay.RIGHT, PeqGraphPreferences(controller.get()).channelDisplay)
         swipeToFilters()
-        compose.onNodeWithText("FREQUENCY").assertIsDisplayed()
+        // Each half of the two-filter lines has its own header.
+        compose.onAllNodesWithText("FREQUENCY")[0].assertIsDisplayed()
         compose.onNodeWithText("648 Hz").assertIsDisplayed()
         saveRender("filters")
         swipeToGraph()

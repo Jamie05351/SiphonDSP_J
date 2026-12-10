@@ -1424,11 +1424,6 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
     }
 
     /**
-     * Writes [lengthBytes] of [buffer] from position 0, blocking until the track took all of it
-     * (or the pipeline is being stopped or recreated). AudioTrack advances the position as it
-     * goes; it's left cleared for the next block.
-     */
-    /**
      * Starts a (re)started track with a block in hand. The loop writes one block per block read, so
      * the track only ever holds what it's given: a larger buffer alone stays near empty. Here a block
      * of silence goes in, then play(), and the caller writes the first processed block straight
@@ -1457,6 +1452,11 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         }
     }
 
+    /**
+     * Writes [lengthBytes] of [buffer] from position 0, blocking until the track took all of it
+     * (or the pipeline is being stopped or recreated). AudioTrack advances the position as it
+     * goes; it's left cleared for the next block.
+     */
     private fun writeFully(
         track: AudioTrack,
         buffer: ByteBuffer,

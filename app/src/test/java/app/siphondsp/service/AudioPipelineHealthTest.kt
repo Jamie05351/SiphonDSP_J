@@ -98,6 +98,17 @@ class AudioPipelineHealthTest {
         assertState(State.STALLED, flowing().copy(trackPlaying = false))
     }
 
+    @Test fun aTrackWaitingForItsFirstBlockIsNotTheStall() {
+        // Nothing written since the stream started: the track waits for the first block, so a
+        // stalled first read is reported as the read's, not the track's.
+        val waiting = flowing().copy(trackPlaying = false, lastRead = -1, lastProcess = -1, lastWrite = -1)
+        assertEquals("read flow stale", AudioPipelineHealth.evaluate(waiting).reason)
+        assertState(State.STARTING, waiting.copy(now = 5_000))
+        // Once it has been written to, a track that isn't playing is a stall again.
+        assertEquals("recorder not recording or track not playing",
+            AudioPipelineHealth.evaluate(flowing().copy(trackPlaying = false)).reason)
+    }
+
     @Test fun recoveryRequiresFreshFlowFromReplacementObjects() {
         val recovered = flowing().copy(startedAt = 20_000)
         assertState(State.STARTING, recovered)

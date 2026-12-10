@@ -64,7 +64,7 @@ fun PeqBandList(
         val spec = BandRowSpec(
             compact = compact,
             numberWidth = if (compact) 20.dp else 24.dp,
-            buttonWidth = if (compact) 36.dp else 44.dp,
+            buttonWidth = if (compact) 32.dp else 44.dp,
             parameterGap = if (columnWidth >= 900.dp) 20.dp else 8.dp,
             fontSize = if (compact) 14.sp else if (columnWidth < 900.dp) 16.sp else 20.sp,
             parameterWeights = if (compact) listOf(1f, 1f, 1f) else listOf(1.15f, 1f, .85f),
