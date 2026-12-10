@@ -307,6 +307,8 @@ internal fun PeqNumericControl(
     accent: Color = rangeColor,
     /** The workspaces' look (value box, then a −|+ pill). Off: the table's compact − value + row. */
     pill: Boolean = false,
+    /** The −|+ pill's fill (the pill look only). */
+    stepFill: Color = PeqControlFill,
 ) {
     if (!pill) {
         CompactNumericControl(label, value, onValueClick, onStep, onCommit, modifier, showSteppers, stepWidth,
@@ -369,7 +371,7 @@ internal fun PeqNumericControl(
             }
         }
         if (showSteppers) Row(
-            Modifier.width(stepWidth * 2 + 1.5.dp).fillMaxHeight().clip(shape).background(PeqControlFill),
+            Modifier.width(stepWidth * 2 + 1.5.dp).fillMaxHeight().clip(shape).background(stepFill),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HoldStepHalf(
