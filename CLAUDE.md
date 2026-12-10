@@ -14,6 +14,8 @@ target) and on **phones in landscape**. It is **landscape only**.
 
 ## Pull requests: don't watch them
 
+- **Open the PR without asking.** When work goes on a new branch that's meant to be built,
+  push it and open its PR straight away; don't ask first.
 - **Never stay subscribed to a PR.** Opening a PR from a cloud session subscribes the session
   automatically, but a few seconds late, so an unsubscribe sent right after creating the PR can
   land first and be undone. Wait for the `subscription.created` event, then unsubscribe.
