@@ -39,10 +39,15 @@ class AudioPolicyServiceDumpProvider : ISessionDumpProvider {
             stateGroups = 1
         }
 
+        // Apps whose own streams opt out of capture (see streamBlocksCapture), by uid.
+        val streamOptOutUids = linkedSetOf<Int>()
+
         matches.forEach next@ {
             try {
                 val sid = it.groups[1]?.value?.toInt()
                 val uid = it.groups[2]?.value?.toInt()
+                // Checked on every port, Inactive too: a paused player's opt-out still holds when it resumes.
+                if (stateGroups > 0 && uid != null && streamBlocksCapture(it.groups[6]?.value)) streamOptOutUids += uid
                 // The API 33+ line also carries the port's state: a paused or stopped player's port
                 // stays listed, Inactive, and must not count as playing.
                 if (stateGroups > 0 && !isPortActive(it.groups[3]?.value)) {
@@ -78,6 +83,17 @@ class AudioPolicyServiceDumpProvider : ISessionDumpProvider {
             }
         }
 
+        // A stream's own opt-out outranks the app-wide entry above, which only reflects the manifest:
+        // an app can allow capture there and still mark each player it creates as not capturable.
+        streamOptOutUids.forEach { uid ->
+            val pkg = context.getPackageNameFromUid(uid) ?: return@forEach
+            if (pkg == context.packageName) return@forEach
+            if (captureAllowLog[pkg] != false && isRootless()) {
+                Timber.v("Playback capture restricted by $pkg's own stream (no media projection)")
+            }
+            captureAllowLog[pkg] = false
+        }
+
         Timber.d("Dump processed")
         return AudioPolicyServiceDump(sessions, captureAllowLog)
     }
@@ -100,7 +116,21 @@ class AudioPolicyServiceDumpProvider : ISessionDumpProvider {
         // API 33+: "Session ID: 87649; uid 10473; State: Inactive", then the attributes. The state
         // is optional, for builds that leave it out.
         internal val SESSION_REGEX_33 =
-            """Session ID:\s*(\d+);\s*uid \s*(\d+);(?:\s*State:\s*(\w+))?[\S\s]*?Attributes:[\S\s]*?Content type:\s*(\w+)\s*Usage:\s*(\w+)""".toRegex()
+            """Session ID:\s*(\d+);\s*uid \s*(\d+);(?:\s*State:\s*(\w+))?[\S\s]*?Attributes:[\S\s]*?Content type:\s*(\w+)\s*Usage:\s*(\w+)(?:\s*Source:\s*\w+)?(?:\s*Flags:\s*0x([0-9a-fA-F]+))?""".toRegex()
+
+        /** AUDIO_FLAG_NO_MEDIA_PROJECTION: the stream may not be captured by apps (playback capture). */
+        private const val AUDIO_FLAG_NO_MEDIA_PROJECTION = 0x400
+
+        /**
+         * Whether a port's attribute flags (hex, group 6 of [SESSION_REGEX_33]) say its stream
+         * opts out of playback capture: AAudio's or AudioAttributes' ALLOW_CAPTURE_BY_SYSTEM or
+         * ALLOW_CAPTURE_BY_NONE. Such a stream is never routed to the capture, so muting it only
+         * silences it. Spotify's AAudio player does this (flags 0x600) since late 2026.
+         */
+        internal fun streamBlocksCapture(flagsHex: String?): Boolean {
+            val flags = flagsHex?.toIntOrNull(16) ?: return false
+            return flags and AUDIO_FLAG_NO_MEDIA_PROJECTION != 0
+        }
 
         /** A port is playing unless the dump says it's Inactive; no state at all keeps the old behaviour. */
         internal fun isPortActive(state: String?): Boolean = !state.equals("Inactive", ignoreCase = true)

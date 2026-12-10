@@ -51,4 +51,30 @@ class AudioPolicyServiceDumpProviderStateTest {
         assertTrue(AudioPolicyServiceDumpProvider.isPortActive(match.groups[3]?.value))
         assertEquals("AUDIO_USAGE_MEDIA", match.groupValues[5])
     }
+
+    @Test fun readsEachPortsAttributeFlags() {
+        assertEquals(listOf("1c00", "a00"), matches.map { it.groupValues[6] })
+    }
+
+    @Test fun aStreamThatOptsOutOfCaptureIsSeen() {
+        // Spotify's AAudio player since late 2026: DEEP_BUFFER | NO_MEDIA_PROJECTION.
+        val spotify = """
+          1. Port ID: 63562; Session ID: 95065; uid 10475; State: Active
+             AUDIO_FORMAT_PCM_FLOAT; 44100; Channel mask: 0x3
+             Attributes: { Content type: AUDIO_CONTENT_TYPE_MUSIC Usage: AUDIO_USAGE_MEDIA Source: AUDIO_SOURCE_DEFAULT Flags: 0x600 Tags:  }
+        """.trimIndent()
+        val match = AudioPolicyServiceDumpProvider.SESSION_REGEX_33.find(spotify)!!
+        assertEquals("600", match.groupValues[6])
+        assertTrue(AudioPolicyServiceDumpProvider.streamBlocksCapture(match.groups[6]?.value))
+    }
+
+    @Test fun onlyTheNoMediaProjectionFlagBlocksCapture() {
+        // The older Spotify AudioTrack (DEEP_BUFFER | MUTE_HAPTIC) was captured.
+        assertFalse(AudioPolicyServiceDumpProvider.streamBlocksCapture("a00"))
+        assertFalse(AudioPolicyServiceDumpProvider.streamBlocksCapture("0"))
+        assertFalse(AudioPolicyServiceDumpProvider.streamBlocksCapture(null))
+        assertFalse(AudioPolicyServiceDumpProvider.streamBlocksCapture("zz"))
+        assertTrue(AudioPolicyServiceDumpProvider.streamBlocksCapture("400"))
+        assertTrue(AudioPolicyServiceDumpProvider.streamBlocksCapture("1c00"))
+    }
 }
