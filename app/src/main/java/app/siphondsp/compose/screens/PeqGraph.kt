@@ -395,7 +395,8 @@ fun PeqGraph(
                         val right = size.width - plotPadRight.toPx()
                         val bottom = size.height - PlotPadBottom.toPx()
                         if (right <= left || bottom <= top) return@detectTapGestures
-                        val geometry = model.geometry(left, right, top, bottom, maxFrequency, GraphDbRangeState.read(rangeContext))
+                        // The window on screen: the drawn one when it was slid onto the house curve.
+                        val geometry = model.drawnGeometry(left, right, top, bottom, maxFrequency, GraphDbRangeState.read(rangeContext))
                         val hit = hitTestFocusedBank(
                             offset, geometry, model.curves, peqState, activeBank, channelDisplay, maxFrequency, density,
                             model, showIndividualFilters, sampleRate,
@@ -427,8 +428,12 @@ fun PeqGraph(
             val right = size.width - plotPadRight.toPx()
             val bottom = size.height - PlotPadBottom.toPx()
             if (right <= left || bottom <= top) return@ComposeCanvas
-            val geometry = model.geometry(left, right, top, bottom, maxFrequency, GraphDbRangeState.read(rangeContext))
             val house = houseCurve?.let { model.houseOverlay(it, channelDisplay) }
+            // Centred on the house curve when it's shown on the gain plot and the option is on.
+            val centreOn = house.takeIf {
+                showHouseCurve && mode == PeqGraphMode.MAGNITUDE && GraphDbRangeState.readCentreOnHouse(rangeContext)
+            }
+            val geometry = model.geometry(left, right, top, bottom, maxFrequency, GraphDbRangeState.read(rangeContext), centreOn)
             val ctx = PeqDrawContext(
                 geometry = geometry,
                 paints = paints,
@@ -1637,6 +1642,7 @@ private fun PeqGraphOptionsButton(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val centreOnHouse = GraphDbRangeState.centreOnHouse()
     var expanded by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     Box(modifier) {
@@ -1686,6 +1692,12 @@ private fun PeqGraphOptionsButton(
                     onClick = { GraphDbRangeState.set(context, option); expanded = false },
                 )
             }
+            // Keeps the range's height and 6 dB steps; slides the window to centre the house curve.
+            GlassItem(
+                text = "Centre on house curve",
+                checked = centreOnHouse,
+                onClick = { GraphDbRangeState.setCentreOnHouse(context, !centreOnHouse); expanded = false },
+            )
         }
     }
 }
@@ -1789,10 +1801,33 @@ private class PeqResponseModel {
         staticKey = Int.MIN_VALUE
     }
 
-    /** Plot geometry on [range], the user's fixed gain window (see [GraphDbRange]); draw and
-     *  hit-test both build theirs here, each passing the range it is working with. */
-    fun geometry(left: Float, right: Float, top: Float, bottom: Float, maxFrequency: Double, range: GraphDbRange) =
-        PeqPlotGeometry(left, right, top, bottom, maxFrequency, range.bottomDb, range.topDb)
+    // The drawn window's top when it was slid onto the house curve (null = the fixed range).
+    private var centredTop: Double? = null
+    private var centredRange: GraphDbRange? = null
+
+    /**
+     * Plot geometry on [range], the user's gain window (see [GraphDbRange]). With [centreOn], the
+     * window keeps the range's height but slides in 6 dB steps to centre that house curve
+     * ([GraphDbRange.centredTop]); the draw builds its geometry here.
+     */
+    fun geometry(
+        left: Float, right: Float, top: Float, bottom: Float, maxFrequency: Double,
+        range: GraphDbRange, centreOn: HouseOverlay? = null,
+    ): PeqPlotGeometry {
+        var low = Double.POSITIVE_INFINITY
+        var high = Double.NEGATIVE_INFINITY
+        centreOn?.db?.forEach { if (it.isFinite()) { low = minOf(low, it); high = maxOf(high, it) } }
+        centredTop = if (low <= high) range.centredTop(low, high, centredTop.takeIf { centredRange == range }) else null
+        centredRange = range
+        val windowTop = centredTop ?: range.topDb
+        return PeqPlotGeometry(left, right, top, bottom, maxFrequency, windowTop - (range.topDb - range.bottomDb), windowTop)
+    }
+
+    /** The geometry last drawn, for a tap: the same window the user is looking at. */
+    fun drawnGeometry(left: Float, right: Float, top: Float, bottom: Float, maxFrequency: Double, range: GraphDbRange): PeqPlotGeometry {
+        val windowTop = centredTop.takeIf { centredRange == range } ?: range.topDb
+        return PeqPlotGeometry(left, right, top, bottom, maxFrequency, windowTop - (range.topDb - range.bottomDb), windowTop)
+    }
 
     // The house curve resampled onto the curves' grid, kept until the curve or the grid changes.
     private var houseSource: HouseCurve? = null

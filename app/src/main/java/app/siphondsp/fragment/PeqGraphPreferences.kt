@@ -68,6 +68,13 @@ class PeqGraphPreferences(context: Context) {
             prefs.edit { putString(KEY_DB_RANGE, value.name) }
         }
 
+    /** Slide the PEQ graph's dB window to keep the house curve centred (see [GraphDbRange.centredTop]). */
+    var centreOnHouseCurve: Boolean
+        get() = prefs.getBoolean(KEY_CENTRE_ON_HOUSE, true)
+        set(value) {
+            prefs.edit { putBoolean(KEY_CENTRE_ON_HOUSE, value) }
+        }
+
     /** Single-transaction write used by the private backup restore. */
     fun writeBackupGraphDisplay(showIndividualFilters: Boolean, channelDisplayName: String) {
         prefs.edit {
@@ -86,5 +93,6 @@ class PeqGraphPreferences(context: Context) {
         // graph's PeqGraphMode (Magnitude / Phase).
         private const val KEY_RESPONSE_MODE = "response_display_mode"
         private const val KEY_DB_RANGE = "response_db_range"
+        private const val KEY_CENTRE_ON_HOUSE = "response_db_centre_on_house"
     }
 }
