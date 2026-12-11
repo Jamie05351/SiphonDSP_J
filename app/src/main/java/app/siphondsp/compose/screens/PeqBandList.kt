@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.siphondsp.compose.state.PeqStateHolder
 import app.siphondsp.model.BmwPeqState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -34,10 +35,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -47,7 +49,7 @@ import app.siphondsp.model.ParametricEqChannel
 
 /**
  * One aligned line per filter, within the viewport; only additional lines scroll. The values are
- * plain boxes (tap one for exact entry) and the channel is a solid tile in its colour. When the
+ * plain boxes (tap one for exact entry) and the channel letters are in their colours. When the
  * page is wide enough, two filters share a line (1|2, 3|4, ...), each half with its own header.
  */
 @Composable
@@ -143,9 +145,11 @@ private fun BandHeader(spec: BandRowSpec, modifier: Modifier) {
 private fun BandRow(holder: PeqStateHolder, index: Int, band: ParametricEqBand, spec: BandRowSpec, modifier: Modifier) {
     val actions = rememberPeqFilterActions(holder, index)
     val number = holder.filterNumberOffset + index + 1
-    // A bypassed filter's row is dimmed, as its chip and graph node are.
+    // A bypassed filter's row is dimmed, as its chip and graph node are. The selected row is
+    // outlined in the app's selection blue (as a selected button), clear at a glance.
+    val selected = band.uuid == holder.selectedUuid
     Row(modifier.alpha(if (band.enabled) 1f else .5f)
-        .background(if (band.uuid == holder.selectedUuid) PeqPanelFill else Color.Transparent)
+        .then(if (selected) Modifier.border(1.5.dp, PeqControlBlue, RoundedCornerShape(10.dp)) else Modifier)
         .padding(vertical = 6.dp).testTag("peq-filter-row-$number"),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("$number", color = Color(peqFilterColor(number - 1)),
@@ -170,28 +174,35 @@ private fun BandRow(holder: PeqStateHolder, index: Int, band: ParametricEqBand, 
 }
 
 /**
- * The channel button: a solid tile in the channel's colour (L purple, R green, L+R split between
- * the two), its letter in black. Tapping cycles the channel, as before.
+ * The channel button: the same dark button as TYPE beside it, its letters in the channel colours
+ * (L purple, R green; "L+R" has both, the "+" in the button's own text colour). Tapping cycles the
+ * channel.
  */
 @Composable
 private fun ChannelTile(channel: ParametricEqChannel, onClick: () -> Unit, modifier: Modifier) {
     val left = Color(LeftChannelColor)
     val right = Color(RightChannelColor)
-    val fill = when (channel) {
-        ParametricEqChannel.LEFT -> SolidColor(left)
-        ParametricEqChannel.RIGHT -> SolidColor(right)
-        ParametricEqChannel.LEFT_RIGHT -> Brush.horizontalGradient(0f to left, .5f to left, .5f to right, 1f to right)
+    val label = buildAnnotatedString {
+        when (channel) {
+            ParametricEqChannel.LEFT -> withStyle(SpanStyle(color = left)) { append("L") }
+            ParametricEqChannel.RIGHT -> withStyle(SpanStyle(color = right)) { append("R") }
+            ParametricEqChannel.LEFT_RIGHT -> {
+                withStyle(SpanStyle(color = left)) { append("L") }
+                withStyle(SpanStyle(color = PeqControlText)) { append("+") }
+                withStyle(SpanStyle(color = right)) { append("R") }
+            }
+        }
     }
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier.height(44.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(fill)
+            .background(PeqControlFill)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .bmwFocusRing(interaction),
         contentAlignment = Alignment.Center,
     ) {
-        Text(channel.displayLabel, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
