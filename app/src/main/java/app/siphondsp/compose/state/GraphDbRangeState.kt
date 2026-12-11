@@ -33,6 +33,25 @@ object GraphDbRangeState {
         PeqGraphPreferences(context).dbRange = range
     }
 
+    @Volatile private var centre: MutableState<Boolean>? = null
+
+    /** Whether the PEQ graph slides its window to centre the house curve. */
+    @Composable
+    fun centreOnHouse(): Boolean = centreFor(LocalContext.current).value
+
+    /** As [read]: observed by a draw phase that reads it. */
+    fun readCentreOnHouse(context: Context): Boolean = centreFor(context).value
+
+    fun setCentreOnHouse(context: Context, on: Boolean) {
+        centreFor(context).value = on
+        PeqGraphPreferences(context).centreOnHouseCurve = on
+    }
+
+    private fun centreFor(context: Context): MutableState<Boolean> =
+        centre ?: synchronized(this) {
+            centre ?: mutableStateOf(PeqGraphPreferences(context).centreOnHouseCurve).also { centre = it }
+        }
+
     private fun stateFor(context: Context): MutableState<GraphDbRange> =
         state ?: synchronized(this) {
             state ?: mutableStateOf(PeqGraphPreferences(context).dbRange).also { state = it }
