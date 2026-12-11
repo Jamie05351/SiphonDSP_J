@@ -48,6 +48,26 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
 
+      # Maven Central answers bursts from shared runners with HTTP 429. Gradle retries a
+      # failed download only 3 times, 1 s apart by default: give it more tries, further apart.
+      - name: Retry rate-limited downloads
+        shell: bash
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
+          systemProp.org.gradle.internal.repository.max.tentatives=8
+          systemProp.org.gradle.internal.repository.initial.backoff=2000
+          EOF
+
+      # Robolectric downloads its android-all jars itself, into ~/.m2, outside Gradle's cache.
+      # Like Gradle's cache, this is saved from master and head-unit pushes and restored by PRs.
+      - name: Cache Robolectric Android jars
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
       - name: Select build type
         shell: bash
         run: |
@@ -152,8 +172,12 @@ jobs:
       # Run the shared JVM/Robolectric suite against the variant packaged above. Preview
       # uses Pluto's no-op libraries and excludes LeakCanary; debug's extra diagnostic
       # dependencies must not block validation of the shipped Preview APK.
+      #
+      # This also runs on master and head-unit pushes: the Gradle cache is only saved from
+      # those, so a cache that never resolved the test classpath sends every PR to Maven
+      # Central for junit, mockito, Robolectric and the rest (and its HTTP 429s).
       - name: Run Android unit tests and lint
-        if: github.event_name == 'pull_request'
+        if: "!startsWith(github.ref, 'refs/tags/')"
         run: ./gradlew :app:testPreviewUnitTest :app:lintPreview
 
       # The flat-config layout is generated from app/src/main/schema/native_bmw_dsp.schema; fails
