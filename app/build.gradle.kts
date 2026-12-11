@@ -22,9 +22,15 @@ android {
     // with -Psiphon.extraAbis=x86_64 (the engine has a scalar path for non-arm64).
     val SUPPORTED_ABIS = setOf("arm64-v8a") +
         (findProperty("siphon.extraAbis") as String?).orEmpty().split(',').map(String::trim).filter(String::isNotEmpty)
+    // CI passes its run number as -PsiphonCiBuild=N: versionCode 100000 + N, versionName
+    // "<base>-build.N". Passed as a property rather than written into buildSrc, which made
+    // Gradle recompile the build scripts and miss its build cache on every run.
+    val ciBuild = (findProperty("siphonCiBuild") as String?)?.trim()?.takeIf(String::isNotEmpty)?.toInt()
+    val appVersionCode = ciBuild?.let { 100000 + it } ?: AndroidConfig.versionCode
+    val appVersionName = ciBuild?.let { "${AndroidConfig.versionName}-build.$it" } ?: AndroidConfig.versionName
     compileSdk = AndroidConfig.compileSdk
     project.extensions.configure<BasePluginExtension>("base") {
-        archivesName.set("SiphonDSP-v${AndroidConfig.versionName}")
+        archivesName.set("SiphonDSP-v$appVersionName")
     }
 
     // English only: also keeps the libraries' own translations (AppCompat, Material, Compose)
@@ -37,8 +43,8 @@ android {
         applicationId = "app.siphondsp"
         minSdk = AndroidConfig.minSdk
         targetSdk = AndroidConfig.targetSdk
-        versionCode = AndroidConfig.versionCode
-        versionName = AndroidConfig.versionName
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         manifestPlaceholders["label"] = "J_DSP"
 
@@ -267,5 +273,7 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    // Two test JVMs: CI runners have 4 cores and the Robolectric suite is CPU-bound.
+    maxParallelForks = 2
     jvmArgs("-Djava.security.properties=${projectDir}/robolectric-test.security")
 }
