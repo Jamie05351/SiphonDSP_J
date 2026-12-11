@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.siphondsp.compose.state.PeqStateHolder
 import app.siphondsp.model.BmwPeqState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -144,9 +145,13 @@ private fun BandHeader(spec: BandRowSpec, modifier: Modifier) {
 private fun BandRow(holder: PeqStateHolder, index: Int, band: ParametricEqBand, spec: BandRowSpec, modifier: Modifier) {
     val actions = rememberPeqFilterActions(holder, index)
     val number = holder.filterNumberOffset + index + 1
-    // A bypassed filter's row is dimmed, as its chip and graph node are.
+    // A bypassed filter's row is dimmed, as its chip and graph node are. The selected row is
+    // edged and tinted in the app's selection blue (as a selected button), clear at a glance.
+    val selected = band.uuid == holder.selectedUuid
+    val shape = RoundedCornerShape(10.dp)
     Row(modifier.alpha(if (band.enabled) 1f else .5f)
-        .background(if (band.uuid == holder.selectedUuid) PeqPanelFill else Color.Transparent)
+        .then(if (selected) Modifier.clip(shape).background(PeqControlBlue.copy(alpha = .18f))
+            .border(1.5.dp, PeqControlBlue, shape) else Modifier)
         .padding(vertical = 6.dp).testTag("peq-filter-row-$number"),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("$number", color = Color(peqFilterColor(number - 1)),
