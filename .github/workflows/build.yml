@@ -24,6 +24,8 @@ permissions:
   pull-requests: read
 
 jobs:
+  # Three jobs run side by side: the APK build, the Android unit tests and lint, and the native
+  # DSP checks. A PR waits for the slowest of them instead of all of them in a row.
   build:
     name: Build APKs
     runs-on: ubuntu-latest
@@ -59,14 +61,16 @@ jobs:
           systemProp.org.gradle.internal.repository.initial.backoff=2000
           EOF
 
-      # Robolectric downloads its android-all jars itself, into ~/.m2, outside Gradle's cache.
-      # Like Gradle's cache, this is saved from master and head-unit pushes and restored by PRs.
-      - name: Cache Robolectric Android jars
+      # AGP installs the NDK and CMake on every fresh runner (about 25 s). Saved from master and
+      # head-unit pushes; if AGP moves to another NDK it just installs that one, so update the
+      # versions here when it does.
+      - name: Cache Android NDK and CMake
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
-          restore-keys: robolectric-
+          path: |
+            /usr/local/lib/android/sdk/ndk/28.2.13676358
+            /usr/local/lib/android/sdk/cmake/3.22.1
+          key: android-ndk-28.2.13676358-cmake-3.22.1
 
       - name: Select build type
         shell: bash
@@ -81,48 +85,14 @@ jobs:
           echo "OUTPUT_DIR=app/build/outputs/apk/${OUTPUT_TYPE}" >> "$GITHUB_ENV"
           echo "OUTPUT_TYPE=${OUTPUT_TYPE}" >> "$GITHUB_ENV"
 
+      # The run number is passed to Gradle as a property (see app/build.gradle.kts) instead of
+      # being written into buildSrc: editing buildSrc recompiled the build scripts and missed
+      # Gradle's build cache on every run.
       - name: Stamp unique CI build version
         shell: bash
         run: |
-          set -euo pipefail
-          python3 <<'PY'
-          import os
-          import re
-          from pathlib import Path
-
-          config_path = Path("buildSrc/src/main/kotlin/AndroidConfig.kt")
-          text = config_path.read_text(encoding="utf-8")
-
-          run_number = int(os.environ["GITHUB_RUN_NUMBER"])
-          version_code = 100000 + run_number
-
-          version_match = re.search(r'const val versionName = "([^"]+)"', text)
-          if not version_match:
-              raise SystemExit("Could not find versionName in AndroidConfig.kt")
-
-          base_version = version_match.group(1).split("-build.", 1)[0]
-          version_name = f"{base_version}-build.{run_number}"
-
-          text, code_replacements = re.subn(
-              r'const val versionCode = \d+',
-              f'const val versionCode = {version_code}',
-              text,
-              count=1,
-          )
-          text, name_replacements = re.subn(
-              r'const val versionName = "[^"]+"',
-              f'const val versionName = "{version_name}"',
-              text,
-              count=1,
-          )
-
-          if code_replacements != 1 or name_replacements != 1:
-              raise SystemExit("Could not stamp Android version information")
-
-          config_path.write_text(text, encoding="utf-8")
-          print(f"Stamped versionName={version_name}")
-          print(f"Stamped versionCode={version_code}")
-          PY
+          echo "Stamping versionCode=$((100000 + GITHUB_RUN_NUMBER)), versionName=<base>-build.${GITHUB_RUN_NUMBER}"
+          echo "ORG_GRADLE_PROJECT_siphonCiBuild=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
       # PRs are signed with the release key too, so their private APK installs over a master build
       # without an uninstall (which would wipe the saved tuning) -- but only when the repo owner both
@@ -169,16 +139,112 @@ jobs:
       - name: Build APKs
         run: ./gradlew "${{ env.GRADLE_TASK }}"
 
-      # Run the shared JVM/Robolectric suite against the variant packaged above. Preview
-      # uses Pluto's no-op libraries and excludes LeakCanary; debug's extra diagnostic
+      - name: Verify native libraries are packaged
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "${{ env.OUTPUT_DIR }}" -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          unzip -l "$APK" | grep -E 'lib/[^/]+/.*\.so$'
+
+      - name: Prepare private APK
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/head-unit'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p private-apk
+          APK="$(find "${{ env.OUTPUT_DIR }}" -maxdepth 1 -name '*.apk' -print -quit)"
+          cp "$APK" "private-apk/SiphonDSP-private-${GITHUB_SHA:0:7}.apk"
+
+      - name: Upload APKs
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: SiphonDSP-${{ env.OUTPUT_TYPE }}-apks
+          path: ${{ env.OUTPUT_DIR }}/*.apk
+          if-no-files-found: error
+
+      - name: Upload private APK
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/head-unit'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: SiphonDSP-private-${{ github.sha }}
+          path: private-apk/*.apk
+          if-no-files-found: error
+
+  unit-tests:
+    name: Unit tests and lint
+    # Tags only package a release; their commit was already tested on master.
+    if: "!startsWith(github.ref, 'refs/tags/')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          java-version: 17
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+
+      # Maven Central answers bursts from shared runners with HTTP 429. Gradle retries a
+      # failed download only 3 times, 1 s apart by default: give it more tries, further apart.
+      - name: Retry rate-limited downloads
+        shell: bash
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
+          systemProp.org.gradle.internal.repository.max.tentatives=8
+          systemProp.org.gradle.internal.repository.initial.backoff=2000
+          EOF
+
+      # Robolectric downloads its android-all jars itself, into ~/.m2, outside Gradle's cache.
+      # Like Gradle's cache, this is saved from master and head-unit pushes and restored by PRs.
+      - name: Cache Robolectric Android jars
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
+      # Run the shared JVM/Robolectric suite against Preview, the variant the build job packages.
+      # Preview uses Pluto's no-op libraries and excludes LeakCanary; debug's extra diagnostic
       # dependencies must not block validation of the shipped Preview APK.
       #
       # This also runs on master and head-unit pushes: the Gradle cache is only saved from
       # those, so a cache that never resolved the test classpath sends every PR to Maven
       # Central for junit, mockito, Robolectric and the rest (and its HTTP 429s).
       - name: Run Android unit tests and lint
-        if: "!startsWith(github.ref, 'refs/tags/')"
         run: ./gradlew :app:testPreviewUnitTest :app:lintPreview
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: SiphonDSP-reports-${{ github.sha }}
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-*.html
+          if-no-files-found: warn
+
+  native:
+    name: Native DSP checks
+    if: "!startsWith(github.ref, 'refs/tags/')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
 
       # The flat-config layout is generated from app/src/main/schema/native_bmw_dsp.schema; fails
       # if a generated file (C++ header, Kotlin indices/defaults, default_config.txt, the schema
@@ -229,42 +295,6 @@ jobs:
           fi
           echo "::error title=DSP output changed::Output differs from the base branch. If the change is intended, label the PR intended-sound-change and re-run this job."
           exit 1
-
-      - name: Verify native libraries are packaged
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find "${{ env.OUTPUT_DIR }}" -maxdepth 1 -name '*.apk' -print -quit)"
-          test -n "$APK"
-          unzip -l "$APK" | grep -E 'lib/[^/]+/.*\.so$'
-
-      - name: Prepare private APK
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/head-unit'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p private-apk
-          APK="$(find "${{ env.OUTPUT_DIR }}" -maxdepth 1 -name '*.apk' -print -quit)"
-          cp "$APK" "private-apk/SiphonDSP-private-${GITHUB_SHA:0:7}.apk"
-
-      - name: Upload APKs
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: SiphonDSP-${{ env.OUTPUT_TYPE }}-apks
-          path: ${{ env.OUTPUT_DIR }}/*.apk
-          if-no-files-found: error
-
-      - name: Upload private APK and reports
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/head-unit'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: SiphonDSP-private-${{ github.sha }}
-          path: |
-            private-apk/*.apk
-            app/build/reports/tests/
-            app/build/reports/lint-results-*.html
-          if-no-files-found: error
 
   release:
     name: Create draft release
