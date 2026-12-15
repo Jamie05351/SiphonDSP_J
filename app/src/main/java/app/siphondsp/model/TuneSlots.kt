@@ -46,11 +46,8 @@ object TuneSlots {
         add(NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL)
         add(NativeBmwDspValues.INDEX_NEUTRAL_ALLOW)
         add(NativeBmwDspValues.INDEX_CHANNEL_MUTE)
-        add(NativeBmwDspValues.INDEX_MEASUREMENT_MUTE)
-        add(NativeBmwDspValues.INDEX_LOW_MUTE)
-        add(NativeBmwDspValues.INDEX_MID_MUTE)
-        // The per-output mutes the engine actually applies (the Signal Generator's band mutes).
-        for (band in BandMutes.Band.entries) BandMutes.muteIndices(band).let { (l, r) -> add(l); add(r) }
+        // How the head unit is wired to the DTX480E (aux reversed, or USB straight), not a tune.
+        add(NativeBmwDspValues.INDEX_OUTPUT_SWAP)
         for (i in NativeBmwDspValues.INDEX_MEAS_GEN_TYPE..NativeBmwDspValues.INDEX_MEAS_GEN_TIMING_REF_LOW_END_HZ) add(i)
     }.toIntArray()
 

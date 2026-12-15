@@ -10,7 +10,7 @@ class PrivatePeqBackupTest {
         val state = BmwPeqState.empty().copy(
             enabled = true,
             preampDb = -2f,
-            midBandBands = ParametricEqBandList().apply {
+            fullRangeBands = ParametricEqBandList().apply {
                 add(ParametricEqBand(1000.0, -6.0, 1.0))
             },
         )
@@ -23,7 +23,7 @@ class PrivatePeqBackupTest {
         val decoded = PrivatePeqBackup.decode(PrivatePeqBackup.encode(backup))
 
         assertEquals(-2f, decoded.validatedState().preampDb)
-        assertEquals(1, decoded.validatedState().midBandBands.size)
+        assertEquals(1, decoded.validatedState().fullRangeBands.size)
         assertEquals(false, decoded.graphDisplay.showIndividualFilters)
         assertEquals("RIGHT", decoded.graphDisplay.channelDisplay)
     }

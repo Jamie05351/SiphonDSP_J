@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
@@ -135,7 +136,7 @@ class PeqWorkspaceRenderTest {
         assertEquals(275f, editor.width, 1f)
         assertTrue("gutter to the right edge", compose.onNodeWithTag("peq-workspace").fetchSemanticsNode().boundsInRoot.right - editor.right >= 24f)
         // Everything fits the head unit's graph row: the last action row is inside the editor.
-        val copy = compose.onNodeWithText("Move / copy to…").fetchSemanticsNode().boundsInRoot
+        val copy = compose.onNodeWithText("Duplicate").fetchSemanticsNode().boundsInRoot
         assertTrue("actions must fit without scrolling", copy.bottom <= editor.bottom)
         assertEquals(graph.height, editor.height, 1f)
         compose.onNodeWithContentDescription("Filter on, tap to bypass").performClick()
@@ -212,50 +213,32 @@ class PeqWorkspaceRenderTest {
     }
 
     @Test
-    fun combinedResponseTracksCrossoversAndDelayWhileEditingFilters() {
+    fun combinedResponseTracksTiltWhileEditingFilters() {
         compose.onNodeWithText("L").performClick()
         compose.onNodeWithText("01").performClick()
         val values = NativeBmwDspValues.load(controller.get()).apply {
             this[NativeBmwDspValues.INDEX_HEADROOM_AUTO] = 0f
             this[NativeBmwDspValues.INDEX_HEADROOM] = 0f
-            this[NativeBmwDspValues.INDEX_CROSSOVER_BYPASS] = 0f
-            this[NativeBmwDspValues.INDEX_HIGH_XO_PASS] = 1f
-            this[NativeBmwDspValues.INDEX_LOW_DELAY_L] = 0f
-            this[NativeBmwDspValues.INDEX_LOW_DELAY_R] = 0f
-            this[NativeBmwDspValues.INDEX_MID_DELAY_L] = 0f
-            this[NativeBmwDspValues.INDEX_MID_DELAY_R] = 0f
-            repeat(4) { output ->
-                this[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 150f
-                this[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] = 2f
-                this[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_MUTE)] = 0f
-                this[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_INVERT)] = 0f
-            }
+            this[NativeBmwDspValues.INDEX_TILT_ENABLED] = 1f
+            this[NativeBmwDspValues.INDEX_TILT_AMOUNT] = 3f
+            this[NativeBmwDspValues.INDEX_TILT_FREQ] = 2000f
         }
         compose.runOnIdle { AppEvents.send(AppEvent.NativeBmwDspUpdated(values.copyOf())) }
         settleToCombinedResponse()
         val before = graphBitmap()
-        values[NativeBmwDspValues.INDEX_MID_DELAY_L] = 3f
-        values[NativeBmwDspValues.INDEX_MID_DELAY_R] = 3f
+        assertMainCurveMatchesCombinedResponse(before, values)
+        values[NativeBmwDspValues.INDEX_TILT_AMOUNT] = -3f
         compose.runOnIdle { AppEvents.send(AppEvent.NativeBmwDspUpdated(values.copyOf())) }
-        val delayed = graphBitmap()
-        saveRender("combined-response-delayed")
-        assertMainCurveMatchesCombinedResponse(delayed, values)
-        assertTrue("Branch delay must change the main purple combined response",
-            !responsePixels(before).contentEquals(responsePixels(delayed)))
-        values[NativeBmwDspValues.outputIndex(0, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 400f
-        values[NativeBmwDspValues.outputIndex(1, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 400f
-        compose.runOnIdle { AppEvents.send(AppEvent.NativeBmwDspUpdated(values.copyOf())) }
-        val crossed = graphBitmap()
-        assertMainCurveMatchesCombinedResponse(crossed, values)
-        assertTrue("Crossover edits must change the main purple combined response",
-            !responsePixels(delayed).contentEquals(responsePixels(crossed)))
+        val tilted = graphBitmap()
         saveRender("combined-response")
+        assertMainCurveMatchesCombinedResponse(tilted, values)
+        assertTrue("Tilt edits must change the main purple combined response",
+            !responsePixels(before).contentEquals(responsePixels(tilted)))
         graphRightButton().performClick()
         val right = graphBitmap()
         assertMainCurveMatchesCombinedResponse(right, values, BmwOutputChannel.RIGHT)
         before.recycle()
-        delayed.recycle()
-        crossed.recycle()
+        tilted.recycle()
         right.recycle()
         saveRender("combined-response-right")
     }
@@ -273,16 +256,16 @@ class PeqWorkspaceRenderTest {
         val range = GraphDbRangeState.read(controller.get())
         val left = channel.ordinal
         val sample = curves.frequencies.indices.filter { i ->
-            curves.frequencies[i] in 80.0..500.0 &&
+            curves.frequencies[i] in 40.0..500.0 &&
                 curves.sumDb[left][i] in (range.bottomDb + 4)..(range.topDb - 4)
-        }.maxBy { kotlin.math.abs(curves.sumDb[left][it] - curves.preSplitDb[left][it]) }
+        }.maxBy { kotlin.math.abs(curves.sumDb[left][it] - curves.preEqDb[left][it]) }
         assertTrue("Fixture must distinguish the combined response from Pre EQ",
-            kotlin.math.abs(curves.sumDb[left][sample] - curves.preSplitDb[left][sample]) > 3.0)
+            kotlin.math.abs(curves.sumDb[left][sample] - curves.preEqDb[left][sample]) > 2.0)
         val geometry = PeqPlotGeometry(36f, bitmap.width - 12f, 24f, bitmap.height - 30f,
             20000.0, range.bottomDb, range.topDb)
         val x = geometry.xForFrequency(curves.frequencies[sample]).roundToInt()
         val y = geometry.yForGain(curves.sumDb[left][sample]).roundToInt()
-        assertTrue("Main $channel curve must follow the full crossover/delay sum, not Pre EQ: " +
+        assertTrue("Main $channel curve must follow the full sum (Pre EQ + tilt), not Pre EQ alone: " +
             "f=${curves.frequencies[sample]} gain=${curves.sumDb[left][sample]} x=$x y=$y size=${bitmap.width}x${bitmap.height}",
             (y - 4..y + 4).any { py -> (x - 3..x + 3).any { px ->
                 if (px !in 0 until bitmap.width || py !in 0 until bitmap.height) false else {
@@ -366,12 +349,11 @@ class PeqWorkspaceRenderTest {
 
     @Test
     fun addedBandUsesTheGraphNumberInItsChipAndEditor() {
-        compose.onNodeWithText("LOW").performClick()
         compose.onNodeWithText("+ Add").performClick()
         compose.onNodeWithText("03").assertIsDisplayed()
         compose.onNodeWithText("FILTER 3").assertIsDisplayed()
         swipeToFilters()
-        compose.onNodeWithText("3").assertIsDisplayed()
+        compose.onAllNodesWithText("3").onFirst().assertIsDisplayed()
         listOf("frequency", "gain", "Q").forEach { parameter ->
             compose.onNodeWithContentDescription("Edit Filter 3 $parameter").assertIsDisplayed()
         }

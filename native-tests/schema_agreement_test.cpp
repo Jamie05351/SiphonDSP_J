@@ -435,8 +435,8 @@ TEST_CASE("kMeasGenTimingRefSplitChannels routes the chirp and sweep to differen
     auto splitChirp = stereoSine(0.0, 0.0, 2048);
     split.process(splitChirp.data(), splitChirp.size());
 
-    // processFrame() ends with a deliberate hardware L/R swap (see its own "DO NOT REMOVE OR
-    // FIX THIS" comment, correcting the target vehicle's physically-reversed speaker harness):
+    // processFrame() ends with the output L/R swap (kOutputSwap, on by default: it corrects the
+    // analogue aux cable's reversed L/R wiring; off for USB into the DTX480E). With it on, as here:
     // content fed into the generator's `l` parameter (the app's own "Left"/reference-channel
     // convention, matching every other Left-labeled control) ends up written to raw output
     // buffer index 1, not 0. So "reference channel" below means buffer index 1, the "sweep

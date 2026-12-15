@@ -62,30 +62,17 @@ object PeqDiagnosticReport {
             appendLine("Native DSP handle ready: ${nativeHandleReady ?: "unavailable"}")
             appendLine("Sample rate: ${sampleRate?.let { "${it.toInt()} Hz" } ?: "unavailable"}")
             appendLine("Master enable: ${flag(NativeBmwDspValues.INDEX_ENABLED)}")
-            appendLine("Crossover bypass: ${flag(NativeBmwDspValues.INDEX_CROSSOVER_BYPASS)}")
             appendLine("Measurement neutral: ${flag(NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL)}")
-            appendLine("Subsonic: ${flag(NativeBmwDspValues.INDEX_SUBSONIC_ENABLED)}")
             appendLine("Tilt: ${flag(NativeBmwDspValues.INDEX_TILT_ENABLED)}")
-            appendLine("All-pass: ${flag(NativeBmwDspValues.INDEX_ALL_PASS)}")
             appendLine("MBC: ${flag(NativeBmwDspValues.INDEX_MBC_ENABLED)}")
-            appendLine(
-                "Bus limiters low/mid/high: ${flag(NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_ENABLED)} / " +
-                    "${flag(NativeBmwDspValues.INDEX_BUS_LIMITER_MID_ENABLED)} / " +
-                    "${flag(NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED)}",
-            )
             appendLine("Master limiter: ${flag(NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED)}")
-            appendLine(
-                "Legacy per-output compressors low/mid: ${flag(NativeBmwDspValues.INDEX_LOW_COMPRESSOR_ENABLED)} / " +
-                    "${flag(NativeBmwDspValues.INDEX_MID_COMPRESSOR_ENABLED)}",
-            )
+            appendLine("Output L/R swap: ${flag(NativeBmwDspValues.INDEX_OUTPUT_SWAP)}")
             appendLine()
 
             appendLine("== PEQ ==")
             appendLine("State format: ${BmwPeqState.VERSION}")
             appendLine("PEQ enabled: ${state.enabled}")
-            appendBankSummary("Full Range", state.fullRangeBands)
-            appendBankSummary("Low Band", state.lowBandBands)
-            appendBankSummary("Mid Band", state.midBandBands)
+            appendBankSummary("Pre EQ", state.fullRangeBands)
             val validation = state.validate(sampleRate ?: 48_000f)
             appendLine("Current-state validation: ${validation ?: "passes"}")
             appendLine("Graph display: channel=$channelDisplay, individual filters=$showIndividualFilters")

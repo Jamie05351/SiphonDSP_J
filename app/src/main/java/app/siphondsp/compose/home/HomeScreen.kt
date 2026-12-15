@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,7 +73,7 @@ import kotlin.math.sin
  *   same length (see [ChainLayout]). Its edge is the grey hairline with, while on, a purple ring
  *   inside it and a purple glow that stays inside the screen.
  * - The top screen, [TopMargin] from the top, the same width as the chain screen: the global
- *   stages as live-data cells (TILT, MBC, LIMITER, ALLPASS, then XOVER and NEUTRAL), each in its
+ *   stages as live-data cells (TILT, MBC, LIMITER, L/R SWAP, then CENTRE and NEUTRAL), each in its
  *   menu's colour and each the engine's own report, then the headroom and the L / R output meters, all at
  *   [TopContentScale]; then, past a dividing line, Settings and More as bare glyphs ([ScreenButton]).
  * - Down the faceplate's left side, the DSP master volume ([VolumeColumn]) spanning the top
@@ -275,16 +274,11 @@ private fun TopScreenContent(
                     // The limiter lives on the Output screen, so it takes Output's colour.
                     DspColors.Output, engine.limiterDb != null, g, onOpenGlobal,
                 )
+                // The saved setting, so it reads even with no engine running.
                 Cell(
-                    GlobalStage.ALLPASS, stringResource(R.string.home_chip_allpass),
-                    shown(
-                        if (engine.allPassOn) {
-                            pluralStringResource(R.plurals.home_chip_allpass_outputs, engine.allPassOutputs, engine.allPassOutputs)
-                        } else {
-                            off
-                        },
-                    ),
-                    DspColors.Allpass, engine.allPassOn, g, onOpenGlobal,
+                    GlobalStage.SWAP, stringResource(R.string.home_chip_swap),
+                    stringResource(if (engine.outputSwap) R.string.home_chip_swapped else R.string.home_chip_straight),
+                    DspColors.Output, engine.outputSwap, g, onOpenGlobal,
                 )
             }
         }
@@ -292,11 +286,10 @@ private fun TopScreenContent(
         // Where the spectrum used to be: the measurement cells, the same chips as the four above.
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
             Column(verticalArrangement = Arrangement.spacedBy(s.dp(CellGap))) {
-                val split = engine.crossoverWays > 0
                 Cell(
-                    GlobalStage.XOVER, stringResource(R.string.home_chip_xover),
-                    shown(if (split) stringResource(R.string.home_chip_ways, engine.crossoverWays) else off),
-                    DspColors.Xover, known && split, g, onOpenGlobal,
+                    GlobalStage.CENTRE, stringResource(R.string.home_chip_centre),
+                    shown(if (engine.centreOn) stringResource(R.string.home_chip_centre_on) else off),
+                    DspColors.Delay, known && engine.centreOn, g, onOpenGlobal,
                 )
                 val neutralValue = when {
                     !engine.neutral -> off
@@ -566,7 +559,6 @@ private const val SweepOffMs = 900
 // --- Previews: sample data only. The app passes real engine state. ---
 
 private val PreviewEngine = HomeEngineState(
-    allPassOutputs = 0,
     tiltDb = 1f,
     mbcBands = 4,
     limiterDb = -1f,

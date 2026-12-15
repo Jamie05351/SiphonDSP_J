@@ -1,5 +1,10 @@
 # Native BMW output architecture: routing, input correction, all-pass
 
+> **Historical on `dtx-master` / `dtx-head-unit`.** This describes the band-split engine on `master`.
+> On this branch line the Clarion DTX480E does the band split, and the app outputs one tuned stereo
+> pair: Pre EQ, MBC, virtual centre, tilt, post gain, the stereo convolver, master limiter, volume,
+> Deep bass, then the switchable output L/R swap (slot 315 `outputSwap`). See the README.
+
 Replaces the fixed low/mid stereo topology in `NativeBmwDspProcessor` with a generic
 four-output-channel architecture, while keeping the previous audible behaviour and final
 stereo reconstruction bit-identical under default settings.

@@ -1,7 +1,5 @@
 package app.siphondsp.model.debug
 
-import java.lang.Double.doubleToLongBits
-
 /**
  * Kotlin mirror of the flat array [app.siphondsp.interop.NativeDsp.getNativeTruthSnapshot]
  * returns. Every field here is copied verbatim (or trivially relabeled -- e.g. an ordinal to its
@@ -9,110 +7,6 @@ import java.lang.Double.doubleToLongBits
  * state, or broadcasts. See [parseNativeTruthSnapshot] and
  * NativeBmwDspProcessor::captureTruthSnapshot()'s comment for the exact wire layout.
  */
-
-/** Order matches NativeBmwRouting::OutputId and the fixed block order in the native array. */
-enum class NativeDspOutput { LOW_LEFT, LOW_RIGHT, MID_LEFT, MID_RIGHT, HIGH_LEFT, HIGH_RIGHT }
-
-/**
- * One Biquad's actual installed coefficients (topology + every coefficient field), read straight
- * off the running filter object -- not re-derived from the requested frequency/type. [isIdentity]
- * is true exactly when this stage is the SVF pass-through NativeBmwDspProcessor::makeIdentity()
- * installs for a crossover slope's unused second stage (BW1, BW2): topology Svf2 with
- * a1=a2=a3=0, m0=1, m1=0, m2=0. That's the one shape a genuine filter design (LP/HP/shelf/etc.)
- * never produces, so it's a safe, exact discriminator -- no epsilon needed, the native builders
- * either assign these exact literals or a computed g/k-derived value that's never all-zero for a
- * finite corner frequency.
- */
-data class NativeBiquadStage(
-    val topology: Int,
-    val a1: Double,
-    val a2: Double,
-    val a3: Double,
-    val m0: Double,
-    val m1: Double,
-    val m2: Double,
-    val opA: Double,
-) {
-    val isIdentity: Boolean
-        get() = topology == TOPOLOGY_SVF2 && a1 == 0.0 && a2 == 0.0 && a3 == 0.0 &&
-            m0 == 1.0 && m1 == 0.0 && m2 == 0.0
-    val isActive: Boolean get() = !isIdentity
-
-    /**
-     * Deterministic fingerprint of this stage's actual installed topology/coefficients (not the
-     * requested crossover type). FNV-1a over each field's raw bit pattern -- stable across JVM
-     * runs and processes, unlike Kotlin data class hashCode() (unspecified across versions) or
-     * System.identityHashCode(). Two stages fingerprint equal iff every field compares equal.
-     */
-    fun fingerprint(): Long {
-        var hash = FNV_OFFSET_BASIS
-        fun mix(bits: Long) {
-            var h = hash
-            for (shift in 0 until 64 step 8) {
-                h = h xor ((bits ushr shift) and 0xffL)
-                h *= FNV_PRIME
-            }
-            hash = h
-        }
-        mix(topology.toLong())
-        mix(doubleToLongBits(a1))
-        mix(doubleToLongBits(a2))
-        mix(doubleToLongBits(a3))
-        mix(doubleToLongBits(m0))
-        mix(doubleToLongBits(m1))
-        mix(doubleToLongBits(m2))
-        mix(doubleToLongBits(opA))
-        return hash
-    }
-
-    companion object {
-        const val TOPOLOGY_SVF2 = 0
-        const val TOPOLOGY_ONE_POLE_ALLPASS = 1
-        const val TOPOLOGY_ONE_POLE_LOWPASS = 2
-        const val TOPOLOGY_ONE_POLE_HIGHPASS = 3
-        private const val FNV_OFFSET_BASIS = -0x340d631b7bdddcdbL // 14695981039346656037 as Long
-        private const val FNV_PRIME = 0x100000001b3L
-    }
-}
-
-/** [nativeValue] matches NativeBmwDspProcessor::OutputConfig::CrossoverType's stored ordinal. */
-enum class NativeCrossoverType(val nativeValue: Int, val label: String, val dbPerOctave: Int) {
-    BUTTERWORTH2(0, "BW2", 12),
-    BUTTERWORTH3(1, "BW3", 18),
-    LINKWITZ_RILEY4(2, "LR4", 24),
-    BUTTERWORTH1(3, "BW1", 6),
-    BUTTERWORTH4(4, "BW4", 24),
-    UNKNOWN(-1, "?", 0);
-
-    companion object {
-        fun fromOrdinal(value: Int): NativeCrossoverType = entries.firstOrNull { it.nativeValue == value } ?: UNKNOWN
-    }
-}
-
-data class NativeCrossoverSnapshot(
-    val output: NativeDspOutput,
-    val crossoverFreqHz: Double,
-    val crossoverType: NativeCrossoverType,
-    val subsonicEnabled: Boolean,
-    val subsonicFreqHz: Double,
-    val muted: Boolean,
-    val polarityInverted: Boolean,
-    val gainDb: Double,
-    val delayMs: Double,
-    val stage1: NativeBiquadStage,
-    val stage2: NativeBiquadStage,
-    // Mid's optional upper-corner LPF pair; identity/inert for Low/High, which never touch
-    // crossover3/4 -- reported truthfully either way, same as stage1/stage2 above. See
-    // NativeBmwDspProcessor::rebuildMidCrossover() and docs/NATIVE_BMW_3WAY_OUTPUT_CROSSOVER.md.
-    val stage3: NativeBiquadStage,
-    val stage4: NativeBiquadStage,
-) {
-    val activeStageCount: Int get() = listOf(stage1, stage2, stage3, stage4).count { it.isActive }
-
-    /** Combined fingerprint of all four stages -- changes iff the actual installed topology does. */
-    fun topologyFingerprint(): String =
-        listOf(stage1, stage2, stage3, stage4).joinToString("") { java.lang.Long.toHexString(it.fingerprint()) }
-}
 
 data class NativePeqBand(
     val frequencyHz: Double,
@@ -134,14 +28,10 @@ data class NativePeqSnapshot(
     val enabled: Boolean,
     val preampDb: Double,
     val full: NativePeqBank,
-    val low: NativePeqBank,
-    val mid: NativePeqBank,
-    val high: NativePeqBank,
 )
 
 data class NativeDspTruthSnapshot(
     val sampleRate: Double,
-    val crossovers: Map<NativeDspOutput, NativeCrossoverSnapshot>,
     val peq: NativePeqSnapshot,
     /** The engine status at the same instant (the snapshot's last block); null from an engine without it. */
     val status: EngineStatus? = null,
@@ -233,12 +123,6 @@ data class RealtimeDiagnostics(
 }
 
 private const val HEADER_WIDTH = 3
-private const val OUTPUT_BLOCK_WIDTH = 40
-private val OUTPUT_ORDER = listOf(
-    NativeDspOutput.LOW_LEFT, NativeDspOutput.LOW_RIGHT, NativeDspOutput.MID_LEFT, NativeDspOutput.MID_RIGHT,
-    NativeDspOutput.HIGH_LEFT, NativeDspOutput.HIGH_RIGHT,
-)
-
 /**
  * Parses the flat array [app.siphondsp.interop.NativeDsp.getNativeTruthSnapshot] returns.
  * Returns null on a malformed/short array (should not happen against a matching native build --
@@ -252,36 +136,6 @@ fun parseNativeTruthSnapshot(raw: DoubleArray?): NativeDspTruthSnapshot? {
     val sampleRate = next()
     val peqEnabled = next() != 0.0
     val peqPreampDb = next()
-
-    if (raw.size < HEADER_WIDTH + OUTPUT_ORDER.size * OUTPUT_BLOCK_WIDTH) return null
-    fun readStage(): NativeBiquadStage = NativeBiquadStage(
-        topology = next().toInt(),
-        a1 = next(),
-        a2 = next(),
-        a3 = next(),
-        m0 = next(),
-        m1 = next(),
-        m2 = next(),
-        opA = next(),
-    )
-    val crossovers = OUTPUT_ORDER.associateWith { output ->
-        val crossoverFreqHz = next()
-        val crossoverType = NativeCrossoverType.fromOrdinal(next().toInt())
-        val subsonicEnabled = next() != 0.0
-        val subsonicFreqHz = next()
-        val muted = next() != 0.0
-        val polarityInverted = next() != 0.0
-        val gainDb = next()
-        val delayMs = next()
-        val stage1 = readStage()
-        val stage2 = readStage()
-        val stage3 = readStage()
-        val stage4 = readStage()
-        NativeCrossoverSnapshot(
-            output, crossoverFreqHz, crossoverType, subsonicEnabled, subsonicFreqHz, muted,
-            polarityInverted, gainDb, delayMs, stage1, stage2, stage3, stage4,
-        )
-    }
 
     fun readBank(): NativePeqBank? {
         if (cursor + 3 > raw.size) return null
@@ -303,9 +157,6 @@ fun parseNativeTruthSnapshot(raw: DoubleArray?): NativeDspTruthSnapshot? {
     }
 
     val full = readBank() ?: return null
-    val low = readBank() ?: return null
-    val mid = readBank() ?: return null
-    val high = readBank() ?: return null
     // The engine status block (NativeBmwDspProcessor::readEngineStatus()).
     val status = if (raw.size - cursor >= EngineStatus.SIZE) {
         EngineStatus.parse(FloatArray(EngineStatus.SIZE) { raw[cursor + it].toFloat() }).also {
@@ -317,8 +168,7 @@ fun parseNativeTruthSnapshot(raw: DoubleArray?): NativeDspTruthSnapshot? {
 
     return NativeDspTruthSnapshot(
         sampleRate = sampleRate,
-        crossovers = crossovers,
-        peq = NativePeqSnapshot(peqEnabled, peqPreampDb, full, low, mid, high),
+        peq = NativePeqSnapshot(peqEnabled, peqPreampDb, full),
         status = status,
     )
 }

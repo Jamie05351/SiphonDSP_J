@@ -24,12 +24,10 @@ class TuneSlotsTest {
         assertTrue(NativeBmwDspValues.INDEX_MASTER_MUTE in live)
         assertTrue(NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL in live)
         assertTrue(NativeBmwDspValues.INDEX_MEAS_GEN_TYPE in live)
-        for (band in BandMutes.Band.entries) {
-            val (l, r) = BandMutes.muteIndices(band)
-            assertTrue(l in live && r in live)
-        }
+        // How the head unit is wired, not part of a tune.
+        assertTrue(NativeBmwDspValues.INDEX_OUTPUT_SWAP in live)
         // The tune itself is never held back.
-        assertTrue(NativeBmwDspValues.INDEX_CROSSOVER_BYPASS !in live)
+        assertTrue(NativeBmwDspValues.INDEX_HEADROOM !in live)
         assertTrue(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED !in live)
         assertTrue(NativeBmwDspValues.INDEX_TILT_ENABLED !in live)
     }
@@ -39,14 +37,14 @@ class TuneSlotsTest {
         val peq = BmwPeqState.empty().copy(
             enabled = true,
             preampDb = -3f,
-            lowBandBands = ParametricEqBandList().apply { add(ParametricEqBand(60.0, 2.0, 1.2)) },
+            fullRangeBands = ParametricEqBandList().apply { add(ParametricEqBand(60.0, 2.0, 1.2)) },
         )
         val values = NativeBmwDspValues.DEFAULTS.copyOf().also { it[NativeBmwDspValues.INDEX_TILT_ENABLED] = 1f }
 
         val decoded = PrivatePeqBackup.decode(TuneSlots.encode(peq, values, "B"))
 
         assertEquals(-3f, decoded.validatedState().preampDb)
-        assertEquals(1, decoded.validatedState().lowBandBands.size)
+        assertEquals(1, decoded.validatedState().fullRangeBands.size)
         assertEquals(values.toList(), decoded.nativeDspValues)
         assertEquals("Tune B", decoded.state.name)
     }

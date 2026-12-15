@@ -6,37 +6,24 @@ import app.siphondsp.R
 import app.siphondsp.utils.Constants
 import timber.log.Timber
 
+/**
+ * The Pre EQ: one full-range bank ahead of the rest of the chain. The per-band (Low/Mid/High)
+ * banks went with the band split, which the DTX480E does now; [BmwPeqStore] still reads a file
+ * that holds them and drops them.
+ */
 data class BmwPeqState(
     val enabled: Boolean,
     val preampDb: Float,
     val fullRangeBands: ParametricEqBandList,
-    val lowBandBands: ParametricEqBandList,
-    val midBandBands: ParametricEqBandList,
-    val highBandBands: ParametricEqBandList,
 ) {
-    fun deepCopy() = BmwPeqState(
-        enabled,
-        preampDb,
-        fullRangeBands.deepCopy(),
-        lowBandBands.deepCopy(),
-        midBandBands.deepCopy(),
-        highBandBands.deepCopy(),
-    )
+    fun deepCopy() = BmwPeqState(enabled, preampDb, fullRangeBands.deepCopy())
 
     fun validate(sampleRate: Float): String? {
         if (!preampDb.isFinite() || preampDb !in -30f..12f) return "preamp is outside -30..12 dB"
         if (!sampleRate.isFinite() || sampleRate < 8000f) return "invalid sample rate"
-        val allIds = (fullRangeBands.asSequence() + lowBandBands.asSequence() + midBandBands.asSequence() +
-            highBandBands.asSequence())
-            .map { it.uuid }
-            .toList()
+        val allIds = fullRangeBands.map { it.uuid }
         if (allIds.size != allIds.toSet().size) return "PEQ contains duplicate filter identities"
-        return listOf(
-            "Full Range" to fullRangeBands,
-            "Low Band" to lowBandBands,
-            "Mid Band" to midBandBands,
-            "High Band" to highBandBands,
-        ).firstNotNullOfOrNull { (name, bands) ->
+        return listOf("Pre EQ" to fullRangeBands).firstNotNullOfOrNull { (name, bands) ->
             when {
                 bands.size > MAX_BANDS -> "$name has more than $MAX_BANDS bands"
                 else -> bands.firstNotNullOfOrNull { band ->
@@ -107,16 +94,10 @@ data class BmwPeqState(
         private const val KEY_REJECTED_ENABLED = "rejected_enabled"
         private const val KEY_REJECTED_PREAMP = "rejected_preamp"
         private const val KEY_REJECTED_FULL = "rejected_full_range"
-        private const val KEY_REJECTED_LOW = "rejected_low_band"
-        private const val KEY_REJECTED_MID = "rejected_mid_band"
-        private const val KEY_REJECTED_HIGH = "rejected_high_band"
         private const val KEY_REJECTED_TIMESTAMP = "rejected_timestamp"
         private const val KEY_LAST_BACKUP_RESTORE = "last_backup_restore"
 
-        fun empty() = BmwPeqState(
-            false, 0f, ParametricEqBandList(), ParametricEqBandList(), ParametricEqBandList(),
-            ParametricEqBandList(),
-        )
+        fun empty() = BmwPeqState(false, 0f, ParametricEqBandList())
 
         private data class ActiveSession(val owner: Any, val state: BmwPeqState)
         private val activeSessions = mutableMapOf<String, ActiveSession>()
@@ -158,9 +139,7 @@ data class BmwPeqState(
                 val migrated = fallback.persist(context)
                 Timber.i(
                     "BMW PEQ restore source=preference-migration version=$VERSION " +
-                        "enabled=${fallback.enabled} full=${fallback.fullRangeBands.size} " +
-                        "low=${fallback.lowBandBands.size} mid=${fallback.midBandBands.size} " +
-                        "high=${fallback.highBandBands.size} success=$migrated"
+                        "enabled=${fallback.enabled} full=${fallback.fullRangeBands.size} success=$migrated"
                 )
                 if (migrated) clearObsoleteStatePreferences(context)
                 return fallback
@@ -170,8 +149,7 @@ data class BmwPeqState(
                 val migrated = fallback.persist(context)
                 Timber.i(
                     "BMW PEQ restore source=legacy-pref-migration version=$VERSION " +
-                        "enabled=${fallback.enabled} full=${fallback.fullRangeBands.size} " +
-                        "low=0 mid=0 high=0 success=$migrated"
+                        "enabled=${fallback.enabled} full=${fallback.fullRangeBands.size} success=$migrated"
                 )
                 return fallback
             }
@@ -191,9 +169,6 @@ data class BmwPeqState(
                 prefs.getBoolean(KEY_LKG_ENABLED, false),
                 prefs.getFloat(KEY_LKG_PREAMP, 0f),
                 bands(KEY_LKG_FULL),
-                bands(KEY_LKG_LOW),
-                bands(KEY_LKG_MID),
-                ParametricEqBandList(),
             )
         }
 
@@ -209,9 +184,6 @@ data class BmwPeqState(
                 prefs.getBoolean(KEY_ENABLED, false),
                 prefs.getFloat(KEY_PREAMP, 0f),
                 bands(KEY_FULL),
-                bands(KEY_LOW),
-                bands(KEY_MID),
-                ParametricEqBandList(),
             )
         }
 
@@ -226,9 +198,6 @@ data class BmwPeqState(
                 prefs.getBoolean(context.getString(R.string.key_peq_enable), false),
                 prefs.getFloat(context.getString(R.string.key_peq_preamp), 0f),
                 bands,
-                ParametricEqBandList(),
-                ParametricEqBandList(),
-                ParametricEqBandList(),
             )
         }
 
@@ -307,9 +276,6 @@ data class BmwPeqState(
                 .putBoolean(KEY_REJECTED_ENABLED, rejected.enabled)
                 .putFloat(KEY_REJECTED_PREAMP, rejected.preampDb)
                 .putString(KEY_REJECTED_FULL, rejected.fullRangeBands.serialize())
-                .putString(KEY_REJECTED_LOW, rejected.lowBandBands.serialize())
-                .putString(KEY_REJECTED_MID, rejected.midBandBands.serialize())
-                .putString(KEY_REJECTED_HIGH, rejected.highBandBands.serialize())
                 .putLong(KEY_REJECTED_TIMESTAMP, System.currentTimeMillis())
                 .commit()
         }
@@ -317,8 +283,7 @@ data class BmwPeqState(
         fun log(prefix: String, state: BmwPeqState, result: Boolean? = null) {
             Timber.d(
                 "$prefix PEQ state v$VERSION enabled=${state.enabled} preamp=${state.preampDb} " +
-                    "full=${state.fullRangeBands.size} low=${state.lowBandBands.size} " +
-                    "mid=${state.midBandBands.size} high=${state.highBandBands.size}" +
+                    "full=${state.fullRangeBands.size}" +
                     (result?.let { " nativeApply=$it" } ?: "")
             )
         }

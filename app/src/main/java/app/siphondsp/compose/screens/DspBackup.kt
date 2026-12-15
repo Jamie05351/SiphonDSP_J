@@ -140,8 +140,7 @@ internal fun readBackupForConfirm(context: android.content.Context, uri: android
         candidate.validate(sampleRate)?.let { throw IllegalArgumentException(it) }
         val restoresFullState = backup.nativeDspValues != null
         val message = buildString {
-            append("Full Range ${candidate.fullRangeBands.size}, Low ${candidate.lowBandBands.size}, ")
-            append("Mid ${candidate.midBandBands.size}, High ${candidate.highBandBands.size}, preamp ${candidate.preampDb} dB")
+            append("Pre EQ ${candidate.fullRangeBands.size}, preamp ${candidate.preampDb} dB")
             if (restoresFullState) append(", plus Gains & Delay, Compressor, and Crossovers & Tilt")
             append(". This replaces all PEQ banks")
             if (restoresFullState) append(" and the rest of the BMW DSP setup")

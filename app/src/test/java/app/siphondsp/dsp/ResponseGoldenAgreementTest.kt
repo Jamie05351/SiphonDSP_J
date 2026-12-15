@@ -74,9 +74,6 @@ class ResponseGoldenAgreementTest {
             enabled = true,
             preampDb = scenario.preampDb ?: 0f,
             fullRangeBands = bank("full"),
-            lowBandBands = bank("low"),
-            midBandBands = bank("mid"),
-            highBandBands = bank("high"),
         )
     }
 

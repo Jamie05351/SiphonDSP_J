@@ -29,17 +29,13 @@ object AutoHeadroom {
     }
 
     /**
-     * The loudest point, in dB, of Pre EQ's curve and every audible band's branch curve over both
-     * channels, from [curves] computed with 0 dB headroom. A muted band's curve is silent and so
-     * never wins; a disabled processor is a flat 0 dB.
+     * The loudest point, in dB, of Pre EQ's curve over both channels, from [curves] computed with
+     * 0 dB headroom; a disabled processor is a flat 0 dB.
      */
     fun peakDb(curves: BmwResponseCurves): Double {
         var peak = Double.NEGATIVE_INFINITY
         for (ch in 0 until 2) {
-            peak = max(peak, curves.preSplitDb[ch].maxFinite())
-            if (curves.lowBranchActive) peak = max(peak, curves.lowBranchDb[ch].maxFinite())
-            if (curves.midBranchActive) peak = max(peak, curves.midBranchDb[ch].maxFinite())
-            if (curves.highBranchActive) peak = max(peak, curves.highBranchDb[ch].maxFinite())
+            peak = max(peak, curves.preEqDb[ch].maxFinite())
         }
         return if (peak.isFinite()) peak else 0.0
     }
@@ -140,10 +136,7 @@ class AutoHeadroomCalculator(private val pointCount: Int = DEFAULT_POINT_COUNT) 
             }
         }
         for (ch in 0 until 2) {
-            scan(coarseCurves.preSplitDb[ch])
-            if (coarseCurves.lowBranchActive) scan(coarseCurves.lowBranchDb[ch])
-            if (coarseCurves.midBranchActive) scan(coarseCurves.midBranchDb[ch])
-            if (coarseCurves.highBranchActive) scan(coarseCurves.highBranchDb[ch])
+            scan(coarseCurves.preEqDb[ch])
         }
         return count
     }

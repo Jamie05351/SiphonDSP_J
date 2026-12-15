@@ -54,31 +54,14 @@ fun rememberConvolverResponse(show: Boolean, grid: DoubleArray): ConvolverRespon
             response = null
             return@WhileVisibleEffect
         }
-        // The active mode is part of the key: the audio side changes it (crossover bypass, the
-        // end of a mode dip) without a new generation, and it picks which curve to draw.
-        var fetched: Pair<Long?, Int?> = Long.MIN_VALUE to null
+        var fetched: Long? = Long.MIN_VALUE
         while (true) {
-            val (generation, activeMode) = withContext(Dispatchers.IO) {
-                RootlessAudioProcessorService.convolverGeneration() to RootlessAudioProcessorService.activeConvolverMode()
-            }
-            if ((generation to activeMode) != fetched) {
+            val generation = withContext(Dispatchers.IO) { RootlessAudioProcessorService.convolverGeneration() }
+            if (generation != fetched) {
                 val next = if (generation == null) {
                     null
                 } else {
-                    withContext(Dispatchers.IO) {
-                        if (activeMode == 1) {
-                            // A 2-way set has no High IR; a missing High response is only a failed
-                            // fetch when High has one.
-                            val highLoaded = RootlessAudioProcessorService.convolverStatus(2)
-                                ?.let { it.loaded && it.streamFrames > 0 } == true
-                            val slots = (0..(if (highLoaded) 2 else 1)).map { RootlessAudioProcessorService.convolverResponse(grid, it) }
-                            val complete = slots.filterNotNull()
-                            val after = RootlessAudioProcessorService.convolverGeneration()
-                            if (complete.size == slots.size && after == generation &&
-                                complete.all { it.generation == generation && it.sampleRate == complete.first().sampleRate }
-                            ) ConvolverResponse.bandSet(complete) else null
-                        } else RootlessAudioProcessorService.convolverResponse(grid)
-                    }
+                    withContext(Dispatchers.IO) { RootlessAudioProcessorService.convolverResponse(grid) }
                 }
                 // A null response is final only when there's nothing to fetch (no service, or no
                 // IR running); otherwise it failed (handle swap, allocation) and the next poll
@@ -89,7 +72,7 @@ fun rememberConvolverResponse(show: Boolean, grid: DoubleArray): ConvolverRespon
                         ?.let { it.streamFrames == 0 } ?: true
                 if (settled) {
                     response = next
-                    fetched = (next?.generation ?: generation) to activeMode
+                    fetched = next?.generation ?: generation
                 }
             }
             delay(CONVOLVER_POLL_MS)

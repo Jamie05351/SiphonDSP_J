@@ -7,20 +7,14 @@ import java.util.UUID
 
 class BmwPeqPresetTest {
     @Test
-    fun completeStateRoundTripsWithIdentityAndScopes() {
+    fun completeStateRoundTripsWithIdentity() {
         val id = UUID.randomUUID()
         val state = BmwPeqState(
             true,
             -3.5f,
             ParametricEqBandList().apply {
                 add(ParametricEqBand(1000.5, -4.25, 1.2, uuid = id))
-            },
-            ParametricEqBandList().apply {
                 add(ParametricEqBand(80.0, 2.0, 0.8, channel = ParametricEqChannel.LEFT))
-            },
-            ParametricEqBandList(),
-            ParametricEqBandList().apply {
-                add(ParametricEqBand(8000.0, -1.5, 1.4, channel = ParametricEqChannel.RIGHT))
             },
         )
 
@@ -31,23 +25,26 @@ class BmwPeqPresetTest {
 
         assertEquals("Road tune", decoded.name)
         assertEquals(state.preampDb, restored.preampDb)
-        assertEquals(id, restored.fullRangeBands.single().uuid)
-        assertEquals(1, restored.lowBandBands.size)
-        assertEquals(0, restored.midBandBands.size)
-        assertEquals(1, restored.highBandBands.size)
+        assertEquals(id, restored.fullRangeBands.first().uuid)
+        assertEquals(ParametricEqChannel.LEFT, restored.fullRangeBands[1].channel)
+        // The retired band banks are written empty.
+        assertEquals(0, decoded.lowBand.size + decoded.midBand.size + decoded.highBand.size)
     }
 
     @Test
-    fun aPreV2PresetWithNoHighBandKeyDecodesWithAnEmptyHighBank() {
-        // A v1 preset JSON, as an already-shipped user's saved preset file would actually be --
-        // no "highBand" key at all, not an empty array for it. ignoreUnknownKeys + the field's
-        // List default make this decode cleanly rather than fail or silently drop other fields.
+    fun anOldPresetWithBandBanksLoadsItsPreEqOnly() {
+        // v1 had no "highBand" key; both versions carried Low and Mid banks. Those are the
+        // DTX480E's job now: they still parse, and are dropped.
         val json = """
-            {"version":1,"enabled":true,"preampDb":0.0,"fullRange":[],"lowBand":[],"midBand":[]}
+            {"version":1,"enabled":true,"preampDb":-1.0,
+             "fullRange":[{"id":"00000000-0000-0000-0000-000000000001","frequency":500.0,"gain":-2.0,"q":1.0,"type":0,"channel":0}],
+             "lowBand":[{"id":"00000000-0000-0000-0000-000000000002","frequency":60.0,"gain":3.0,"q":1.0,"type":0,"channel":0}],
+             "midBand":[]}
         """.trimIndent()
-        val decoded = BmwPeqPreset.decode(json)
-        assertEquals(0, decoded.highBand.size)
-        assertEquals(0, decoded.toState().highBandBands.size)
+        val state = BmwPeqPreset.decode(json).toState()
+        assertEquals(-1f, state.preampDb)
+        assertEquals(1, state.fullRangeBands.size)
+        assertEquals(500.0, state.fullRangeBands[0].frequency, 0.0)
     }
 
     @Test
@@ -59,8 +56,6 @@ class BmwPeqPresetTest {
             enabled = true,
             preampDb = 0f,
             fullRange = listOf(band, band),
-            lowBand = emptyList(),
-            midBand = emptyList(),
         )
         assertThrows(IllegalArgumentException::class.java) { preset.toState() }
 

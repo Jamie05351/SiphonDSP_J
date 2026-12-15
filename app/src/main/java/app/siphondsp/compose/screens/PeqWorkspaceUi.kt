@@ -1,7 +1,6 @@
 package app.siphondsp.compose.screens
 
 import app.siphondsp.view.isHeadUnitDisplay
-import app.siphondsp.fragment.PeqScope
 import app.siphondsp.compose.nav.CompareCells
 import app.siphondsp.compose.nav.DspWorkspaceScaffold
 import androidx.compose.ui.unit.em
@@ -78,24 +77,15 @@ internal val PeqPanelFill = Color(0xFF181A22)
 // keeps it off the content frame's border.
 internal val PeqBottomClearance = 4.dp
 
-/** Whether [scope]'s committed bands hold the filter [uuid]. */
-internal fun PeqStateHolder.hasBand(scope: PeqScope, uuid: java.util.UUID?): Boolean =
-    uuid != null && app.siphondsp.fragment.PeqBandEditor.bandsFor(peqState, scope).any { it.uuid == uuid }
-
-/** The same global numbering used for graph node and filter-shape colours. */
-internal val PeqStateHolder.filterNumberOffset: Int
-    get() = when (selectedScope) {
-        app.siphondsp.fragment.PeqScope.FULL -> 0
-        app.siphondsp.fragment.PeqScope.LOW -> peqState.fullRangeBands.size
-        app.siphondsp.fragment.PeqScope.MID -> peqState.fullRangeBands.size + peqState.lowBandBands.size
-        app.siphondsp.fragment.PeqScope.HIGH -> peqState.fullRangeBands.size + peqState.lowBandBands.size + peqState.midBandBands.size
-    }
+/** Whether the committed Pre EQ holds the filter [uuid]. */
+internal fun PeqStateHolder.hasBand(uuid: java.util.UUID?): Boolean =
+    uuid != null && peqState.fullRangeBands.any { it.uuid == uuid }
 
 /**
  * The PEQ in the chrome every DSP workspace shares ([DspWorkspaceScaffold]): the sidebar rail, the
- * back arrow and status strip, and the PEQ-blue content window. Its toolbar holds the bank finder
- * (Pre EQ / Low / Mid / High, styled like the other workspaces' page finders, with each bank's
- * dot and filter count), undo / redo and one ⋯ menu.
+ * back arrow and status strip, and the PEQ-blue content window. Its toolbar holds the Pre EQ label
+ * (styled like the other workspaces' page finders, with its filter count), undo / redo and one ⋯
+ * menu. There is one bank: the band EQ is the DTX480E's.
  */
 @Composable
 internal fun PeqWorkspaceLayout(holder: PeqStateHolder, showSpectrum: Boolean = true) {
@@ -107,7 +97,7 @@ internal fun PeqWorkspaceLayout(holder: PeqStateHolder, showSpectrum: Boolean = 
                 current = DspDestination.PARAMETRIC_EQ,
                 onNavigate = { navigator.openWorkspace(it) },
                 onBack = navigator::back,
-                // A phone's toolbar line has no room for the strip beside the banks.
+                // A phone's toolbar line has no room for the strip beside the Pre EQ label.
                 showStatusStrip = headUnit,
                 toolbarActions = { PeqToolbar(holder, headUnit) },
                 toolbarHeight = PeqToolbarHeight,
@@ -123,31 +113,29 @@ internal fun PeqWorkspaceLayout(holder: PeqStateHolder, showSpectrum: Boolean = 
     }
 }
 
-/** The toolbar line: banks at the page finder's place, undo / redo / ⋯ just before them. */
+/** The toolbar line: the Pre EQ label at the page finder's place, undo / redo / ⋯ just before it. */
 @Composable
 private fun PeqToolbar(holder: PeqStateHolder, headUnit: Boolean) {
     val banks: @Composable (Modifier) -> Unit = { m ->
-        PeqBankFinder(
-            selected = holder.selectedScope,
-            onSelect = { holder.selectedScope = it },
-            counts = PeqScope.entries.associateWith { holder.peqState.bandCount(it) },
+        PeqBankLabel(
+            count = holder.peqState.fullRangeBands.size,
             modifier = m,
             // A phone's 80 dp segments have room for the dot and name only.
             showCounts = headUnit,
         )
     }
     // One compact line, everything centred in it: the PEQ gives the height to its graph. On the head
-    // unit the banks end where the other workspaces' finder does (WorkspaceArt.finder4).
+    // unit the label ends where the other workspaces' finder does (WorkspaceArt.finder4).
     BoxWithConstraints(Modifier.fillMaxSize().padding(end = if (headUnit) 38.dp else 12.dp)) {
         val actionsWidth = if (headUnit) 108.dp else 120.dp
-        // A phone has no status strip here (no room beside the banks), so the bypass and Tune A/B
-        // sit ahead of undo instead, the banks narrowing to make room; a tune swap redraws the
-        // graph, so the two can be compared on it without leaving the page. Where even narrowed
-        // banks leave no room, they're in the ⋯ menu (Compare ›).
+        // A phone has no status strip here (no room beside the label), so the bypass and Tune A/B
+        // sit ahead of undo instead, the label narrowing to make room; a tune swap redraws the
+        // graph, so the two can be compared on it without leaving the page. Where even a narrowed
+        // label leaves no room, they're in the ⋯ menu (Compare ›).
         val phoneBanksRoom = maxWidth - actionsWidth - PhoneCompareWidth - 16.dp
         val compareInToolbar = !headUnit && phoneBanksRoom >= PhoneBanksMinWidth
         val banksWidth = when {
-            headUnit -> 512.dp
+            headUnit -> 220.dp
             compareInToolbar -> phoneBanksRoom.coerceAtMost(PhoneBanksWidth)
             else -> PhoneBanksWidth
         }
@@ -168,62 +156,43 @@ private fun PeqToolbar(holder: PeqStateHolder, headUnit: Boolean) {
     }
 }
 
-// The phone toolbar's compact "Bypass" + "Tune A" cells, and the banks' width: their usual one, and
-// the least they narrow to (four "● PRE EQ"-wide segments) to make room for the cells.
+// The phone toolbar's compact "Bypass" + "Tune A" cells, and the Pre EQ label's width: its usual
+// one, and the least it narrows to, to make room for the cells.
 private val PhoneCompareWidth = 124.dp
-private val PhoneBanksWidth = 320.dp
-private val PhoneBanksMinWidth = 272.dp
+private val PhoneBanksWidth = 160.dp
+private val PhoneBanksMinWidth = 120.dp
 
 /**
- * Pre EQ / Low / Mid / High in the shape of the workspaces' page finder ([DspPageFinder]): one
- * PEQ-blue outlined bar, a segment per bank, the selected one filled. Each keeps its bank dot and
- * filter count, which the plain finder has no room for.
+ * "PRE EQ" in the shape of the workspaces' page finder ([DspPageFinder]): one PEQ-blue outlined
+ * bar, filled, with the bank's dot and filter count.
  */
 @Composable
-internal fun PeqBankFinder(
-    selected: PeqScope,
-    onSelect: (PeqScope) -> Unit,
-    counts: Map<PeqScope, Int>,
+internal fun PeqBankLabel(
+    count: Int,
     modifier: Modifier = Modifier,
     showCounts: Boolean = true,
 ) {
     val shape = RoundedCornerShape(3.dp)
-    Box(modifier) {
-        Row(
-            Modifier.fillMaxSize().clip(shape).background(Color(0xFF0E0F11)).border(2.5.dp, PeqControlBlue, shape),
-        ) {
-            PeqScope.entries.forEachIndexed { i, scope ->
-                if (i > 0) Box(Modifier.width(2.5.dp).fillMaxHeight().background(PeqControlBlue))
-                val isSelected = scope == selected
-                val source = remember { MutableInteractionSource() }
-                Row(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .background(if (isSelected) PeqControlBlue.copy(alpha = .55f) else Color.Transparent)
-                        .clickable(interactionSource = source, indication = null, role = Role.Tab) { onSelect(scope) }
-                        .bmwFocusRing(source)
-                        .semantics { this.selected = isSelected },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(scopeColour(scope))))
-                    Text(
-                        scope.label.removeSuffix(" Band").uppercase(java.util.Locale.ROOT),
-                        color = if (isSelected) Color.White else Color(0xFFBDDFF1),
-                        fontSize = 14.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        letterSpacing = 0.12.em, maxLines = 1,
-                    )
-                    val count = counts[scope]
-                    if (showCounts && count != null) {
-                        Box(
-                            Modifier.clip(RoundedCornerShape(9.dp))
-                                .background(if (isSelected) Color(0xFF03304D) else PeqValueFill)
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        ) {
-                            Text("$count", color = if (isSelected) Color.White else PeqMutedText, fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        }
-                    }
-                }
+    Row(
+        modifier.clip(shape).background(PeqControlBlue.copy(alpha = .55f)).border(2.5.dp, PeqControlBlue, shape),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White))
+        Text(
+            "PRE EQ",
+            color = Color.White,
+            fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 0.12.em, maxLines = 1,
+        )
+        if (showCounts) {
+            Box(
+                Modifier.clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF03304D))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            ) {
+                Text("$count", color = Color.White, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
         }
     }
@@ -477,11 +446,9 @@ internal class PeqFilterActions(
     index: Int,
     private val dialogs: PeqDialogs,
 ) {
-    private val scope = holder.selectedScope
     private val identity = holder.visibleBands.getOrNull(index)?.uuid
     private val currentIndex: Int
-        get() = if (holder.selectedScope != scope || identity == null) -1
-            else holder.visibleBands.indexOfFirst { it.uuid == identity }
+        get() = if (identity == null) -1 else holder.visibleBands.indexOfFirst { it.uuid == identity }
     private val band get() = holder.visibleBands.getOrNull(currentIndex)
 
     private fun edit(source: String, transform: (ParametricEqBand) -> ParametricEqBand) {
@@ -562,7 +529,7 @@ internal class PeqFilterActions(
 internal fun rememberPeqFilterActions(holder: PeqStateHolder, index: Int): PeqFilterActions {
     val context = androidx.compose.ui.platform.LocalContext.current
     val dialogs = remember(context) { PeqDialogs(context) }
-    return remember(holder, holder.visibleBands.getOrNull(index)?.uuid, holder.selectedScope, dialogs) { PeqFilterActions(holder, index, dialogs) }
+    return remember(holder, holder.visibleBands.getOrNull(index)?.uuid, dialogs) { PeqFilterActions(holder, index, dialogs) }
 }
 
 internal fun formatPeqValue(value: Double): String = String.format(java.util.Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')

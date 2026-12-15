@@ -6,13 +6,12 @@ import java.io.InputStream
 import java.util.Locale
 
 /**
- * One REW/APO file that [ApoImportRouter.routeApoFileName] mapped onto a (bank, channel), carried
+ * One REW/APO file that [ApoImportRouter.routeApoFileName] mapped onto a Pre EQ channel, carried
  * from the import dialog to [PeqBandEditor.importRoutedApo]. [name] and [skipped] are only used
- * by the fragment's summary toast; the editor reads [scope], [channel], [bands] and [preampDb].
+ * by the fragment's summary toast; the editor reads [channel], [bands] and [preampDb].
  */
 data class RoutedApoImport(
     val name: String,
-    val scope: PeqScope,
     val channel: ParametricEqChannel,
     val bands: ParametricEqBandList,
     val preampDb: Double,
@@ -23,7 +22,7 @@ data class RoutedApoImport(
 
 /**
  * Pure helpers for the "import a REW/APO filter set" flow: mapping an export's filename onto a
- * (bank, channel) target, and reading an import stream with a hard size ceiling.
+ * Pre EQ channel, and reading an import stream with a hard size ceiling.
  *
  * Extracted verbatim from [ParametricEqualizerFragment] so the routing table and the size guard
  * can be unit-tested without a fragment or the Android framework.
@@ -56,25 +55,18 @@ object ApoImportRouter {
     const val MAX_IMPORT_CHARS = 1_000_000
 
     /**
-     * Map a REW/APO export filename onto a (bank, channel). "input" / "correction" / "full" go
-     * to Input Correction as L+R; "low" / "mid" / "high" (or "tweeter") pick up a side from a left/right (or _l/_r,
-     * -l/-r) token in the name, otherwise L+R.
+     * Map a REW/APO export filename onto a Pre EQ channel: "input" / "correction" / "full" pick up
+     * a side from a left/right (or _l/_r, -l/-r) token in the name, otherwise L+R. A per-band file
+     * ("low" / "mid" / "high" / "tweeter") isn't routed: band EQ is the DTX480E's now.
      */
-    fun routeApoFileName(name: String): Pair<PeqScope, ParametricEqChannel>? {
+    fun routeApoFileName(name: String): ParametricEqChannel? {
         val base = name.substringBeforeLast('.').lowercase()
         val side = when {
             Regex("""(?:^|[ _.\-])(left|l)(?:$|[ _.\-])""").containsMatchIn(base) -> ParametricEqChannel.LEFT
             Regex("""(?:^|[ _.\-])(right|r)(?:$|[ _.\-])""").containsMatchIn(base) -> ParametricEqChannel.RIGHT
             else -> null
         }
-        return when {
-            "input" in base || "correction" in base || "full" in base ->
-                PeqScope.FULL to ParametricEqChannel.LEFT_RIGHT
-            "low" in base -> PeqScope.LOW to (side ?: ParametricEqChannel.LEFT_RIGHT)
-            "mid" in base -> PeqScope.MID to (side ?: ParametricEqChannel.LEFT_RIGHT)
-            "high" in base || "tweeter" in base -> PeqScope.HIGH to (side ?: ParametricEqChannel.LEFT_RIGHT)
-            else -> null
-        }
+        return if ("input" in base || "correction" in base || "full" in base) side ?: ParametricEqChannel.LEFT_RIGHT else null
     }
 
     /**

@@ -32,42 +32,13 @@ class NativeBmwSchemaAgreementTest {
 
         "kEnabled" to NativeBmwDspValues.INDEX_ENABLED,
         "kChannelMute" to NativeBmwDspValues.INDEX_CHANNEL_MUTE,
-        "kMeasurementMute" to NativeBmwDspValues.INDEX_MEASUREMENT_MUTE,
         "kHeadroom" to NativeBmwDspValues.INDEX_HEADROOM,
-        "kLowGainL" to NativeBmwDspValues.INDEX_LOW_GAIN_L,
-        "kLowGainR" to NativeBmwDspValues.INDEX_LOW_GAIN_R,
-        "kMidGainL" to NativeBmwDspValues.INDEX_MID_GAIN_L,
-        "kMidGainR" to NativeBmwDspValues.INDEX_MID_GAIN_R,
         "kPostGainL" to NativeBmwDspValues.INDEX_POST_GAIN_L,
         "kPostGainR" to NativeBmwDspValues.INDEX_POST_GAIN_R,
-
-        "kMidDelayL" to NativeBmwDspValues.INDEX_MID_DELAY_L,
-        "kMidDelayR" to NativeBmwDspValues.INDEX_MID_DELAY_R,
-        "kLowDelayL" to NativeBmwDspValues.INDEX_LOW_DELAY_L,
-        "kLowDelayR" to NativeBmwDspValues.INDEX_LOW_DELAY_R,
 
         "kTiltEnabled" to NativeBmwDspValues.INDEX_TILT_ENABLED,
         "kTiltAmount" to NativeBmwDspValues.INDEX_TILT_AMOUNT,
         "kTiltFreq" to NativeBmwDspValues.INDEX_TILT_FREQ,
-
-        "kAllPassBase" to NativeBmwDspValues.INDEX_ALL_PASS,
-        "kAllPassSectionWidth" to NativeBmwDspValues.ALL_PASS_SECTION_WIDTH,
-        "kAllPassSectionsPerOutput" to NativeBmwDspValues.ALL_PASS_SECTIONS_PER_OUTPUT,
-
-        "kOutputConfigBase" to NativeBmwDspValues.INDEX_OUTPUT_CONFIG,
-        "kOutputConfigWidth" to NativeBmwDspValues.OUTPUT_CONFIG_WIDTH,
-        "kOutCrossoverFreq" to NativeBmwDspValues.FIELD_CROSSOVER_FREQ,
-        "kOutCrossoverType" to NativeBmwDspValues.FIELD_CROSSOVER_TYPE,
-        "kOutSubsonicEnabled" to NativeBmwDspValues.FIELD_SUBSONIC_ENABLED,
-        "kOutSubsonicFreq" to NativeBmwDspValues.FIELD_SUBSONIC_FREQ,
-        "kOutMuted" to NativeBmwDspValues.FIELD_MUTE,
-        "kOutPolarityInverted" to NativeBmwDspValues.FIELD_INVERT,
-        "kOutCompressor" to NativeBmwDspValues.FIELD_COMPRESSOR_ENABLED,
-
-        "kMeasMuteStopbandOctaves" to NativeBmwDspValues.INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES,
-
-        "kStageDelayLeftMs" to NativeBmwDspValues.INDEX_STAGE_DELAY_L,
-        "kStageDelayRightMs" to NativeBmwDspValues.INDEX_STAGE_DELAY_R,
 
         "kMbcEnabled" to NativeBmwDspValues.INDEX_MBC_ENABLED,
         "kMbcMix" to NativeBmwDspValues.INDEX_MBC_MIX,
@@ -86,13 +57,6 @@ class NativeBmwSchemaAgreementTest {
         "kMbcBandMakeup" to NativeBmwDspValues.MBC_FIELD_MAKEUP,
         "kMbcBandStereoLink" to NativeBmwDspValues.MBC_FIELD_STEREO_LINK,
 
-        "kBusLimLowEnabled" to NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_ENABLED,
-        "kBusLimLowThreshold" to NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_THRESHOLD,
-        "kBusLimLowRelease" to NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_RELEASE,
-        "kBusLimMidEnabled" to NativeBmwDspValues.INDEX_BUS_LIMITER_MID_ENABLED,
-        "kBusLimMidThreshold" to NativeBmwDspValues.INDEX_BUS_LIMITER_MID_THRESHOLD,
-        "kBusLimMidRelease" to NativeBmwDspValues.INDEX_BUS_LIMITER_MID_RELEASE,
-
         "kMasterLimiterEnabled" to NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED,
         "kMasterLimiterThreshold" to NativeBmwDspValues.INDEX_MASTER_LIMITER_THRESHOLD,
 
@@ -109,26 +73,6 @@ class NativeBmwSchemaAgreementTest {
         "kMeasGenTimingRefMidEndHz" to NativeBmwDspValues.INDEX_MEAS_GEN_TIMING_REF_MID_END_HZ,
         "kMeasGenTimingRefLowStartHz" to NativeBmwDspValues.INDEX_MEAS_GEN_TIMING_REF_LOW_START_HZ,
         "kMeasGenTimingRefLowEndHz" to NativeBmwDspValues.INDEX_MEAS_GEN_TIMING_REF_LOW_END_HZ,
-
-        "kMidUpperXo" to NativeBmwDspValues.INDEX_MID_UPPER_XO,
-        "kMidUpperXoWidth" to NativeBmwDspValues.MID_UPPER_XO_WIDTH,
-        "kMidUpperXoFreq" to NativeBmwDspValues.MID_UPPER_XO_FIELD_FREQ,
-        "kMidUpperXoEnabled" to NativeBmwDspValues.MID_UPPER_XO_FIELD_ENABLED,
-        "kMidUpperXoMigrated" to NativeBmwDspValues.INDEX_MID_UPPER_XO_MIGRATED,
-
-        "kHighXoPass" to NativeBmwDspValues.INDEX_HIGH_XO_PASS,
-        "kHighGainL" to NativeBmwDspValues.INDEX_HIGH_GAIN_L,
-        "kHighGainR" to NativeBmwDspValues.INDEX_HIGH_GAIN_R,
-        "kHighDelayL" to NativeBmwDspValues.INDEX_HIGH_DELAY_L,
-        "kHighDelayR" to NativeBmwDspValues.INDEX_HIGH_DELAY_R,
-        "kHighAllPassBase" to NativeBmwDspValues.INDEX_HIGH_ALL_PASS,
-        "kHighOutputConfigBase" to NativeBmwDspValues.INDEX_HIGH_OUTPUT_CONFIG,
-        "kHighBandMigrated" to NativeBmwDspValues.INDEX_HIGH_BAND_MIGRATED,
-
-        "kBusLimHighEnabled" to NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED,
-        "kBusLimHighThreshold" to NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_THRESHOLD,
-        "kBusLimHighRelease" to NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_RELEASE,
-        "kBusLimHighMigrated" to NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_MIGRATED,
 
         "kVirtualEnabled" to NativeBmwDspValues.INDEX_VIRTUAL_ENABLED,
         "kVirtualDetectHpf" to NativeBmwDspValues.INDEX_VIRTUAL_DETECT_HPF,
@@ -148,24 +92,17 @@ class NativeBmwSchemaAgreementTest {
         "kVirtualFeedApOrder" to NativeBmwDspValues.VIRTUAL_FEED_AP_ORDER,
         "kVirtualMigrated" to NativeBmwDspValues.INDEX_VIRTUAL_MIGRATED,
 
-        "kMidUpperXoTypeLeft" to NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_LEFT),
-        "kMidUpperXoTypeRight" to NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT),
-        "kMidUpperXoTypeMigrated" to NativeBmwDspValues.INDEX_MID_UPPER_XO_TYPE_MIGRATED,
-
         "kMasterVolumeDb" to NativeBmwDspValues.INDEX_MASTER_VOLUME_DB,
         "kMasterMute" to NativeBmwDspValues.INDEX_MASTER_MUTE,
         "kDeepBassEnabled" to NativeBmwDspValues.INDEX_DEEP_BASS_ENABLED,
         "kDeepBassStrength" to NativeBmwDspValues.INDEX_DEEP_BASS_STRENGTH,
         "kHeadroomAuto" to NativeBmwDspValues.INDEX_HEADROOM_AUTO,
-        "kMonoBassEnabled" to NativeBmwDspValues.INDEX_MONO_BASS_ENABLED,
-        "kMonoBassFreq" to NativeBmwDspValues.INDEX_MONO_BASS_FREQ,
-        "kSubsonicSlope" to NativeBmwDspValues.INDEX_SUBSONIC_SLOPE,
         "kConvolverEnabled" to NativeBmwDspValues.INDEX_CONVOLVER_ENABLED,
         "kConvolverGain" to NativeBmwDspValues.INDEX_CONVOLVER_GAIN,
-        "kCrossoverBypass" to NativeBmwDspValues.INDEX_CROSSOVER_BYPASS,
         "kMeasurementNeutral" to NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL,
         "kNeutralAllow" to NativeBmwDspValues.INDEX_NEUTRAL_ALLOW,
         "kDeepBassMaxDb" to NativeBmwDspValues.INDEX_DEEP_BASS_MAX_DB,
+        "kOutputSwap" to NativeBmwDspValues.INDEX_OUTPUT_SWAP,
 
         // The stage bits native reports, neutralises and the self-test names (DspStage).
         "kStageNeutralCount" to DspStage.NEUTRAL_COUNT,
@@ -201,7 +138,6 @@ class NativeBmwSchemaAgreementTest {
         for (marker in listOf(
             NativeBmwDspValues.INDEX_MBC_MIGRATED,
             NativeBmwDspValues.INDEX_MASTER_LIMITER_MIGRATED,
-            NativeBmwDspValues.INDEX_DELAY_LINKED,
             NativeBmwDspValues.INDEX_HEADROOM_AUTO,
         )) {
             assertTrue("slot $marker must not be marked native", !NativeBmwDspSchema.READ_BY_NATIVE[marker])

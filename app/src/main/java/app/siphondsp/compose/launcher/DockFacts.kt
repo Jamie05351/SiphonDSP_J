@@ -13,7 +13,6 @@ import app.siphondsp.dsp.AutoHeadroomCalculator
 import app.siphondsp.dsp.GainBudget
 import app.siphondsp.model.BmwPeqState
 import app.siphondsp.model.NativeBmwDspValues
-import app.siphondsp.model.ThreeWayCrossover
 import app.siphondsp.service.RootlessAudioProcessorService
 import app.siphondsp.utils.AppEvent
 import app.siphondsp.utils.AppEvents
@@ -31,30 +30,18 @@ internal fun dockFacts(
     values: FloatArray,
     peq: BmwPeqState,
     worstCaseDb: Double?,
-    crossoverWays: Int,
 ): List<Pair<String, String>> {
     if (values.size < NativeBmwDspValues.SIZE) return emptyList()
     fun on(index: Int) = values[index] >= .5f
     return when (stage) {
         HomeStage.PEQ -> listOf(
-            "filters" to (peq.fullRangeBands.size + peq.lowBandBands.size + peq.midBandBands.size + peq.highBandBands.size).toString(),
+            "filters" to peq.fullRangeBands.size.toString(),
             "preamp" to "${signed(peq.preampDb.toDouble())} dB",
         )
         HomeStage.ALIGNMENT -> listOf(
-            "low" to ms(maxOf(values[NativeBmwDspValues.INDEX_LOW_DELAY_L], values[NativeBmwDspValues.INDEX_LOW_DELAY_R])),
-            "mid" to ms(maxOf(values[NativeBmwDspValues.INDEX_MID_DELAY_L], values[NativeBmwDspValues.INDEX_MID_DELAY_R])),
+            "centre" to if (on(NativeBmwDspValues.INDEX_VIRTUAL_ENABLED)) "on" else "off",
         )
         HomeStage.XOVERS -> buildList {
-            if (crossoverWays == 0) {
-                add("bands" to "bypassed")
-            } else {
-                // Each split is two filters set independently: the lower band's lowpass and the
-                // upper band's highpass. One figure when they meet, both (as "80/100 Hz") when they don't.
-                add("low|mid" to split(values[NativeBmwDspValues.INDEX_LOW_CROSSOVER_FREQ], values[NativeBmwDspValues.INDEX_MID_CROSSOVER_FREQ]))
-                if (crossoverWays >= 3) {
-                    add("mid|high" to split(values[ThreeWayCrossover.midLowpassIndex], values[ThreeWayCrossover.highHighpassIndex]))
-                }
-            }
             add("tilt" to if (on(NativeBmwDspValues.INDEX_TILT_ENABLED)) {
                 "${signed(values[NativeBmwDspValues.INDEX_TILT_AMOUNT] * NativeBmwDspValues.TILT_END_GAIN_PER_AMOUNT.toDouble())} dB"
             } else "off")
@@ -71,13 +58,14 @@ internal fun dockFacts(
         HomeStage.OUTPUT -> listOf(
             "worst" to (worstCaseDb?.let { "${signed(it)} dBFS" } ?: "—"),
             "volume" to "${signed(values[NativeBmwDspValues.INDEX_MASTER_VOLUME_DB].toDouble())} dB",
+            "L/R" to if (on(NativeBmwDspValues.INDEX_OUTPUT_SWAP)) "swapped" else "straight",
         )
     }
 }
 
 /** The dock's facts per stage, loaded off the main thread while the dock is open and kept current. */
 @Composable
-internal fun rememberDockFacts(open: Boolean, crossoverWays: Int): Map<HomeStage, List<Pair<String, String>>> {
+internal fun rememberDockFacts(open: Boolean): Map<HomeStage, List<Pair<String, String>>> {
     val context = LocalContext.current.applicationContext
     var facts by remember { mutableStateOf<Map<HomeStage, List<Pair<String, String>>>>(emptyMap()) }
     var generation by remember { mutableStateOf(0) }
@@ -89,7 +77,7 @@ internal fun rememberDockFacts(open: Boolean, crossoverWays: Int): Map<HomeStage
             ) generation++
         }
     }
-    LaunchedEffect(open, generation, crossoverWays) {
+    LaunchedEffect(open, generation) {
         if (!open) return@LaunchedEffect
         facts = withContext(Dispatchers.Default) {
             runCatching {
@@ -103,7 +91,7 @@ internal fun rememberDockFacts(open: Boolean, crossoverWays: Int): Map<HomeStage
                     val summed = GainBudget.bandSumPeakDb(values, peq, sampleRate)
                     GainBudget.compute(values, peq.preampDb.toDouble(), maxOf(peak, summed), headroom).outputDb
                 }.getOrNull()
-                HomeStage.entries.associateWith { dockFacts(it, values, peq, worst, crossoverWays) }
+                HomeStage.entries.associateWith { dockFacts(it, values, peq, worst) }
             }.getOrDefault(emptyMap())
         }
     }
@@ -115,12 +103,3 @@ private fun signed(v: Double): String = when {
     v < -0.049 -> "−%.1f".format(Locale.ROOT, -v)
     else -> "0.0"
 }
-
-private fun ms(v: Float): String = "%.2f ms".format(Locale.ROOT, v)
-
-private fun split(lowpass: Float, highpass: Float): String =
-    if (kotlin.math.abs(lowpass - highpass) < 0.5f) hz(lowpass) else "${short(lowpass)}/${hz(highpass)}"
-
-private fun short(v: Float): String = if (v >= 1000f) "%.1fk".format(Locale.ROOT, v / 1000f) else "%.0f".format(Locale.ROOT, v)
-
-private fun hz(v: Float): String = if (v >= 1000f) "%.1fk Hz".format(Locale.ROOT, v / 1000f) else "%.0f Hz".format(Locale.ROOT, v)

@@ -94,7 +94,7 @@ object CarBaselineParser {
  * The car's own response downstream of this DSP -- factory amplifier/DSP, speakers and cabin --
  * measured at the listening position with this DSP flat or off. This DSP feeds that chain in
  * series, so the response you hear is this DSP's modelled response plus the baseline, in dB, for
- * every curve: [applyTo] adds it to the sum, the pre-split (Pre EQ) curve and each band branch.
+ * every curve: [applyTo] adds it to the sum, and the Pre EQ curve.
  *
  * Both channels are levelled by one shared reference (their mean level over 200 Hz - 2 kHz), so
  * the curves sit around 0 dB while a real left/right level difference still shows. A channel
@@ -124,7 +124,7 @@ class CarBaseline(val left: CarBaselineMeasurement?, val right: CarBaselineMeasu
         prepare(curves.frequencies)
         for (ch in 0..1) {
             val offset = offsets[ch]
-            for (arr in arrayOf(curves.sumDb[ch], curves.preSplitDb[ch], curves.lowBranchDb[ch], curves.midBranchDb[ch], curves.highBranchDb[ch])) {
+            for (arr in arrayOf(curves.sumDb[ch], curves.preEqDb[ch])) {
                 for (i in arr.indices) arr[i] += offset[i]
             }
         }

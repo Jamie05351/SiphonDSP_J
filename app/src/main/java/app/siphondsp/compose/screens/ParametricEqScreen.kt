@@ -70,7 +70,6 @@ import app.siphondsp.fragment.PeqApoImport
 import app.siphondsp.fragment.PeqBandEditor
 import app.siphondsp.fragment.PeqBandEditResult
 import app.siphondsp.fragment.PeqGraphPreferences
-import app.siphondsp.fragment.PeqScope
 import app.siphondsp.model.BmwPeqState
 import app.siphondsp.model.NativeBmwDspValues
 import app.siphondsp.model.ParametricEqChannel
@@ -97,7 +96,7 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
     val responsePeqState = holder.peqState
     val responseSelection = holder.selectedUuid
     // A saved filter selection is not an instruction to open the inspector on entry.
-    var editorId by rememberSaveable(holder.selectedScope) { mutableStateOf<String?>(null) }
+    var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     val editorIndex = holder.visibleBands.indexOfFirst { it.uuid.toString() == editorId }
 
     fun reloadEverything() {
@@ -163,7 +162,6 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                             PeqGraph(
                                 systemValues = systemValues,
                                 peqState = responsePeqState,
-                                activeBank = holder.selectedScope.bank,
                                 selectedBandId = responseSelection,
                                 // The workspaces' panel: rounded, edged in the workspace's colour.
                                 modifier = graphModifier.testTag("peq-response-graph")
@@ -225,7 +223,7 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                         Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             holder.visibleBands.forEachIndexed { index, band ->
-                                PeqFilterChip(holder.filterNumberOffset + index + 1, band,
+                                PeqFilterChip(index + 1, band,
                                     selected = band.uuid.toString() == editorId, onClick = { select(band) })
                             }
                             if (holder.visibleBands.size < BmwPeqState.MAX_BANDS) {
@@ -238,10 +236,8 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
                                 }
                             }
                         }
-                        if (holder.selectedScope == PeqScope.FULL) {
-                            PeqPreampControl(holder, systemValues,
-                                (RootlessAudioProcessorService.nativeBmwPeqSampleRate() ?: 48_000f).toDouble())
-                        }
+                        PeqPreampControl(holder, systemValues,
+                            (RootlessAudioProcessorService.nativeBmwPeqSampleRate() ?: 48_000f).toDouble())
                     }
                 }
             } else {
@@ -251,7 +247,7 @@ fun ParametricEqScreen(holder: PeqStateHolder, modifier: Modifier = Modifier, sh
     }
 }
 
-/** Compact bank selector and the existing backup/file/filter/overlay menus. */
+/** Undo / redo and the backup/file/filter/overlay menus. */
 @Composable
 fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier, compareInMenu: Boolean = false) {
     val context = LocalContext.current
@@ -260,7 +256,6 @@ fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier, com
         val hostContext = context
         PeqApoImport(object : PeqApoImport.Host {
             override val context = hostContext
-            override val activeScope get() = holder.selectedScope
             override val state get() = holder.peqState
             override fun applyCandidate(candidate: BmwPeqState, source: String) =
                 holder.applyCandidate(candidate, source)
@@ -297,9 +292,8 @@ fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier, com
 
     var showResetConfirm by remember { mutableStateOf(false) }
     var diagnosticReport by remember { mutableStateOf<String?>(null) }
-    var copyWholeScopeTarget by remember { mutableStateOf<PeqScope?>(null) }
 
-    // Undo, redo, and one ⋯ menu for what were four chips: the whole-DSP backup, this bank's
+    // Undo, redo, and one ⋯ menu for what were four chips: the whole-DSP backup, the Pre EQ's
     // files, the filter tools and the graph's overlays, each opening its own menu in the same place
     // (one long list would scroll on the 480 dp screen).
     var more by remember { mutableStateOf(false) }
@@ -330,14 +324,14 @@ fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier, com
             FileMenu(
                 expanded = fileMenu,
                 onDismiss = { fileMenu = false },
-                scope = holder.selectedScope.label,
+                scope = "Pre EQ",
                 onImport = { importLauncher.launch(arrayOf("text/plain", "text/*")) },
-                onExport = { exportLauncher.launch(holder.selectedScope.fileName) },
+                onExport = { exportLauncher.launch(PRE_EQ_EXPORT_FILE_NAME) },
                 onClear = { showResetConfirm = true },
             )
             FilterToolsMenu(
                 toolsMenu, { toolsMenu = false },
-                holder, { copyWholeScopeTarget = it }, { message -> context.toast(message) },
+                holder, { message -> context.toast(message) },
                 onDiagnostics = {
                     val sampleRate = RootlessAudioProcessorService.nativeBmwPeqSampleRate()
                     val graphPrefs = PeqGraphPreferences(context)
@@ -360,39 +354,13 @@ fun PeqToolbarActions(holder: PeqStateHolder, modifier: Modifier = Modifier, com
     // --- dialogs -----------------------------------------------------------------------------
 
     if (showResetConfirm) {
-        val full = holder.selectedScope == PeqScope.FULL
         ConfirmDialog(
-            title = "Clear ${holder.selectedScope.label}?",
-            message = if (full) {
-                "Clear every filter from Full Range and reset its preamp to 0 dB?"
-            } else {
-                "Clear every filter from ${holder.selectedScope.label}?"
-            },
+            title = "Clear Pre EQ?",
+            message = "Clear every filter from the Pre EQ and reset its preamp to 0 dB?",
             confirmLabel = "Clear",
             onConfirm = { showResetConfirm = false; holder.resetScope() },
             onDismiss = { showResetConfirm = false },
         )
-    }
-
-    copyWholeScopeTarget?.let { target ->
-        val from = holder.selectedScope
-        // Replace throws the target's filters away, so it's the red one; Append is the go-ahead.
-        GlassDialog(
-            title = "Copy ${from.label} to ${target.label}",
-            icon = R.drawable.ic_twotone_add_24dp,
-            onDismissRequest = { copyWholeScopeTarget = null },
-            buttons = listOf(
-                GlassButton("Cancel", GlassButtonKind.Cancel) { copyWholeScopeTarget = null },
-                GlassButton("Replace", GlassButtonKind.Danger) {
-                    copyWholeScopeTarget = null
-                    holder.apply(PeqBandEditor.copyWholeScope(holder.peqState, from, target, append = false))
-                },
-                GlassButton("Append", GlassButtonKind.Primary) {
-                    copyWholeScopeTarget = null
-                    holder.apply(PeqBandEditor.copyWholeScope(holder.peqState, from, target, append = true))
-                },
-            ),
-        ) { GlassDialogText("Append keeps ${target.label}'s existing filters. Replace removes them first.") }
     }
 
     diagnosticReport?.let { report ->
@@ -438,11 +406,9 @@ private fun FilterToolsMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     holder: PeqStateHolder,
-    onCopyWholeScope: (PeqScope) -> Unit,
     toast: (String) -> Unit,
     onDiagnostics: () -> Unit,
 ) {
-    val scope = holder.selectedScope
     fun run(result: PeqBandEditResult) {
         onDismiss()
         when (holder.apply(result)) {
@@ -453,65 +419,37 @@ private fun FilterToolsMenu(
 
     Box {
         GlassMenu(expanded = expanded, onDismissRequest = onDismiss) {
-            // The selected filter first (as before the inspector existed, and on it too): move or
-            // copy it to another bank, duplicate it, or reorder it. Then the whole-bank tools.
+            // The selected filter first (as on the inspector): duplicate or reorder it. Then the
+            // whole-bank tools.
             val bands = holder.visibleBands
             val selectedIndex = bands.indexOfFirst { it.uuid == holder.selectedUuid }
             if (selectedIndex >= 0) {
-                PeqScope.entries.filter { it != scope }.forEach { target ->
-                    GlassItem(
-                        text = "Move selected to ${target.label}",
-                        colour = Color(scopeColour(target)),
-                        onClick = {
-                            val result = PeqBandEditor.moveFilterToScope(holder.peqState, scope, selectedIndex, target)
-                            run(result)
-                            // Only once it's really there (apply() keeps the old state if refused).
-                            if (result is PeqBandEditResult.Changed && holder.hasBand(target, result.select)) {
-                                holder.selectedScope = target
-                                holder.selectedUuid = result.select
-                            }
-                        },
-                    )
-                }
-                PeqScope.entries.filter { it != scope }.forEach { target ->
-                    GlassItem(
-                        text = "Copy selected to ${target.label}",
-                        onClick = { run(PeqBandEditor.copyFilter(holder.peqState, scope, selectedIndex, target)) },
-                    )
-                }
-                GlassItem("Duplicate selected filter", onClick = { run(PeqBandEditor.duplicateFilter(holder.peqState, scope, selectedIndex)) })
+                GlassItem("Duplicate selected filter", onClick = { run(PeqBandEditor.duplicateFilter(holder.peqState, selectedIndex)) })
                 GlassItem("Move selected up", enabled = selectedIndex > 0,
-                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, scope, selectedIndex, selectedIndex - 1)) })
+                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, selectedIndex, selectedIndex - 1)) })
                 GlassItem("Move selected down", enabled = selectedIndex < bands.lastIndex,
-                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, scope, selectedIndex, selectedIndex + 1)) })
+                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, selectedIndex, selectedIndex + 1)) })
                 GlassDivider()
             } else {
-                GlassNote("Select a filter to move, copy or duplicate it")
+                GlassNote("Select a filter to duplicate or move it")
                 GlassDivider()
             }
-            PeqScope.entries.filter { it != scope }.forEach { target ->
-                GlassItem(
-                    text = "Copy all ${scope.label} to ${target.label}…",
-                    onClick = { onDismiss(); onCopyWholeScope(target) },
-                )
-            }
-            GlassDivider()
             GlassItem(
                 text = "Copy all Left filters to Right",
                 onClick = {
-                    run(PeqBandEditor.copyChannelFilters(holder.peqState, scope, ParametricEqChannel.LEFT, ParametricEqChannel.RIGHT, replaceBoth = false))
+                    run(PeqBandEditor.copyChannelFilters(holder.peqState, ParametricEqChannel.LEFT, ParametricEqChannel.RIGHT, replaceBoth = false))
                 },
             )
             GlassItem(
                 text = "Copy all Right filters to Left",
                 onClick = {
-                    run(PeqBandEditor.copyChannelFilters(holder.peqState, scope, ParametricEqChannel.RIGHT, ParametricEqChannel.LEFT, replaceBoth = false))
+                    run(PeqBandEditor.copyChannelFilters(holder.peqState, ParametricEqChannel.RIGHT, ParametricEqChannel.LEFT, replaceBoth = false))
                 },
             )
             GlassItem(
                 text = "Split Both filters into Left + Right",
                 onClick = {
-                    run(PeqBandEditor.copyChannelFilters(holder.peqState, scope, ParametricEqChannel.LEFT_RIGHT, ParametricEqChannel.LEFT, replaceBoth = true))
+                    run(PeqBandEditor.copyChannelFilters(holder.peqState, ParametricEqChannel.LEFT_RIGHT, ParametricEqChannel.LEFT, replaceBoth = true))
                 },
             )
             GlassDivider()
@@ -633,7 +571,7 @@ private fun BackupMenu(backup: DspBackupActions, expanded: Boolean, onDismiss: (
     }
 }
 
-/** This scope's filters as a file: import, export, and Clear apart in red. */
+/** The Pre EQ's filters as a file: import, export, and Clear apart in red. */
 @Composable
 private fun FileMenu(expanded: Boolean, onDismiss: () -> Unit, scope: String, onImport: () -> Unit, onExport: () -> Unit, onClear: () -> Unit) {
     GlassMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -682,3 +620,6 @@ private fun ConfirmDialog(
         ),
     ) { GlassDialogText(message) }
 }
+
+/** The Pre EQ export's default file name. */
+private const val PRE_EQ_EXPORT_FILE_NAME = "input_correction_parametric_eq.txt"

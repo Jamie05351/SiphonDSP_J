@@ -15,8 +15,10 @@ data class BmwPeqPreset(
     val enabled: Boolean,
     val preampDb: Float,
     val fullRange: List<PresetBand>,
-    val lowBand: List<PresetBand>,
-    val midBand: List<PresetBand>,
+    // The retired Low / Mid / High banks (the DTX480E does the band split now): still read so
+    // older presets parse, written empty, and never loaded.
+    val lowBand: List<PresetBand> = emptyList(),
+    val midBand: List<PresetBand> = emptyList(),
     val highBand: List<PresetBand> = emptyList(),
 ) {
     @Serializable
@@ -59,7 +61,7 @@ data class BmwPeqPreset(
                 )
             }
         }
-        return BmwPeqState(enabled, preampDb, decode(fullRange), decode(lowBand), decode(midBand), decode(highBand))
+        return BmwPeqState(enabled, preampDb, decode(fullRange))
     }
 
     companion object {
@@ -92,9 +94,6 @@ data class BmwPeqPreset(
                 enabled = state.enabled,
                 preampDb = state.preampDb,
                 fullRange = encode(state.fullRangeBands),
-                lowBand = encode(state.lowBandBands),
-                midBand = encode(state.midBandBands),
-                highBand = encode(state.highBandBands),
             )
         }
 
