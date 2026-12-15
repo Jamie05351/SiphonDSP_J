@@ -13,10 +13,10 @@
 // model disagrees with the measured engine. Together: the graphs can't silently drift from what
 // plays, from either side.
 //
-// Every scenario turns the dynamics off (master limiter, bus limiters, MBC) and plays well below
+// Every scenario turns the dynamics off (master limiter, MBC, deep bass) and plays well below
 // full scale, so the chain is linear and the steady-state magnitude is its frequency response.
 // Channels are reported as the internal Left/Right chains, the app's BmwOutputChannel LEFT/RIGHT
-// (the engine's final hardware swap puts the internal Left chain on output channel 1).
+// (with the default output swap on, the internal Left chain plays on output channel 1).
 #define DOCTEST_CONFIG_DISABLE
 #include "test_support.h"
 
@@ -39,26 +39,18 @@ constexpr double kAmplitude = 0.02;  // -34 dBFS: far below any dynamics, linear
 constexpr double kCheckToleranceDb = 0.05;
 
 struct Band {
-    const char* bank;  // full, low, mid, high
     double freq, gain, q;
     int type, channel;  // ParametricEqFilterType.code, ParametricEqChannel.code
 };
 struct Scenario {
     const char* name;
     std::vector<std::pair<int, float>> set;  // slot overrides on the canonical defaults
-    std::vector<Band> bands;
+    std::vector<Band> bands;                 // the Pre EQ bank
     float preampDb = 0.f;
 };
 
-int outField(int output, int field) {
-    return output < 4 ? sch::kOutputConfigBase + output * sch::kOutputConfigWidth + field
-                      : sch::kHighOutputConfigBase + (output - 4) * sch::kOutputConfigWidth + field;
-}
-
 std::vector<std::pair<int, float>> quietDynamics() {
-    return {{sch::kMasterLimiterEnabled, 0.f}, {sch::kBusLimLowEnabled, 0.f},
-            {sch::kBusLimMidEnabled, 0.f},     {sch::kBusLimHighEnabled, 0.f},
-            {sch::kMbcEnabled, 0.f},           {sch::kDeepBassEnabled, 0.f}};
+    return {{sch::kMasterLimiterEnabled, 0.f}, {sch::kMbcEnabled, 0.f}, {sch::kDeepBassEnabled, 0.f}};
 }
 
 std::vector<Scenario> scenarios() {
@@ -69,62 +61,27 @@ std::vector<Scenario> scenarios() {
     };
     return {
         {"defaults", with({}), {}},
-        {"bw2_crossover_mid_inverted",
-         with({{outField(0, sch::kOutCrossoverType), 0.f}, {outField(1, sch::kOutCrossoverType), 0.f},
-               {outField(2, sch::kOutCrossoverType), 0.f}, {outField(3, sch::kOutCrossoverType), 0.f},
-               {outField(0, sch::kOutCrossoverFreq), 120.f}, {outField(1, sch::kOutCrossoverFreq), 120.f},
-               {outField(2, sch::kOutCrossoverFreq), 120.f}, {outField(3, sch::kOutCrossoverFreq), 120.f},
-               {outField(2, sch::kOutPolarityInverted), 1.f}, {outField(3, sch::kOutPolarityInverted), 1.f}}),
-         {}},
-        {"lr4_300_tilt_post_gain",
-         with({{outField(0, sch::kOutCrossoverFreq), 300.f}, {outField(1, sch::kOutCrossoverFreq), 300.f},
-               {outField(2, sch::kOutCrossoverFreq), 300.f}, {outField(3, sch::kOutCrossoverFreq), 300.f},
-               {sch::kTiltEnabled, 1.f}, {sch::kTiltAmount, 3.f}, {sch::kTiltFreq, 1000.f},
+        {"tilt_post_gain",
+         with({{sch::kTiltEnabled, 1.f}, {sch::kTiltAmount, 3.f}, {sch::kTiltFreq, 1000.f},
                {sch::kPostGainL, 3.f}}),
          {}},
-        {"peq_banks",
+        {"peq_bank",
          with({}),
-         {{"full", 1000.0, 6.0, 2.0, 0, 0},
-          {"low", 60.0, 4.0, 0.7, 1, 0},
-          {"mid", 3000.0, -5.0, 1.5, 0, 1},
-          {"full", 8000.0, -4.0, 0.7, 2, 2}},
+         {{1000.0, 6.0, 2.0, 0, 0},
+          {60.0, 4.0, 0.7, 1, 0},
+          {3000.0, -5.0, 1.5, 0, 1},
+          {8000.0, -4.0, 0.7, 2, 2}},
          -2.f},
-        {"three_way_high_on",
-         with({{sch::kHighXoPass, 0.f},
-               {outField(4, sch::kOutMuted), 0.f}, {outField(5, sch::kOutMuted), 0.f},
-               {sch::kMidUpperXo + sch::kMidUpperXoEnabled, 1.f},
-               {sch::kMidUpperXo + sch::kMidUpperXoWidth + sch::kMidUpperXoEnabled, 1.f}}),
-         {}},
         {"asymmetric_gains_headroom",
-         with({{sch::kHeadroom, -10.f}, {sch::kLowGainL, -3.f}, {sch::kMidGainR, 2.f},
-               {sch::kLowDelayL, 1.f}, {sch::kMidDelayR, 0.5f}}),
+         with({{sch::kHeadroom, -10.f}, {sch::kPostGainR, 2.f}, {sch::kTiltEnabled, 0.f}}),
          {}},
-        {"subsonic_bw2",
-         with({{sch::kSubsonicSlope, 1.f}, {outField(0, sch::kOutSubsonicFreq), 45.f},
-               {outField(1, sch::kOutSubsonicFreq), 45.f}}),
-         {}},
-        // The band split removed: one full-range path, so none of the band settings below may
-        // reach the output; the full-range PEQ and the summed-bus stages still do.
-        {"crossover_bypass",
-         with({{sch::kCrossoverBypass, 1.f}, {sch::kLowGainL, -3.f}, {sch::kMidGainR, 2.f},
-               {sch::kLowDelayL, 1.f}, {outField(2, sch::kOutPolarityInverted), 1.f},
-               {sch::kTiltEnabled, 1.f}}),
-         {{"full", 1000.0, 3.0, 1.0, 0, 0}, {"low", 80.0, 6.0, 1.0, 0, 0}, {"mid", 2000.0, -6.0, 1.0, 0, 0}}},
         // Measurement neutral with only tilt let back on: everything else configured below
-        // (headroom, gains, PEQ, the band split, the DC blocker) must be gone.
+        // (headroom, post gain, the Pre EQ, the DC blocker) must be gone.
         {"measurement_neutral_tilt",
          with({{sch::kMeasurementNeutral, 1.f}, {sch::kNeutralAllow, float(1u << sch::kStageTilt)},
-               {sch::kTiltEnabled, 1.f}, {sch::kTiltAmount, 4.f}, {sch::kHeadroom, -8.f}, {sch::kLowGainL, -3.f},
+               {sch::kTiltEnabled, 1.f}, {sch::kTiltAmount, 4.f}, {sch::kHeadroom, -8.f},
                {sch::kPostGainR, 2.f}}),
-         {{"full", 1000.0, 3.0, 1.0, 0, 0}, {"low", 80.0, 6.0, 1.0, 0, 0}},
-         -2.f},
-        // Neutral with the crossover and band EQ let back on: the split and its band EQ run, the
-        // Pre EQ, band gains and the summed-bus stages don't.
-        {"measurement_neutral_crossover_band_eq",
-         with({{sch::kMeasurementNeutral, 1.f},
-               {sch::kNeutralAllow, float((1u << sch::kStageCrossover) | (1u << sch::kStageBandEq))},
-               {sch::kTiltEnabled, 1.f}, {sch::kLowGainL, -3.f}, {sch::kMidDelayR, 1.f}}),
-         {{"full", 1000.0, 3.0, 1.0, 0, 0}, {"low", 80.0, 6.0, 1.0, 0, 0}, {"mid", 2000.0, -6.0, 1.0, 0, 0}},
+         {{1000.0, 3.0, 1.0, 0, 0}, {80.0, 6.0, 1.0, 0, 0}},
          -2.f},
     };
 }
@@ -145,21 +102,17 @@ std::pair<double, double> measure(const Scenario& sc, double freqHz) {
         std::fprintf(stderr, "%s: config rejected\n", sc.name);
         std::exit(2);
     }
-    std::vector<double> banks[4];
+    std::vector<double> bank;
     for (const auto& b : sc.bands) {
-        const int bank = !std::strcmp(b.bank, "full") ? 0 : !std::strcmp(b.bank, "low") ? 1
-                         : !std::strcmp(b.bank, "mid") ? 2 : 3;
-        banks[bank].insert(banks[bank].end(), {b.freq, b.gain, b.q, double(b.type), double(b.channel)});
+        bank.insert(bank.end(), {b.freq, b.gain, b.q, double(b.type), double(b.channel)});
     }
     if (!sc.bands.empty() || sc.preampDb != 0.f) {
-        if (!proc.configurePeq(true, sc.preampDb, banks[0].data(), banks[0].size(), banks[1].data(),
-                               banks[1].size(), banks[2].data(), banks[2].size(), banks[3].data(),
-                               banks[3].size())) {
+        if (!proc.configurePeq(true, sc.preampDb, bank.data(), bank.size())) {
             std::fprintf(stderr, "%s: PEQ rejected\n", sc.name);
             std::exit(2);
         }
     }
-    // One continuous sine: long enough for the slowest filter (the subsonic HPF) and every ramp
+    // One continuous sine: long enough for the slowest filter and every ramp
     // to settle, then a window measured on its tail.
     const std::size_t warm = 48000, window = 32768;
     std::vector<float> buf = stereoSine(freqHz, kAmplitude, warm + window);
@@ -180,7 +133,7 @@ std::string render() {
            "# graph model (ResponseGoldenAgreementTest.kt).\n"
            "#\n"
            "# scenario <name>; set <slot> <value> (overrides on the canonical defaults);\n"
-           "# peq <preampDb>; band <bank> <freqHz> <gainDb> <q> <typeCode> <channelCode>;\n"
+           "# peq <preampDb>; band full <freqHz> <gainDb> <q> <typeCode> <channelCode>;\n"
            "# freq <Hz...>; left / right <dB...> (internal Left / Right chain); end\n";
     out << "axis " << kPoints << ' ' << kMinHz << ' ' << kMaxHz << ' ' << kSampleRate << '\n';
     for (const auto& sc : scenarios()) {
@@ -189,7 +142,7 @@ std::string render() {
         for (const auto& [slot, value] : sc.set) out << "set " << slot << ' ' << value << '\n';
         if (!sc.bands.empty() || sc.preampDb != 0.f) out << "peq " << sc.preampDb << '\n';
         for (const auto& b : sc.bands)
-            out << "band " << b.bank << ' ' << b.freq << ' ' << b.gain << ' ' << b.q << ' ' << b.type << ' ' << b.channel << '\n';
+            out << "band full " << b.freq << ' ' << b.gain << ' ' << b.q << ' ' << b.type << ' ' << b.channel << '\n';
         out.precision(3);
         std::string freq = "freq", left = "left", right = "right";
         for (int i = 0; i < kPoints; ++i) {

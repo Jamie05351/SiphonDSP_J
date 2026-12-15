@@ -31,21 +31,14 @@ public:
     enum Stage : std::uint8_t {
         Input,           // the measurement generator and the capture's raw-input copy
         DcBlocker,
-        MonoBass,
         PreEq,           // the full-range PEQ bank, its preamp and the headroom gain
         Mbc,
         VirtualCentre,
-        Crossovers,      // every band's crossover filters (and subsonic)
-        BandEq,
-        AllPass,
-        DelayGain,       // band alignment delays and driver gains
-        BusLimiters,
-        BandSum,         // per-output polarity/mute, the sum, the crossover-bypass crossfade
         Tilt,
-        OutputGains,     // post gain, channel mute, measurement-mute bus
+        OutputGains,     // post gain, channel mute
         Convolver,
         MasterLimiter,
-        VolumeDeepBass,  // master volume, Deep bass, the hardware swap
+        VolumeDeepBass,  // master volume, Deep bass, the output swap
         OutputGuard,     // fault check, output fade, guard clamp, capture tap
         kStageCount
     };

@@ -1,8 +1,7 @@
 #ifndef SIPHONDSP_NATIVE_BMW_DELAY_GAIN_H
 #define SIPHONDSP_NATIVE_BMW_DELAY_GAIN_H
 
-// Delay lines, the DC-blocking input stage, and the ms -> samples conversion. Per-output
-// gain/polarity/mute are plain fields on OutputRuntime (NativeBmwCrossovers.h), applied by the processor's frame loop.
+// Delay lines, the DC-blocking input stage, and the ms -> samples conversion.
 
 #include <array>
 #include <cmath>
@@ -13,7 +12,7 @@ namespace NativeBmwDsp {
 enum : unsigned { kDelayLineCapacity = 256 };
 // Ring size for the multi-millisecond delays (the virtual-centre feeds, up to 10 ms): 480 samples
 // @ 48 kHz, 960 @ 96 kHz; 1024 keeps the full 10 ms up to ~102 kHz. Kept separate from
-// kDelayLineCapacity so the per-output / limiter Delay instances stay 256.
+// kDelayLineCapacity so the limiter Delay instances stay 256.
 enum : unsigned { kStageDelayCapacity = 1024 };
 
 struct Delay {

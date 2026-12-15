@@ -1,11 +1,10 @@
-// The block paths of the crossovers, tilt and the MBC tree must be bit-identical to running the
-// same stages frame by frame -- for every crossover slope (the one-pole BW1/BW3 sections take the
-// non-SVF path), subsonic on one side or both, and the MBC's Mix moving to and from 100%.
+// The block paths of tilt and the MBC tree must be bit-identical to running the same stages
+// frame by frame, with the MBC's Mix moving to and from 100%.
 #include "test_support.h"
 
 #include <cstring>
 
-#include "NativeBmwCrossovers.h"
+#include "NativeBmwTone.h"
 #include "NativeBmwDynamics.h"
 
 using namespace nbtest;
@@ -36,54 +35,7 @@ void compare(Frame frame, Block block) {
     CHECK(std::memcmp(l1.data(), l2.data(), l1.size() * sizeof(float)) == 0);
     CHECK(std::memcmp(r1.data(), r2.data(), r1.size() * sizeof(float)) == 0);
 }
-constexpr OutputConfig::CrossoverType kTypes[] = {
-    OutputConfig::CrossoverType::Butterworth1, OutputConfig::CrossoverType::Butterworth2,
-    OutputConfig::CrossoverType::Butterworth3, OutputConfig::CrossoverType::LinkwitzRiley4,
-    OutputConfig::CrossoverType::Butterworth4};
 }  // namespace
-
-TEST_CASE("crossover block paths: bit-identical to frame by frame, every slope, subsonic on either side") {
-    for (auto type : kTypes) {
-        for (int sub = 0; sub < 4; ++sub) {  // none, left only, right only, both
-            CAPTURE(static_cast<int>(type));
-            CAPTURE(sub);
-            OutputConfig cl, cr;
-            cl.crossoverType = cr.crossoverType = type;
-            cl.crossoverFreq = 120.f;
-            cr.crossoverFreq = 140.f;
-            cl.subsonicEnabled = (sub & 1) != 0;
-            cr.subsonicEnabled = (sub & 2) != 0;
-            OutputRuntime al, ar;
-            buildSubsonic(al, cl, kSampleRate);
-            buildSubsonic(ar, cr, kSampleRate);
-            buildLowCrossover(al, cl, kSampleRate);
-            buildLowCrossover(ar, cr, kSampleRate);
-            OutputRuntime bl = al, br = ar;
-            compare([&](float& l, float& r) { processLowCrossover(al, cl, ar, cr, l, r); },
-                    [&](float* l, float* r, std::size_t n) { processLowCrossoverBlock(bl, cl, br, cr, l, r, n); });
-        }
-        OutputConfig m;
-        m.crossoverType = type;
-        m.upperCrossoverEnabled = true;
-        m.upperCrossoverFreq = 2500.f;
-        m.upperCrossoverType = type;
-        OutputRuntime ml, mr;
-        buildMidCrossover(ml, m, kSampleRate);
-        buildMidCrossover(mr, m, kSampleRate);
-        OutputRuntime nl = ml, nr = mr;
-        compare([&](float& l, float& r) { processMidCrossover(ml, mr, l, r); },
-                [&](float* l, float* r, std::size_t n) { processMidCrossoverBlock(nl, nr, l, r, n); });
-        OutputConfig h;
-        h.crossoverType = type;
-        h.crossoverFreq = 3000.f;
-        OutputRuntime hl, hr;
-        buildHighCrossover(hl, h, kSampleRate);
-        buildHighCrossover(hr, h, kSampleRate);
-        OutputRuntime gl = hl, gr = hr;
-        compare([&](float& l, float& r) { processHighCrossover(hl, hr, l, r); },
-                [&](float* l, float* r, std::size_t n) { processHighCrossoverBlock(gl, gr, l, r, n); });
-    }
-}
 
 TEST_CASE("tilt block path: bit-identical to frame by frame") {
     Tilt a;

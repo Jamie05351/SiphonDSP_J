@@ -64,45 +64,22 @@ constexpr float kMaxRelativeError = 0.2f;
 
 }  // namespace
 
-TEST_CASE("moving the Low crossover corner mid-stream retunes instead of restarting") {
-    auto before = baseConfig();
-    auto after = before;
-    for (int out = 0; out < 2; ++out) {
-        after[sch::kOutputConfigBase + out * sch::kOutputConfigWidth + sch::kOutCrossoverFreq] =
-            170.f;
-    }
-    NativeBmwDspProcessor edited, reference;
-    edited.setSampleRate(kSampleRate);
-    reference.setSampleRate(kSampleRate);
-    REQUIRE(edited.configure(before.data(), before.size()));
-    REQUIRE(reference.configure(after.data(), after.size()));
-    const auto editedOut = renderLastBlock(edited, [&] {
-        REQUIRE(edited.configure(after.data(), after.size()));
-    });
-    const auto referenceOut = renderLastBlock(reference, [] {});
-    CHECK(relativeError(editedOut, referenceOut) < kMaxRelativeError);
-}
-
 TEST_CASE("editing a PEQ band mid-stream retunes instead of restarting") {
     // [freq, gain dB, Q, type (0 bell), channel (0 both)]: a bass bell on the tone, plus a
     // second band so the bank holds more than one running section.
     std::vector<double> before = {60.0, 4.0, 1.0, 0.0, 0.0, 250.0, -2.0, 1.4, 0.0, 0.0};
     auto after = before;
     after[1] = 4.5;  // nudge the bell's gain, as one drag event would
-    const std::vector<double> none;
     auto cfg = baseConfig();
     NativeBmwDspProcessor edited, reference;
     edited.setSampleRate(kSampleRate);
     reference.setSampleRate(kSampleRate);
     REQUIRE(edited.configure(cfg.data(), cfg.size()));
     REQUIRE(reference.configure(cfg.data(), cfg.size()));
-    REQUIRE(edited.configurePeq(true, -3.f, before.data(), before.size(), none.data(), 0,
-                                none.data(), 0, none.data(), 0));
-    REQUIRE(reference.configurePeq(true, -3.f, after.data(), after.size(), none.data(), 0,
-                                   none.data(), 0, none.data(), 0));
+    REQUIRE(edited.configurePeq(true, -3.f, before.data(), before.size()));
+    REQUIRE(reference.configurePeq(true, -3.f, after.data(), after.size()));
     const auto editedOut = renderLastBlock(edited, [&] {
-        REQUIRE(edited.configurePeq(true, -3.f, after.data(), after.size(), none.data(), 0,
-                                    none.data(), 0, none.data(), 0));
+        REQUIRE(edited.configurePeq(true, -3.f, after.data(), after.size()));
     });
     const auto referenceOut = renderLastBlock(reference, [] {});
     CHECK(relativeError(editedOut, referenceOut) < kMaxRelativeError);

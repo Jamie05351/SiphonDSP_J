@@ -1,7 +1,7 @@
 #ifndef SIPHONDSP_NATIVE_BMW_MEASUREMENT_H
 #define SIPHONDSP_NATIVE_BMW_MEASUREMENT_H
 
-// Measurement tooling: the measurement-mute bus brick-wall, the signal generator hookup
+// Measurement tooling: the signal generator hookup
 // (the generator itself is NativeBmwMeasurementGenerator.h), and the raw-input/output capture
 // recorder. The capture take's WAV export lives in NativeBmwMeasurement.cpp as well.
 
@@ -10,55 +10,11 @@
 #include <atomic>
 #include <cstddef>
 #include <vector>
-#include "NativeBmwCrossovers.h"
 #include "NativeBmwDspParams.h"
 #include "NativeBmwFilters.h"
 #include "NativeBmwMeasurementGenerator.h"
-#include "NativeBmwRouting.h"
 
 namespace NativeBmwDsp {
-
-// Measurement mute values: 0 off, 1 isolate Mid, 2 isolate Low, 3 isolate High.
-constexpr bool measurementMuteIsolates(int mode, NativeBmwRouting::Band band) {
-    return (mode == 1 && band == NativeBmwRouting::Band::Mid) ||
-           (mode == 2 && band == NativeBmwRouting::Band::Low) ||
-           (mode == 3 && band == NativeBmwRouting::Band::High);
-}
-
-// Option A measurement-mute bus brick-wall. Inert unless measurement mute is on: the sections
-// only run while active(), and are only (re)built by rebuild() on a DirtyMeasBus transition --
-// never touched for the normal tuned output, so it adds no latency, no phase shift and no
-// per-sample/coefficient cost when measurement mute is off. LR8 = 4 cascaded Butterworth
-// Q=1/sqrt(2) sections (48 dB/oct), steeper than the LR4 crossovers; excluded-band phase is
-// irrelevant (discarded).
-class MeasurementBus {
-public:
-    static constexpr std::size_t kSections = 4;
-    void rebuild(int mode, float stopbandOctaves,
-                 const std::array<OutputConfig, NativeBmwRouting::kOutputCount>& configs,
-                 float sampleRate);
-    bool active() const {
-        return active_;
-    }
-    // Only call while active().
-    void process(float& left, float& right);
-    // Forgets the filters' history (coefficients kept). Allocation-free.
-    void clear() {
-        for (auto* bank : {&busL_, &busR_, &upperL_, &upperR_}) {
-            for (auto& b : *bank) {
-                b.clear();
-            }
-        }
-    }
-
-private:
-    std::array<Biquad, kSections> busL_{}, busR_{};
-    // Isolate-Mid's second (LPF) brick-wall above Mid's upper corner, per side: Mid Left and
-    // Mid Right enable their upper corner independently, so each side follows its own.
-    std::array<Biquad, kSections> upperL_{}, upperR_{};
-    bool active_ = false;
-    bool upperActiveL_ = false, upperActiveR_ = false;
-};
 
 // (Re)configures the generator for params.measGenType -- restarts the run.
 void configureMeasurementGenerator(NativeBmwMeasurementGenerator& generator, const Params& params,

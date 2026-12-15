@@ -39,7 +39,7 @@ set(ENGINE_SOURCES
     ${WRAPPER_DIR}/NativeBmwDspProcessor.cpp
     ${WRAPPER_DIR}/NativeBmwDspProcessorConfig.cpp
     ${WRAPPER_DIR}/NativeBmwFilters.cpp
-    ${WRAPPER_DIR}/NativeBmwCrossovers.cpp
+    ${WRAPPER_DIR}/NativeBmwTone.cpp
     ${WRAPPER_DIR}/NativeBmwDynamics.cpp
     ${WRAPPER_DIR}/NativeBmwDelayGain.cpp
     ${WRAPPER_DIR}/NativeBmwMeasurement.cpp
@@ -52,7 +52,6 @@ add_executable(native_tests
     ${ENGINE_SOURCES}
     concurrency_test.cpp
     capture_test.cpp
-    crossover_test.cpp
     default_config_test.cpp
     input_validation_test.cpp
     limiter_test.cpp
@@ -63,12 +62,10 @@ add_executable(native_tests
     alignment_delay_test.cpp
     retune_continuity_test.cpp
     deep_bass_test.cpp
-    mono_bass_test.cpp
     flush_to_zero_test.cpp
     ramps_test.cpp
     output_guard_test.cpp
     convolver_test.cpp
-    band_convolver_test.cpp
     stream_start_guard_test.cpp
     measurement_neutral_test.cpp
     profiler_test.cpp

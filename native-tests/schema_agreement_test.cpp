@@ -49,7 +49,6 @@ TEST_CASE("kHeadroom and kPostGain slots are level trims at their own stages") {
     NativeBmwDspProcessor a, b, c;
     auto flat = defaultConfig();
     flat[sch::kTiltEnabled] = 0.f;
-    flat[sch::kMidGainL] = flat[sch::kMidGainR] = 0.f;
 
     auto h0 = flat;
     h0[sch::kHeadroom] = 0.f;
@@ -81,215 +80,57 @@ TEST_CASE("kChannelMute slot silences one physical output") {
     CHECK(std::max(evenPk, oddPk) > 0.01f);
 }
 
-TEST_CASE("kMeasurementMute slot drops the low band") {
-    NativeBmwDspProcessor off, on;
-    auto c0 = defaultConfig();
-    c0[sch::kMeasurementMute] = 0.f;
-    auto c1 = defaultConfig();
-    c1[sch::kMeasurementMute] = 1.f;  // mute-low
-
-    const float lowOff = outLevelDbAt(off, c0, 50.0);
-    const float lowOn = outLevelDbAt(on, c1, 50.0);
-    INFO("50 Hz: measmute off ", lowOff, " dB   on ", lowOn, " dB");
-    CHECK(lowOff - lowOn > 20.f);
-}
-
-// 3-way on, the same two writes the UI's master switch makes: High audible, Mid bandpassed.
-static std::array<float, kConfigSize> threeWayConfig() {
-    auto c = defaultConfig();
-    c[sch::kHighXoPass] = 0.f;
-    c[sch::kHighOutputConfigBase + 0 * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-    c[sch::kHighOutputConfigBase + 1 * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-    c[sch::kMidUpperXo + 0 * sch::kMidUpperXoWidth + sch::kMidUpperXoEnabled] = 1.f;
-    c[sch::kMidUpperXo + 1 * sch::kMidUpperXoWidth + sch::kMidUpperXoEnabled] = 1.f;
-    return c;
-}
-
-TEST_CASE("kMeasurementMute 3 isolates High") {
-    auto c0 = threeWayConfig();
-    auto c3 = threeWayConfig();
-    c3[sch::kMeasurementMute] = 3.f;
-    for (double hz : {50.0, 800.0}) {  // Low and Mid territory: dropped
-        NativeBmwDspProcessor off, on;
-        const float lvlOff = outLevelDbAt(off, c0, hz);
-        const float lvlOn = outLevelDbAt(on, c3, hz);
-        INFO(hz, " Hz: measmute off ", lvlOff, " dB   isolate-High ", lvlOn, " dB");
-        CHECK(lvlOff - lvlOn > 20.f);
-    }
-    NativeBmwDspProcessor off, on;
-    const float hiOff = outLevelDbAt(off, c0, 10000.0);
-    const float hiOn = outLevelDbAt(on, c3, 10000.0);
-    INFO("10 kHz: measmute off ", hiOff, " dB   isolate-High ", hiOn, " dB");
-    CHECK(std::fabs(hiOff - hiOn) < 1.5f);  // High itself passes
-}
-
-TEST_CASE("kMeasurementMute 1 isolates Mid only, muting High too when 3-way is on") {
-    auto c0 = threeWayConfig();
-    auto c1 = threeWayConfig();
-    c1[sch::kMeasurementMute] = 1.f;
-    {
-        NativeBmwDspProcessor off, on;
-        const float hiOff = outLevelDbAt(off, c0, 10000.0);
-        const float hiOn = outLevelDbAt(on, c1, 10000.0);
-        INFO("10 kHz: measmute off ", hiOff, " dB   isolate-Mid ", hiOn, " dB");
-        CHECK(hiOff - hiOn > 20.f);
-    }
-    NativeBmwDspProcessor off, on;
-    const float midOff = outLevelDbAt(off, c0, 800.0);
-    const float midOn = outLevelDbAt(on, c1, 800.0);
-    INFO("800 Hz: measmute off ", midOff, " dB   isolate-Mid ", midOn, " dB");
-    CHECK(std::fabs(midOff - midOn) < 1.5f);  // Mid itself passes
-}
-
-TEST_CASE("isolate-Mid bus upper LPF follows each side's own upper-corner enable") {
-    // Mid Left/Right enable their upper corner independently (v[206] / v[208]); the bus used to
-    // read only Mid Left's, so a Right-only corner went unfiltered and a Left-only one filtered
-    // both sides. Drive MeasurementBus directly with one side on, then the other.
-    using NativeBmwRouting::OutputId;
-    for (const bool leftOn : {true, false}) {
-        std::array<NativeBmwDsp::OutputConfig, NativeBmwRouting::kOutputCount> cfgs{};
-        auto& ml = cfgs[static_cast<std::size_t>(OutputId::MidLeft)];
-        auto& mr = cfgs[static_cast<std::size_t>(OutputId::MidRight)];
-        ml.crossoverFreq = mr.crossoverFreq = 150.f;
-        ml.upperCrossoverFreq = mr.upperCrossoverFreq = 2000.f;
-        ml.upperCrossoverEnabled = leftOn;
-        mr.upperCrossoverEnabled = !leftOn;
-
-        NativeBmwDsp::MeasurementBus bus;
-        bus.rebuild(1, 0.f, cfgs, kSampleRate);
-        REQUIRE(bus.active());
-        constexpr double kAmp = 0.1;
-        auto buf = stereoSine(10000.0, kAmp, 16384);
-        for (std::size_t n = 0; n < buf.size() / 2; ++n) {
-            bus.process(buf[2 * n], buf[2 * n + 1]);
-        }
-        const double lDb = linToDb(channelMagnitudeAt(buf, 0, 10000.0) / kAmp);
-        const double rDb = linToDb(channelMagnitudeAt(buf, 1, 10000.0) / kAmp);
-        INFO("left upper on: ", leftOn, "   10 kHz L ", lDb, " dB   R ", rDb, " dB");
-        CHECK((leftOn ? lDb : rDb) < -40.0);  // the enabled side's corner cuts 10 kHz
-        CHECK((leftOn ? rDb : lDb) > -1.0);   // the other side passes it
-    }
-}
-
-TEST_CASE("the retired routing slots (46..53, 215..218) change nothing") {
-    // Every band's Left lane is fed from Front L and every Right lane from Front R, whatever the
-    // retired routing coefficients hold: zeroing them all (once "route nothing") must leave the
-    // output bit-identical, Left still on the swapped output channel.
-    NativeBmwDspProcessor deflt, zeroed;
+TEST_CASE("the retired band-split slots change nothing") {
+    // The DTX480E does the crossovers, band EQ, delay, polarity and band gains now. An old save
+    // with the whole band split dialled in hard must play exactly like the defaults: every one
+    // of those slots is reserved and configure() reads none of them.
+    NativeBmwDspProcessor deflt, old;
     auto base = defaultConfig();
-    base[sch::kHighXoPass] = 0.f;
-    for (int slot = 0; slot < 2; ++slot) {
-        base[sch::kHighOutputConfigBase + slot * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-    }
     auto c = base;
-    for (int i = 46; i <= 53; ++i) c[i] = 0.f;
-    for (int i = 215; i <= 218; ++i) c[i] = 0.f;
+    for (int i : {4, 6, 7, 8, 9}) c[i] = -12.f;
+    for (int i = 12; i <= 24; ++i) c[i] = 1.f;
+    for (int i = 28; i <= 42; ++i) c[i] = 1.f;
+    for (int i = 54; i <= 143; ++i) c[i] = 3.f;
+    for (int i = 182; i <= 188; ++i) c[i] = 1.f;
+    for (int i = 205; i <= 265; ++i) c[i] = 2.f;
+    for (int i : {288, 289, 290, 297, 298, 304, 309}) c[i] = 1.f;
     deflt.setSampleRate(kSampleRate);
-    zeroed.setSampleRate(kSampleRate);
+    old.setSampleRate(kSampleRate);
     REQUIRE(deflt.configure(base.data(), base.size()));
-    REQUIRE(zeroed.configure(c.data(), c.size()));
-    auto a = stereoSine(500.0, 0.3, 8192);
-    for (std::size_t i = 0; i < a.size(); i += 2) a[i + 1] = 0.f;  // Left only
+    REQUIRE(old.configure(c.data(), c.size()));
+    auto a = stereoSine(80.0, 0.3, 9600);
     auto b = a;
     deflt.process(a.data(), a.size());
-    zeroed.process(b.data(), b.size());
+    old.process(b.data(), b.size());
     CHECK(a == b);
-    float left = 0.f, right = 0.f;
-    for (std::size_t i = a.size() / 2; i < a.size(); i += 2) {
-        left = std::max(left, std::fabs(a[i]));
-        right = std::max(right, std::fabs(a[i + 1]));
-    }
-    CHECK(right > 0.1f);  // input Left plays on output channel 1: the hardware swap
-    CHECK(left < 1e-3f);
 }
 
-TEST_CASE("per-output block base/width/field offsets: crossover and mute") {
-    // Mute the mid outputs, push the LOW crossover of both low outputs up to 320 Hz, and check a
-    // 260 Hz tone -- which is ~24 dB down with the default 150 Hz corner -- comes back near unity.
-    NativeBmwDspProcessor deflt, moved;
-    auto base = defaultConfig();
-    base[sch::kTiltEnabled] = 0.f;
-    for (int out = 2; out < 4; ++out) {  // Mid Left, Mid Right
-        base[sch::kOutputConfigBase + out * sch::kOutputConfigWidth + sch::kOutMuted] = 1.f;
-    }
-    auto up = base;
-    for (int out = 0; out < 2; ++out) {  // Low Left, Low Right
-        up[sch::kOutputConfigBase + out * sch::kOutputConfigWidth + sch::kOutCrossoverFreq] = 320.f;
-    }
-
-    const float at260Default = outLevelDbAt(deflt, base, 260.0);
-    const float at260Moved = outLevelDbAt(moved, up, 260.0);
-    INFO("260 Hz: default XO ", at260Default, " dB   XO@320 ", at260Moved, " dB");
-    // Only the low crossover slot can lift a 260 Hz tone this much with the mid band muted.
-    CHECK(at260Moved - at260Default > 5.f);
-}
-
-TEST_CASE("kHighGainL/kHighGainR slots shape the High band's level") {
-    // Isolate High (mute Low/Mid, un-bypass/un-mute High), then prove kHighGainL/R actually
-    // shape its level -- not just that some field at those indices exists.
-    auto base = defaultConfig();
-    base[sch::kTiltEnabled] = 0.f;
-    for (int out = 0; out < 4; ++out) {
-        base[sch::kOutputConfigBase + out * sch::kOutputConfigWidth + sch::kOutMuted] = 1.f;
-    }
-    for (int slot = 0; slot < 2; ++slot) {
-        base[sch::kHighOutputConfigBase + slot * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-    }
-    base[sch::kHighXoPass] = 0.f;
-
-    auto boosted = base;
-    boosted[sch::kHighGainL] = 6.f;
-    boosted[sch::kHighGainR] = 6.f;
-    NativeBmwDspProcessor unityProc, boostedProc;
-    unityProc.setSampleRate(kSampleRate);
-    boostedProc.setSampleRate(kSampleRate);
-    const float unityDb = outLevelDbAt(unityProc, base, 3000.0);
-    const float boostedDb = outLevelDbAt(boostedProc, boosted, 3000.0);
-    CHECK(boostedDb - unityDb == doctest::Approx(6.f).epsilon(0.05));
-}
-
-TEST_CASE("kHighXoPass alone fully silences High") {
-    // A tweeter with no HPF ahead of it is a real speaker-damage risk from raw bass, and kHighXoPass doubles as the 3-way master-off
-    // switch's single write for High, so it must silence the band on its own -- proven here with
-    // mute left explicitly off.
-    auto c = defaultConfig();
-    c[sch::kTiltEnabled] = 0.f;
-    for (int out = 0; out < 4; ++out) {
-        c[sch::kOutputConfigBase + out * sch::kOutputConfigWidth + sch::kOutMuted] = 1.f;
-    }
-    for (int slot = 0; slot < 2; ++slot) {
-        c[sch::kHighOutputConfigBase + slot * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-    }
-    c[sch::kHighXoPass] = 1.f;
-    NativeBmwDspProcessor proc;
-    proc.setSampleRate(kSampleRate);
-    REQUIRE(proc.configure(c.data(), c.size()));
-    auto buf = stereoSine(3000.0, 0.3, 8192, kSampleRate);
-    proc.process(buf.data(), buf.size());
-    CHECK(peakAbs(buf) < 1e-4f);
-}
-
-TEST_CASE("kMidUpperXo block enables and locates Mid's upper (Mid/High) bandpass corner") {
-    // Isolate Mid (mute Low), enable the upper corner well below a test tone, and check that tone
-    // comes back down heavily -- only kMidUpperXoEnabled/kMidUpperXoFreq can do that, since the
-    // (untouched) lower HPF corner stays at its default 150 Hz and would otherwise pass it.
-    NativeBmwDspProcessor off, on;
-    auto base = defaultConfig();
-    base[sch::kTiltEnabled] = 0.f;
-    for (int out = 0; out < 2; ++out) {  // Low Left, Low Right
-        base[sch::kOutputConfigBase + out * sch::kOutputConfigWidth + sch::kOutMuted] = 1.f;
-    }
-    auto enabled = base;
-    for (int out = 2; out < 4; ++out) {  // Mid Left, Mid Right
-        const int slot = out - 2;
-        enabled[sch::kMidUpperXo + slot * sch::kMidUpperXoWidth + sch::kMidUpperXoFreq] = 1000.f;
-        enabled[sch::kMidUpperXo + slot * sch::kMidUpperXoWidth + sch::kMidUpperXoEnabled] = 1.f;
-    }
-
-    const float at4kOff = outLevelDbAt(off, base, 4000.0);
-    const float at4kOn = outLevelDbAt(on, enabled, 4000.0);
-    INFO("4 kHz: upper XO off ", at4kOff, " dB   upper XO@1kHz on ", at4kOn, " dB");
-    CHECK(at4kOff - at4kOn > 10.f);
+TEST_CASE("kOutputSwap swaps L/R at the output, and only when on") {
+    // On (the default) matches the car's reversed aux harness: input Left plays on output
+    // channel 1. Off is the straight wiring for USB into the DTX480E.
+    auto render = [](float swap) {
+        NativeBmwDspProcessor proc;
+        auto c = defaultConfig();
+        c[sch::kOutputSwap] = swap;
+        proc.setSampleRate(kSampleRate);
+        REQUIRE(proc.configure(c.data(), c.size()));
+        auto a = stereoSine(500.0, 0.3, 8192);
+        for (std::size_t i = 0; i < a.size(); i += 2) a[i + 1] = 0.f;  // Left only
+        proc.process(a.data(), a.size());
+        float left = 0.f, right = 0.f;
+        for (std::size_t i = a.size() / 2; i < a.size(); i += 2) {
+            left = std::max(left, std::fabs(a[i]));
+            right = std::max(right, std::fabs(a[i + 1]));
+        }
+        return std::pair<float, float>{left, right};
+    };
+    CHECK(defaultConfig()[sch::kOutputSwap] == 1.f);
+    const auto swapped = render(1.f);
+    CHECK(swapped.second > 0.1f);
+    CHECK(swapped.first < 1e-3f);
+    const auto straight = render(0.f);
+    CHECK(straight.first > 0.1f);
+    CHECK(straight.second < 1e-3f);
 }
 
 TEST_CASE("kTiltEnabled / kTiltAmount / kTiltFreq slots") {
@@ -349,116 +190,6 @@ TEST_CASE("MBC block base/width/field offsets drive band 2 gain reduction") {
     CHECK(m[0 * 3 + 2] < 0.5f);   // band 0 untouched -> right band, right field offsets
 }
 
-TEST_CASE("kBusLimLowEnabled / kBusLimLowThreshold slots") {
-    auto lowBusGr = [](float enabled, float threshold) {
-        NativeBmwDspProcessor proc;
-        auto c = defaultConfig();
-        c[sch::kHeadroom] = 0.f;  // default -6 dB would drop 60 Hz under a -3 dBFS ceiling
-        c[sch::kTiltEnabled] = 0.f;
-        c[sch::kOutputConfigBase + 0 * sch::kOutputConfigWidth + sch::kOutCompressor] = 0.f;
-        c[sch::kOutputConfigBase + 1 * sch::kOutputConfigWidth + sch::kOutCompressor] = 0.f;
-        c[sch::kBusLimLowEnabled] = enabled;
-        c[sch::kBusLimLowThreshold] = threshold;
-        c[sch::kBusLimLowRelease] = 120.f;
-        proc.setSampleRate(kSampleRate);
-        REQUIRE(proc.configure(c.data(), c.size()));
-        // ~ -0.4 dBFS at 60 Hz -> comfortably over even a -3 dBFS ceiling.
-        auto warm = stereoSine(60.0, 0.95, 48000);
-        proc.process(warm.data(), warm.size());
-        float worst = 0.f;
-        for (int i = 0; i < 16; ++i) {  // poll the tail so the per-cycle GR ripple can't fool us
-            auto b = stereoSine(60.0, 0.95, 3000);
-            proc.process(b.data(), b.size());
-            float m[2] = {};
-            proc.readBusLimiterMeter(m, 2);
-            worst = std::max(worst, m[0]);
-        }
-        return worst;
-    };
-    CHECK(lowBusGr(0.f, -3.f) == doctest::Approx(0.0f));  // disabled -> no GR
-    const float grHi = lowBusGr(1.f, -3.f);
-    const float grLo = lowBusGr(1.f, -18.f);
-    INFO("low bus GR: thr -3 -> ", grHi, "   thr -18 -> ", grLo);
-    CHECK(grHi > 1.f);
-    CHECK(grLo > grHi + 2.f);  // lower threshold -> more reduction
-}
-
-TEST_CASE("kBusLimHighEnabled / kBusLimHighThreshold slots") {
-    auto highBusGr = [](float enabled, float threshold) {
-        NativeBmwDspProcessor proc;
-        auto c = defaultConfig();
-        c[sch::kHeadroom] = 0.f;
-        c[sch::kTiltEnabled] = 0.f;
-        // High ships silent: clear highXoPass and both High mutes so the bus carries signal.
-        c[sch::kHighXoPass] = 0.f;
-        c[sch::kHighOutputConfigBase + 0 * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-        c[sch::kHighOutputConfigBase + 1 * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-        c[sch::kBusLimHighEnabled] = enabled;
-        c[sch::kBusLimHighThreshold] = threshold;
-        c[sch::kBusLimHighRelease] = 120.f;
-        proc.setSampleRate(kSampleRate);
-        REQUIRE(proc.configure(c.data(), c.size()));
-        // 8 kHz sits well inside High's passband (default 3 kHz corner), ~ -0.4 dBFS.
-        auto warm = stereoSine(8000.0, 0.95, 48000);
-        proc.process(warm.data(), warm.size());
-        float worst = 0.f;
-        for (int i = 0; i < 16; ++i) {
-            auto b = stereoSine(8000.0, 0.95, 3000);
-            proc.process(b.data(), b.size());
-            float m[3] = {};
-            proc.readBusLimiterMeter(m, 3);
-            CHECK(m[0] == doctest::Approx(0.0f));  // Low/Mid limiters untouched: right slot
-            CHECK(m[1] == doctest::Approx(0.0f));
-            worst = std::max(worst, m[2]);
-        }
-        return worst;
-    };
-    CHECK(highBusGr(0.f, -3.f) == doctest::Approx(0.0f));  // disabled -> no GR
-    const float grHi = highBusGr(1.f, -3.f);
-    const float grLo = highBusGr(1.f, -18.f);
-    INFO("high bus GR: thr -3 -> ", grHi, "   thr -18 -> ", grLo);
-    CHECK(grHi > 1.f);
-    CHECK(grLo > grHi + 2.f);  // lower threshold -> more reduction
-}
-
-TEST_CASE("High-bus limiter state resets while High is bypassed") {
-    // Drive the High limiter into heavy reduction, turn 3-way off (highXoPass), then back on
-    // with quiet material: the meter must not stay stuck while High is silent, and High must
-    // come back at full level rather than fading in from the stale gain.
-    NativeBmwDspProcessor proc;
-    auto on = threeWayConfig();
-    on[sch::kHeadroom] = 0.f;
-    on[sch::kTiltEnabled] = 0.f;
-    on[sch::kBusLimHighEnabled] = 1.f;
-    on[sch::kBusLimHighThreshold] = -18.f;
-    on[sch::kBusLimHighRelease] = 800.f;  // slowest release: a stale gain would linger longest
-    proc.setSampleRate(kSampleRate);
-    REQUIRE(proc.configure(on.data(), on.size()));
-    auto hot = stereoSine(8000.0, 0.95, 48000);
-    proc.process(hot.data(), hot.size());
-    float m[3] = {};
-    proc.readBusLimiterMeter(m, 3);
-    INFO("High GR while driven: ", m[2], " dB");
-    REQUIRE(m[2] > 6.f);
-
-    auto off = on;
-    off[sch::kHighXoPass] = 1.f;  // what the 3-way switch writes when turned off
-    REQUIRE(proc.configure(off.data(), off.size()));
-    auto silence = stereoSine(8000.0, 0.0, 4800);
-    proc.process(silence.data(), silence.size());
-    proc.readBusLimiterMeter(m, 3);
-    CHECK(m[2] == doctest::Approx(0.0f));  // not stuck at the last reading
-
-    REQUIRE(proc.configure(on.data(), on.size()));
-    // Quiet (-40 dBFS) is far under the -18 dBFS threshold: with a clean reset there is no GR
-    // at all from the first sample, instead of a release-time fade from the stale gain.
-    auto quiet = stereoSine(8000.0, 0.01, 480);
-    proc.process(quiet.data(), quiet.size());
-    proc.readBusLimiterMeter(m, 3);
-    INFO("High GR right after 3-way back on: ", m[2], " dB");
-    CHECK(m[2] < 0.1f);
-}
-
 TEST_CASE("kMasterLimiterEnabled / kMasterLimiterThreshold slots") {
     auto run = [](float enabled, float threshold) {
         NativeBmwDspProcessor proc;
@@ -495,14 +226,14 @@ TEST_CASE("kMasterLimiterEnabled / kMasterLimiterThreshold slots") {
     CHECK(on1.peak > on6.peak + 0.2f);        // a higher threshold lets more through
 }
 
-TEST_CASE("kStageDelayLeftMs / kStageDelayRightMs are retired: ignored by native") {
+TEST_CASE("the old stage-delay slots (141, 142) are retired: ignored by native") {
     // The stage-centering delay was retired (Kotlin holds both slots at 0) and removed from the
     // engine; a leftover value in an old save must not shift the image.
     auto render = [](float stageL, float stageR) {
         NativeBmwDspProcessor proc;
         auto c = defaultConfig();
-        c[sch::kStageDelayLeftMs] = stageL;
-        c[sch::kStageDelayRightMs] = stageR;
+        c[141] = stageL;  // the old stage-delay slots, now reserved
+        c[142] = stageR;
         proc.setSampleRate(kSampleRate);
         REQUIRE(proc.configure(c.data(), c.size()));
         std::vector<float> buf(4096 * 2, 0.f);
