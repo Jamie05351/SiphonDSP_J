@@ -52,7 +52,7 @@ TEST_CASE("setSampleRate() to a genuinely different rate does not deadlock and r
     // A +6 dB bell at 1 kHz, Q=2 -- same band shape the PEQ regression tests elsewhere use.
     constexpr double kFreq = 1000.0, kGainDb = 6.0, kQ = 2.0;
     const double band[5] = {kFreq, kGainDb, kQ, 0.0, 0.0};
-    REQUIRE(proc.configurePeq(true, 0.f, band, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    REQUIRE(proc.configurePeq(true, 0.f, band, 5));
 
     // The actual deadlock trigger: a second setSampleRate() call to a rate that genuinely
     // differs from the current one -- exactly the path a real sample-rate change takes in the
@@ -99,14 +99,8 @@ struct ParkedBuffer {
 
 std::array<float, kConfigSize> flatConfig() {
     auto c = defaultConfig();
-    c[5] = 0.f;
-    c[8] = c[9] = 0.f;
-    c[12] = 0.f;
-    c[25] = 0.f;
-    c[28] = c[35] = 0.f;
-    c[89] = c[102] = 0.f;
-    c[93] = c[106] = 0.f;
-    c[119] = c[132] = 0.f;
+    c[5] = 0.f;   // headroom
+    c[25] = 0.f;  // tilt
     return c;
 }
 
@@ -138,7 +132,7 @@ TEST_CASE("Config pushes return while the audio thread is mid-buffer") {
     cfg[5] = -6.f;  // headroom
     const bool configured = proc.configure(cfg.data(), cfg.size());
     const double band[5] = {1000.0, 6.0, 2.0, 0.0, 0.0};
-    const bool peqConfigured = proc.configurePeq(true, 0.f, band, 5, nullptr, 0, nullptr, 0, nullptr, 0);
+    const bool peqConfigured = proc.configurePeq(true, 0.f, band, 5);
     const bool returnedWhileParked = !parked.timedOut.load();
     parked.released.store(true);
     audio.join();
@@ -168,7 +162,7 @@ TEST_CASE("Only the latest of several pushes is installed, and a rejected push c
 
     auto bad = cfg;
     bad[5] = -12.f;
-    bad[6] = std::numeric_limits<float>::quiet_NaN();
+    bad[26] = std::numeric_limits<float>::quiet_NaN();  // tilt amount
     CHECK_FALSE(proc.configure(bad.data(), bad.size()));
     measuredDb = levelDbAt(proc, 1000.0, 0.05);
     INFO("After a rejected push: ", measuredDb, " dB");
@@ -185,7 +179,7 @@ TEST_CASE("The truth snapshot reports a push before any audio has run") {
     NativeBmwDspProcessor proc;
     proc.setSampleRate(kSampleRate);
     const double band[5] = {1000.0, 6.0, 2.0, 0.0, 0.0};
-    REQUIRE(proc.configurePeq(true, -2.f, band, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    REQUIRE(proc.configurePeq(true, -2.f, band, 5));
     const auto snapshot = proc.captureTruthSnapshot();
     REQUIRE(snapshot.size() > 3);
     CHECK(snapshot[1] == 1.0);
@@ -199,13 +193,13 @@ TEST_CASE("A rate change drops only the PEQ bands the new rate can't hold") {
     REQUIRE(proc.configure(cfg.data(), cfg.size()));
     // 23 kHz is valid at 48 kHz but above the 22.05 kHz Nyquist of 44.1 kHz.
     const double bands[10] = {1000.0, 6.0, 2.0, 0.0, 0.0, 23000.0, 3.0, 1.0, 0.0, 0.0};
-    REQUIRE(proc.configurePeq(true, 0.f, bands, 10, nullptr, 0, nullptr, 0, nullptr, 0));
+    REQUIRE(proc.configurePeq(true, 0.f, bands, 10));
 
     constexpr float kNewRate = 44100.f;
     proc.setSampleRate(kNewRate);
 
     const auto snapshot = proc.captureTruthSnapshot();
-    const std::size_t fullBank = 3 + NativeBmwRouting::kOutputCount * NativeBmwDspProcessor::kTruthOutputWidth;
+    const std::size_t fullBank = 3;  // the Pre EQ bank follows the 3-value header
     REQUIRE(snapshot.size() > fullBank + 3 + 12);
     CHECK(snapshot[fullBank] == 2.0);           // both raw bands kept
     CHECK(snapshot[fullBank + 1] == 1.0);       // one section running per lane
@@ -314,7 +308,7 @@ TEST_CASE("Control requests are served by a running audio thread") {
     auto cfg = flatConfig();
     REQUIRE(proc.configure(cfg.data(), cfg.size()));
     const double band[5] = {1000.0, 6.0, 2.0, 0.0, 0.0};
-    REQUIRE(proc.configurePeq(true, -2.f, band, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    REQUIRE(proc.configurePeq(true, -2.f, band, 5));
 
     RunningAudio audio(proc);
     const auto servedBefore = NativeBmwDspProcessorTestAccess::audioServedRequests(proc);

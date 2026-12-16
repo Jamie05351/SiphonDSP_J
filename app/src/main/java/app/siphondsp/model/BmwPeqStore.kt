@@ -10,8 +10,10 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
- * The single persistent store for the complete PEQ state -- Full/Low/Mid/High bands (High
- * added in the V2 -> V3 growth; not yet user-editable, see [BmwPeqState.highBandBands]).
+ * The single persistent store for the PEQ state. The V3 file keeps its four band lines (Full,
+ * Low, Mid, High) so the format never changes under an older build reading it; the Low/Mid/High
+ * lines went with the band split (the DTX480E does it now), so they're written empty and ignored
+ * on read.
  *
  * [primaryFile] is authoritative. [recoveryFile] is the previous/last-known-good
  * transaction copy and is consulted only when the primary is missing or corrupt.
@@ -172,9 +174,10 @@ internal class BmwPeqStore(private val directory: File) {
             state.enabled.toString(),
             state.preampDb.toString(),
             state.fullRangeBands.serialize(),
-            state.lowBandBands.serialize(),
-            state.midBandBands.serialize(),
-            state.highBandBands.serialize(),
+            // The retired Low/Mid/High bank lines, kept empty so the V3 layout stays as it was.
+            EMPTY_BANK,
+            EMPTY_BANK,
+            EMPTY_BANK,
         ).joinToString("\n")
         return "$HEADER_V3\n${sha256(payload)}\n$payload"
     }
@@ -187,7 +190,7 @@ internal class BmwPeqStore(private val directory: File) {
             lines[1].toByteArray(StandardCharsets.US_ASCII),
             sha256(payload).toByteArray(StandardCharsets.US_ASCII),
         )) { "checksum mismatch" }
-        return decodeFields(lines, 2, highLine = lines[7])
+        return decodeFields(lines, 2)
     }
 
     private fun decodeV2(text: String): BmwPeqState {
@@ -198,10 +201,8 @@ internal class BmwPeqStore(private val directory: File) {
             lines[1].toByteArray(StandardCharsets.US_ASCII),
             sha256(payload).toByteArray(StandardCharsets.US_ASCII),
         )) { "checksum mismatch" }
-        // No High band in V2 -- decodeFields() defaults it to empty, exactly matching a config
-        // that never had High PEQ configured. Not force-migrated to V3 on read; save() writes
-        // V3 unconditionally, so this file upgrades itself the next time the user changes any
-        // PEQ setting. See docs on the equivalent choice for the native flat-config schema.
+        // Not force-migrated to V3 on read; save() writes V3 unconditionally, so this file
+        // upgrades itself the next time the user changes any PEQ setting.
         return decodeFields(lines, 2)
     }
 
@@ -211,15 +212,13 @@ internal class BmwPeqStore(private val directory: File) {
         return decodeFields(lines, 1)
     }
 
-    private fun decodeFields(lines: List<String>, offset: Int, highLine: String? = null): BmwPeqState {
+    /** Reads the Pre EQ; the Low/Mid/High lines after it (band split, retired) are ignored. */
+    private fun decodeFields(lines: List<String>, offset: Int): BmwPeqState {
         fun bands(value: String) = ParametricEqBandList().apply { deserialize(value) }
         return BmwPeqState(
             enabled = lines[offset].toBooleanStrict(),
             preampDb = lines[offset + 1].toFloat(),
             fullRangeBands = bands(lines[offset + 2]),
-            lowBandBands = bands(lines[offset + 3]),
-            midBandBands = bands(lines[offset + 4]),
-            highBandBands = highLine?.let(::bands) ?: ParametricEqBandList(),
         )
     }
 
@@ -236,11 +235,11 @@ internal class BmwPeqStore(private val directory: File) {
     }
 
     private fun summary(state: BmwPeqState): String =
-        "enabled=${state.enabled} full=${state.fullRangeBands.size} " +
-            "low=${state.lowBandBands.size} mid=${state.midBandBands.size} high=${state.highBandBands.size}"
+        "enabled=${state.enabled} full=${state.fullRangeBands.size}"
 
     companion object {
         const val VERSION = 3
+        private val EMPTY_BANK = ParametricEqBandList().serialize()
         const val FILE_NAME = "native_bmw_peq_state.txt"
         const val RECOVERY_FILE_NAME = "native_bmw_peq_state.recovery"
 

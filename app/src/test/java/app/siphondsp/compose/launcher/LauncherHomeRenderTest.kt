@@ -63,7 +63,7 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w1280dp-h480dp-land-mdpi")
 class LauncherHomeRenderTest {
     private val engine = HomeEngineState(
-        allPassOutputs = 0, tiltDb = 1f, mbcBands = 4, limiterDb = -1f, masterVolumeDb = -8f,
+        tiltDb = 1f, mbcBands = 4, limiterDb = -1f, masterVolumeDb = -8f,
     )
     private val levels = LevelReadout(leftRmsDb = -9.6f, leftPeakDb = -7.2f, rightRmsDb = -10.6f, rightPeakDb = -7.8f)
 

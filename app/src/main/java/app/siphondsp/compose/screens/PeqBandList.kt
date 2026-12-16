@@ -72,7 +72,7 @@ fun PeqBandList(
             parameterWeights = if (compact) listOf(1f, 1f, 1f) else listOf(1.15f, 1f, .85f),
         )
         val lines = bands.indices.chunked(columns)
-        LaunchedEffect(holder.selectedScope, holder.selectedUuid, columns) {
+        LaunchedEffect(holder.selectedUuid, columns) {
             val selected = bands.indexOfFirst { it.uuid == holder.selectedUuid }
             if (selected < 0) return@LaunchedEffect
             val line = selected / columns
@@ -144,7 +144,7 @@ private fun BandHeader(spec: BandRowSpec, modifier: Modifier) {
 @Composable
 private fun BandRow(holder: PeqStateHolder, index: Int, band: ParametricEqBand, spec: BandRowSpec, modifier: Modifier) {
     val actions = rememberPeqFilterActions(holder, index)
-    val number = holder.filterNumberOffset + index + 1
+    val number = index + 1
     // A bypassed filter's row is dimmed, as its chip and graph node are. The selected row is
     // outlined in the app's selection blue (as a selected button), clear at a glance.
     val selected = band.uuid == holder.selectedUuid

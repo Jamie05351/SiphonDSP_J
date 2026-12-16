@@ -59,10 +59,8 @@ import app.siphondsp.compose.state.BmwDspState
 import app.siphondsp.compose.state.rememberBmwDspState
 import app.siphondsp.compose.theme.BmwDspTheme
 import app.siphondsp.interop.ConvolverStatus
-import app.siphondsp.model.BandIrManifest
 import app.siphondsp.model.ConvolverIrStore
 import app.siphondsp.model.NativeBmwDspValues
-import app.siphondsp.model.ThreeWayCrossover
 import app.siphondsp.service.RootlessAudioProcessorService
 import app.siphondsp.view.BmwDashboardSkin
 import app.siphondsp.view.isHeadUnitDisplay
@@ -71,7 +69,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Current stereo FIR or three correction-only band FIRs; the two sets stay stored independently. */
+/** The stereo FIR after the Pre EQ, tilt and gains (the DTX480E does the band split now). */
 @Composable
 fun ConvolverScreen(modifier: Modifier = Modifier) {
     val dsp = rememberBmwDspState()
@@ -102,103 +100,28 @@ private typealias ConvolverRow = (y: Int, h: Int) -> Modifier
 
 /** The stored IR's name, the running engine's view of it, and the import/clear actions. */
 private class ConvolverIrUiState(private val context: Context) {
-    var slot by mutableStateOf(-1)
-    var mode by mutableStateOf(ConvolverIrStore.mode(context))
-    var runningMode by mutableStateOf<Int?>(null)
-    var activeMode by mutableStateOf<Int?>(null)
     var loadError by mutableStateOf<String?>(null)
     var name by mutableStateOf<String?>(null)
-    /** Every slot's stored file (Stereo, Low, Mid, High), for the slot tiles. */
-    var slotNames by mutableStateOf<Map<Int, String?>>(emptyMap())
     var status by mutableStateOf<ConvolverStatus?>(null)
     var message by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     var serviceRunning by mutableStateOf(false)
-    /** Low and Mid stored; High stored. Whether High is needed depends on the 3-way switch. */
-    var lowMidStored by mutableStateOf(false)
-    var highStored by mutableStateOf(false)
-    fun bandSetReady(threeWay: Boolean) = lowMidStored && (highStored || !threeWay)
-    var stereoStored by mutableStateOf(false)
-    var pendingPackage by mutableStateOf<android.net.Uri?>(null)
 
     /** Blocking (file + native mutex): IO dispatcher only. */
     fun refreshBlocking() {
-        val selectedSlot = slot
-        name = ConvolverIrStore.displayName(context, selectedSlot)
-        slotNames = Slots.associateWith { ConvolverIrStore.displayName(context, it) }
-        status = RootlessAudioProcessorService.convolverStatus(selectedSlot)
-        runningMode = RootlessAudioProcessorService.convolverMode()
-        activeMode = RootlessAudioProcessorService.activeConvolverMode()
+        name = ConvolverIrStore.displayName(context)
+        status = RootlessAudioProcessorService.convolverStatus()
         loadError = RootlessAudioProcessorService.convolverLoadError()
-        mode = ConvolverIrStore.mode(context)
-        serviceRunning = runningMode != null
-        lowMidStored = ConvolverIrStore.bandSetStored(context, threeWay = false)
-        highStored = ConvolverIrStore.hasIr(context, 2)
-        // What the engine runs, not just a file on disk: a stored IR can have been rejected.
-        // With no service, the stored file is all there is to go by.
-        stereoStored = RootlessAudioProcessorService.convolverStatus(ConvolverIrStore.SLOT_STEREO)
-            ?.let { it.loaded && it.streamFrames > 0 && it.error == null }
-            ?: ConvolverIrStore.hasIr(context, ConvolverIrStore.SLOT_STEREO)
+        serviceRunning = RootlessAudioProcessorService.nativeBmwPeqHandleReady() != null
     }
 
-    suspend fun selectSlot(value: Int) {
-        if (busy) return
-        slot = value
-        name = null
-        status = null
-        withContext(Dispatchers.IO) { refreshBlocking() }
+    suspend fun importIr(uri: android.net.Uri) = runAction {
+        ConvolverIrStore.importIr(context, uri) ?: RootlessAudioProcessorService.reloadConvolverIr()
     }
 
-    suspend fun importIr(uri: android.net.Uri, selected: Int) = runAction {
-        ConvolverIrStore.importIr(context, uri, selected) ?:
-            RootlessAudioProcessorService.reloadConvolverIr(selected)
-    }
-
-    suspend fun importPackage(uri: android.net.Uri, dsp: BmwDspState, allowMismatch: Boolean = false) = runAction {
-        // The actual per-output corners, not the retired legacy Low/Mid indices.
-        val corners = BandIrManifest.appCorners(dsp::get)
-        val result = ConvolverIrStore.importBandPackage(
-            context, uri, corners.first().first, corners.first().second, allowMismatch, corners,
-            threeWay = ThreeWayCrossover.isEnabled(dsp.values),
-        )
-        if (result?.startsWith("Crossover mismatch:") == true) {
-            pendingPackage = uri
-            return@runAction result
-        }
-        pendingPackage = null
-        result ?: RootlessAudioProcessorService.reloadBandConvolverSet()
-    }
-
-    suspend fun clear(dsp: BmwDspState) {
-        if (slot >= 0 && mode == ConvolverIrStore.MODE_BANDS) {
-            switchMode(ConvolverIrStore.MODE_STEREO, dsp)
-            if (mode != ConvolverIrStore.MODE_STEREO || message != null) return
-        }
-        runAction {
-            ConvolverIrStore.clear(context, slot)
-            RootlessAudioProcessorService.reloadConvolverIr(slot)
-        }
-    }
-
-    suspend fun switchMode(target: Int, dsp: BmwDspState) {
-        if (busy || target == mode) return
-        val currentGain = dsp.get(NativeBmwDspValues.INDEX_CONVOLVER_GAIN)
-        var targetGain = currentGain
-        runAction {
-            val threeWay = ThreeWayCrossover.isEnabled(dsp.values)
-            if (target == ConvolverIrStore.MODE_BANDS && !ConvolverIrStore.bandSetStored(context, threeWay)) {
-                return@runAction if (threeWay) "Load Low, Mid and High IRs before selecting per-band mode" else "Load Low and Mid IRs before selecting per-band mode"
-            }
-            if (!ConvolverIrStore.saveGain(context, mode, currentGain)) {
-                return@runAction "Could not save the current gain"
-            }
-            targetGain = ConvolverIrStore.savedGain(context, target, if (target == 1) 0f else currentGain)
-                .coerceAtMost(if (target == 1) 0f else NativeBmwDspValues.CONVOLVER_MAX_GAIN_DB)
-            RootlessAudioProcessorService.setConvolverMode(target)?.let { return@runAction it }
-            if (!ConvolverIrStore.setMode(context, target)) return@runAction "Could not save the convolution mode"
-            null
-        }
-        if (message == null) dsp.commit(NativeBmwDspValues.INDEX_CONVOLVER_GAIN, targetGain)
+    suspend fun clear() = runAction {
+        ConvolverIrStore.clear(context)
+        RootlessAudioProcessorService.reloadConvolverIr()
     }
 
     private suspend fun runAction(action: () -> String?) {
@@ -247,94 +170,35 @@ private fun ConvolverGroup(dsp: BmwDspState, ir: ConvolverIrUiState, row: Convol
         checked = dsp.isOn(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED),
         onCheckedChange = { on -> dsp.commit(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED, if (on) 1f else 0f) },
     )
-    // The mode as a switch, like the other pages' HIGH / MID / LOW.
-    BmwSegmentedControl(
-        options = listOf("STEREO", "PER BAND"),
-        selectedIndex = ir.mode,
-        onSelect = { if (!ir.busy) scope.launch { ir.switchMode(it, dsp) } },
-        modifier = row(48, 44),
-        segmentHeight = 36.dp,
-    )
     ArtSlider(
-        label = "Mode gain",
+        label = "Gain",
         value = dsp.get(NativeBmwDspValues.INDEX_CONVOLVER_GAIN),
-        valueRange = NativeBmwDspValues.CONVOLVER_MIN_GAIN_DB..(if (ir.mode == 1) 0f else NativeBmwDspValues.CONVOLVER_MAX_GAIN_DB),
+        valueRange = NativeBmwDspValues.CONVOLVER_MIN_GAIN_DB..NativeBmwDspValues.CONVOLVER_MAX_GAIN_DB,
         step = .5f, unit = "dB", accentColor = ConvolverAccent,
         onPreview = { dsp.preview(NativeBmwDspValues.INDEX_CONVOLVER_GAIN, it) },
-        onCommit = { gain ->
-            if (dsp.commit(NativeBmwDspValues.INDEX_CONVOLVER_GAIN, gain)) {
-                scope.launch(Dispatchers.IO) {
-                    if (!ConvolverIrStore.saveGain(context, ir.mode, gain)) ir.message = "Could not save this mode's gain"
-                }
-            }
-        },
-        enabled = !ir.busy, modifier = row(104, 48), labelWidth = 96.dp,
+        onCommit = { gain -> dsp.commit(NativeBmwDspValues.INDEX_CONVOLVER_GAIN, gain) },
+        enabled = !ir.busy, modifier = row(48, 48), labelWidth = 96.dp,
     )
-    InfoLine(if (ir.mode == 0) "Stereo IR after the band sum" else "Low / Mid / High IRs before the band sum", row(164, 28))
-    val bypassed = dsp.isOn(NativeBmwDspValues.INDEX_CROSSOVER_BYPASS)
-    val convolverOn = dsp.isOn(NativeBmwDspValues.INDEX_CONVOLVER_ENABLED)
-    InfoLine(when {
-        bypassed && ir.mode == 1 && convolverOn && ir.stereoStored -> "Bypassed: stereo IR runs until crossovers return"
-        bypassed && ir.mode == 1 && convolverOn -> "Bypassed: no convolution (no stereo IR loaded)"
-        bypassed -> "Crossovers bypassed: band FIRs cannot run"
-        else -> "Existing crossover settings are retained"
-    }, row(196, 28))
+    InfoLine("Stereo IR after the Pre EQ, tilt and gains", row(108, 28))
     val error = ir.message ?: ir.loadError
     when {
-        error != null -> InfoLine(error, row(236, 56), color = ErrorColor, maxLines = 2)
-        ir.serviceRunning && ir.runningMode != ir.mode -> InfoLine("Requested mode is not active — check the loaded IRs", row(236, 56), ErrorColor, maxLines = 2)
-        !ir.serviceRunning -> InfoLine("Saved; loads when the DSP engine starts", row(236, 28))
-        ir.runningMode == 1 && ir.activeMode == 0 && bypassed ->
-            InfoLine("Per-band paused while the crossovers are bypassed", row(236, 28), Color.White)
-        // Bypass just switched on; per-band stops after the output's short dip.
-        ir.runningMode == 1 && ir.activeMode == 1 && bypassed ->
-            InfoLine("Pausing per-band: crossovers bypassed", row(236, 28), Color.White)
-        // The audio side switches at its next buffer, after a short dip: with nothing playing
-        // that's whenever audio starts.
-        ir.activeMode != null && ir.activeMode != ir.runningMode ->
-            InfoLine("${if (ir.runningMode == 1) "Per-band" else "Stereo"} selected; applies as audio plays", row(236, 28), Color.White)
-        else -> InfoLine("Active: ${if (ir.activeMode == 1) "per-band" else "stereo"} convolution", row(236, 28), Color.White)
+        error != null -> InfoLine(error, row(144, 56), color = ErrorColor, maxLines = 2)
+        !ir.serviceRunning -> InfoLine("Saved; loads when the DSP engine starts", row(144, 28))
+        else -> InfoLine("Active: stereo convolution", row(144, 28), Color.White)
     }
 }
 
 @Composable
 private fun IrGroup(ir: ConvolverIrUiState, dsp: BmwDspState, row: ConvolverRow) {
     val scope = rememberCoroutineScope()
-    // Capture the destination at picker launch, not when an asynchronous picker returns.
-    var pickerSlot by remember { mutableStateOf(-1) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { scope.launch { ir.importIr(it, pickerSlot) } }
+        uri?.let { scope.launch { ir.importIr(it) } }
     }
-    val packagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { scope.launch { ir.importPackage(it, dsp) } }
-    }
-    ir.pendingPackage?.let { uri ->
-        // The prompt text lives in message; clear it with the dialog, or it stays as an error.
-        val dismiss = { ir.pendingPackage = null; ir.message = null }
-        GlassDialog(
-            title = "Different crossover settings",
-            icon = R.drawable.ic_twotone_warning_24dp,
-            onDismissRequest = dismiss,
-            buttons = listOf(
-                GlassButton("Cancel", GlassButtonKind.Cancel, onClick = dismiss),
-                GlassButton("Import anyway", GlassButtonKind.Primary) { scope.launch { ir.importPackage(uri, dsp, allowMismatch = true) } },
-            ),
-        ) { GlassDialogText(ir.message ?: "The package was designed for different crossovers. Import without changing your app settings?") }
-    }
-    ArtGroupHeader("Impulse responses", Color.White, row(0, HeaderHeight))
-    // A tile per slot with its stored file, so all four read at a glance; tap one to work on it.
-    Column(row(48, SlotGridHeight), verticalArrangement = Arrangement.spacedBy(SlotGap)) {
-        for (pair in Slots.chunked(2)) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
-                for (slot in pair) {
-                    SlotTile(
-                        label = SlotLabels.getValue(slot), file = ir.slotNames[slot], selected = ir.slot == slot,
-                        enabled = !ir.busy, modifier = Modifier.weight(1f).fillMaxHeight(),
-                    ) { scope.launch { ir.selectSlot(slot) } }
-                }
-            }
-        }
-    }
+    ArtGroupHeader("Impulse response", Color.White, row(0, HeaderHeight))
+    SlotTile(
+        label = "Stereo", file = ir.name, selected = true,
+        enabled = !ir.busy, modifier = row(48, SlotHeight),
+    ) {}
     val s = ir.status
     val bufferMs = if (s != null && s.streamRate > 0) 1024_000.0 / s.streamRate else 0.0
     val lines = when {
@@ -349,23 +213,13 @@ private fun IrGroup(ir: ConvolverIrUiState, dsp: BmwDspState, row: ConvolverRow)
     }
     lines.forEachIndexed { i, text -> InfoLine(text, row(164 + 26 * i, 26)) }
     Row(row(248, 48), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // "Load…" fills the selected slot with a WAV: short enough that all three fit a 296dp column.
+        // "Load…" replaces the stored IR with a WAV.
         GlassChip(if (ir.busy) "Loading…" else "Load…", arrow = false, enabled = !ir.busy, onClick = {
-            pickerSlot = ir.slot
             picker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/wave", "audio/*", "application/octet-stream"))
         })
-        GlassChip("Load set…", arrow = false, enabled = !ir.busy, onClick = {
-            packagePicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
-        })
-        // Red, apart at the end: it throws the slot's file away.
-        GlassChip("Clear", arrow = false, enabled = !ir.busy && ir.name != null, accent = ErrorColor, onClick = { scope.launch { ir.clear(dsp) } })
+        // Red, apart at the end: it throws the file away.
+        GlassChip("Clear", arrow = false, enabled = !ir.busy && ir.name != null, accent = ErrorColor, onClick = { scope.launch { ir.clear() } })
     }
-    val threeWay = ThreeWayCrossover.isEnabled(dsp.values)
-    InfoLine(when {
-        !ir.bandSetReady(threeWay) -> if (threeWay) "Load all 3 slots to enable per-band mode" else "2-way: load Low and Mid to enable per-band mode"
-        !threeWay && !ir.highStored -> "2-way: Low and Mid only, High stays silent"
-        else -> "Bands run in parallel: buffer delay not tripled"
-    }, row(302, 28))
     s?.error?.let { InfoLine(it, row(330, 28), ErrorColor) }
 }
 
@@ -450,9 +304,6 @@ private const val LeftX = 646
 private const val RightX = 954
 private const val GroupTop = 76
 private const val HeaderHeight = 40
-// The four slot tiles, two by two.
-private const val SlotGridHeight = 108
-private val SlotGap = 8.dp
-private val Slots = listOf(ConvolverIrStore.SLOT_STEREO, 0, 1, 2)
-private val SlotLabels = mapOf(ConvolverIrStore.SLOT_STEREO to "Stereo", 0 to "Low", 1 to "Mid", 2 to "High")
+// The stored IR's tile.
+private const val SlotHeight = 56
 private val PhoneGroupGap = 60.dp

@@ -66,7 +66,6 @@ import app.siphondsp.compose.theme.BmwDspTheme
 import app.siphondsp.dsp.AutoHeadroomCalculator
 import app.siphondsp.dsp.BiquadCascade
 import app.siphondsp.dsp.BmwOutputChannel
-import app.siphondsp.dsp.BmwPeqBank
 import app.siphondsp.dsp.BmwResponseCalculator
 import app.siphondsp.dsp.CarBaseline
 import app.siphondsp.dsp.HouseCurve
@@ -104,9 +103,8 @@ import kotlin.math.sin
  * [PeqPlotGeometry] / [PeqGraphMath], the modelled response from [BmwResponseCalculator] /
  * [BmwResponseCurves], and the base paints from [PeqSurfacePaints].
  *
- * Magnitude view: band areas (Low / Mid / High) for context, one bank in focus at a time with its
- * filters as translucent per-filter shapes and its numbered nodes, a 5 s idle that hands focus
- * back to the full curve, per-filter colours clear of the bank colours, and a gain axis on the
+ * Magnitude view: the Pre EQ's filters as translucent per-filter shapes with numbered nodes on the
+ * full curve, a 5 s idle that fades the shapes and nodes, per-filter colours, and a gain axis on the
  * user's fixed [GraphDbRange] (not fitted to the curves). Design: Figma "PEQ graph — redesign".
  * The phase view shows each channel's phase.
  */
@@ -121,10 +119,8 @@ enum class PeqChannelDisplay { BOTH, LEFT, RIGHT }
 
 private const val SYSTEM_POINT_COUNT = 192
 private const val SPECTRUM_STEPS = 240
-// Band focus: tapping the graph focuses the selected bank -- its own curve, its filters' shapes
-// and its nodes -- in place of the full EQ'd curve (Pre EQ keeps the full curve). After
-// FOCUS_IDLE_MS untouched that fades and the full curve takes focus again, whichever bank is
-// selected; the next tap brings the bank back. The band areas stay throughout.
+// Filter focus: tapping the graph shows the filters' shapes and nodes; after FOCUS_IDLE_MS
+// untouched they fade and the full curve stands alone; the next tap brings them back.
 private const val FOCUS_IDLE_MS = 5_000L
 private const val FOCUS_FADE_MS = 400
 
@@ -212,8 +208,6 @@ fun PeqGraphFrame(
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
             drawGrid(nc, geometry, paints, density, gridLines, toY)
-            drawCrossoverShading(nc, geometry, paints, systemValues, maxFrequency)
-            drawMonoBassShading(nc, geometry, paints, systemValues, density)
             drawLegend(nc, geometry, paints, density, mode)
         }
     }
@@ -235,21 +229,17 @@ class PeqGraphOptions(
  * shapes, the live spectrum trace, the numbered nodes with tap-to-detail, the read-only tilt
  * handles, the L/R gain meters, and the ⋮ graph-options menu.
  *
- * Magnitude view: the band areas (Low / Mid / High) are always there. A tap
- * focuses [activeBank]: its own curve, each of its filters as a shape in that filter's colour, and
- * its numbered nodes on that curve; a Low, Mid or High bank's curve replaces the full EQ'd curve
- * (Pre EQ shows the full curve). After 5 s untouched the filters fade and the full curve takes
- * focus again, whichever bank is selected.
+ * Magnitude view: a tap shows each Pre EQ filter as a shape in that filter's colour and its
+ * numbered node; after 5 s untouched they fade and the full curve stands alone.
  *
- * Stateless: the caller passes the current native config, PEQ state, active bank and selection,
- * plus [onNodeTapped] (select the band + scroll its list row). Focus is owned here — any tap or any
- * change to [peqState] / [activeBank] brings the bank back into focus and restarts the timer.
+ * Stateless: the caller passes the current native config, PEQ state and selection, plus
+ * [onNodeTapped] (select the band + scroll its list row). Focus is owned here — any tap or any
+ * change to [peqState] brings the filters back and restarts the timer.
  */
 @Composable
 fun PeqGraph(
     systemValues: FloatArray,
     peqState: BmwPeqState,
-    activeBank: BmwPeqBank,
     selectedBandId: UUID?,
     modifier: Modifier = Modifier,
     mode: PeqGraphMode = PeqGraphMode.MAGNITUDE,
@@ -345,11 +335,11 @@ fun PeqGraph(
     }
 
     // Band focus: 1 = the selected bank in focus, 0 = the full EQ'd curve. Any tap, or any change to
-    // peqState / activeBank, snaps it to 1 and restarts the idle timer; FOCUS_IDLE_MS later it
+    // peqState, snaps it to 1 and restarts the idle timer; FOCUS_IDLE_MS later it
     // fades back to the full curve.
     val focus = remember { Animatable(1f) }
     var interactionTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(interactionTick, peqState, activeBank, keepFilterShapesVisible) {
+    LaunchedEffect(interactionTick, peqState, keepFilterShapesVisible) {
         focus.snapTo(1f)
         if (!keepFilterShapesVisible) {
             delay(FOCUS_IDLE_MS)
@@ -366,7 +356,7 @@ fun PeqGraph(
     }
     // The last tapped node stays lit until you tap somewhere else (independent of the callout,
     // which auto-hides). Cleared when peqState / bank changes so a stale uuid never lingers.
-    var tappedNodeId by remember(peqState, activeBank) { mutableStateOf<UUID?>(null) }
+    var tappedNodeId by remember(peqState) { mutableStateOf<UUID?>(null) }
     val houseShown by rememberUpdatedState(showHouseCurve)
     val onHouseToggle by rememberUpdatedState(onShowHouseCurveChange)
 
@@ -374,7 +364,7 @@ fun PeqGraph(
         ComposeCanvas(
             Modifier
                 .fillMaxSize()
-                .pointerInput(peqState, activeBank, channelDisplay, mode, maxFrequency, showIndividualFilters, sampleRate, compactPlotPadding, showGainMeters) {
+                .pointerInput(peqState, channelDisplay, mode, maxFrequency, showIndividualFilters, sampleRate, compactPlotPadding, showGainMeters) {
                     detectTapGestures { offset ->
                         // The legend's house-curve item toggles the overlay, and nothing else.
                         val toggle = onHouseToggle
@@ -397,8 +387,8 @@ fun PeqGraph(
                         if (right <= left || bottom <= top) return@detectTapGestures
                         // The window on screen: the drawn one when it was slid onto the house curve.
                         val geometry = model.drawnGeometry(left, right, top, bottom, maxFrequency, GraphDbRangeState.read(rangeContext))
-                        val hit = hitTestFocusedBank(
-                            offset, geometry, model.curves, peqState, activeBank, channelDisplay, maxFrequency, density,
+                        val hit = hitTestNodes(
+                            offset, geometry, model.curves, peqState, channelDisplay, maxFrequency, density,
                             model, showIndividualFilters, sampleRate,
                         )
                         tappedNodeId = hit?.band?.uuid
@@ -407,22 +397,18 @@ fun PeqGraph(
                             val maxX = (this.size.width - 190.dp.toPx()).coerceAtLeast(0f)
                             val maxY = (this.size.height - 64.dp.toPx()).coerceAtLeast(0f)
                             NodeHit(
-                                it.band, it.bank, it.number,
+                                it.band, it.number,
                                 Offset(it.anchor.x.coerceIn(0f, maxX), it.anchor.y.coerceIn(0f, maxY)),
                             )
                         }
-                        // Only an active-bank node opens in the list.
-                        if (hit != null && hit.bank == activeBank) onNodeTapped(hit.band)
+                        if (hit != null) onNodeTapped(hit.band)
                         else onSelectionCleared()
                     }
                 },
         ) {
             // Read the tick + focus here (draw phase), not in composition.
             val spectrumFrame = spectrumTick.intValue
-            // A silent selected bank (High with 3-way off) has no curve, filters or nodes to focus,
-            // so the full curve keeps focus instead of dimming to a near-blank graph.
-            val selectedSilent = activeBank == BmwPeqBank.HIGH && !model.curves.highBranchActive
-            val bandFocus = if (selectedSilent) 0f else focus.value
+            val bandFocus = focus.value
             val left = plotPadLeft.toPx()
             val top = PlotPadTop.toPx()
             val right = size.width - plotPadRight.toPx()
@@ -443,7 +429,6 @@ fun PeqGraph(
                 density = density,
                 systemValues = systemValues,
                 peqState = peqState,
-                activeBank = activeBank,
                 selectedId = selectedBandId,
                 channelDisplay = channelDisplay,
                 showIndividualFilters = showIndividualFilters,
@@ -605,8 +590,6 @@ private fun staticKeyOf(ctx: PeqDrawContext, w: Int, h: Int): Int {
     // each frame from the same peqState, so this stays stable between commits and flips on any
     // commit (applyCandidate always deep-copies).
     k = 31 * k + ctx.fullBands.hashCode()
-    k = 31 * k + 31 * ctx.lowBands.hashCode()
-    k = 31 * k + 961 * ctx.midBands.hashCode()
     k = 31 * k + ctx.mode.ordinal
     k = 31 * k + ctx.channelDisplay.ordinal
     k = 31 * k + ctx.legendControlsInsetDp.hashCode()
@@ -615,7 +598,6 @@ private fun staticKeyOf(ctx: PeqDrawContext, w: Int, h: Int): Int {
     k = 31 * k + (ctx.selectedId?.hashCode() ?: 0)
     k = 31 * k + (ctx.calloutBandId?.hashCode() ?: 0)
     k = 31 * k + (ctx.highlightId?.hashCode() ?: 0)
-    k = 31 * k + ctx.activeBank.ordinal
     k = 31 * k + ctx.geometry.maxGain.hashCode()
     k = 31 * k + ctx.geometry.minGain.hashCode()
     k = 31 * k + ctx.baselineKey
@@ -630,12 +612,9 @@ private fun renderStaticLayers(bg: Canvas, fg: Canvas, ctx: PeqDrawContext) {
     when (ctx.mode) {
         PeqGraphMode.MAGNITUDE -> {
             drawGrid(bg, g, ctx.paints, ctx.density, gainGridLines(g), { g.yForGain(it) }, ctx.glass.octaveGridPaint)
-            drawMonoBassShading(bg, g, ctx.paints, ctx.systemValues, ctx.density)
 
-            // Back to front: band areas (context), the focused bank's filter shapes, its nodes,
-            // then the tuned curve (the full result, or a focused band on its own) over them: the
+            // Back to front: the filter shapes, their nodes, then the tuned curve over them: the
             // nodes stay on their filters, and never hide the line being tuned.
-            drawBandAreas(fg, ctx)
             if (ctx.showIndividualFilters) drawFocusedFilterShapes(fg, ctx)
             if (ctx.houseShown) drawHouseCurve(fg, ctx)
             val nodes = nodeFootprint.apply { rewind() }
@@ -645,14 +624,12 @@ private fun renderStaticLayers(bg: Canvas, fg: Canvas, ctx: PeqDrawContext) {
         }
         PeqGraphMode.PHASE -> {
             drawGrid(bg, g, ctx.paints, ctx.density, PhaseGridLines, { g.yForPhaseDeg(it) }, ctx.glass.octaveGridPaint)
-            drawCrossoverShading(bg, g, ctx.paints, ctx.systemValues, ctx.maxFrequency)
-            drawMonoBassShading(bg, g, ctx.paints, ctx.systemValues, ctx.density)
             drawPhaseCurves(fg, ctx)
         }
     }
     val houseItem = ctx.house?.takeIf { ctx.mode == PeqGraphMode.MAGNITUDE }
     drawLegend(
-        fg, g, ctx.paints, ctx.density, ctx.mode, isolatedBank = isolatedBank(ctx)?.takeIf { ctx.focus >= 0.5f },
+        fg, g, ctx.paints, ctx.density, ctx.mode,
         house = houseItem, houseShown = ctx.houseShown, houseHit = ctx.model.houseLegendHit, housePaint = ctx.glass.houseCurvePaint, controlsInsetDp = ctx.legendControlsInsetDp,
     )
     drawVignette(fg, ctx)
@@ -712,59 +689,12 @@ private fun drawGrid(
     labelPaint.textSize = baseTextSize
 }
 
-private fun drawCrossoverShading(
-    nc: Canvas,
-    g: PeqPlotGeometry,
-    p: PeqSurfacePaints,
-    values: FloatArray,
-    maxFrequency: Double,
-) {
-    if (values.size != BmwSignalChain.VALUE_COUNT) return
-    // No band split running (the crossover bypass, or measurement neutral): nothing to shade.
-    if (MeasurementNeutral.crossoverBypassed(values)) return
-    val lowFreq = values[
-        NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ),
-    ].toDouble().coerceIn(20.0, maxFrequency)
-    val midFreq = values[
-        NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ),
-    ].toDouble().coerceIn(20.0, maxFrequency)
-    if (midFreq <= lowFreq) return
-    nc.drawRect(
-        g.xForFrequency(lowFreq).coerceIn(g.left, g.right),
-        g.top,
-        g.xForFrequency(midFreq).coerceIn(g.left, g.right),
-        g.bottom,
-        p.crossoverShadePaint,
-    )
-}
-
-/** Shades the plot from its left edge up to Mono Bass's split, labelled, while it's on. */
-private fun drawMonoBassShading(
-    nc: Canvas,
-    g: PeqPlotGeometry,
-    p: PeqSurfacePaints,
-    values: FloatArray,
-    density: Float,
-) {
-    if (values.size != BmwSignalChain.VALUE_COUNT) return
-    val splitHz = NativeBmwDspValues.monoBassSplitHz(values)
-    if (splitHz <= 0.0) return
-    val right = g.xForFrequency(splitHz).coerceIn(g.left, g.right)
-    if (right <= g.left) return
-    nc.drawRect(g.left, g.top, right, g.bottom, p.monoBassShadePaint)
-    val label = "MONO"
-    if (p.monoBassLabelPaint.measureText(label) <= right - g.left - 8f * density) {
-        nc.drawText(label, g.left + 4f * density, g.bottom - 6f * density, p.monoBassLabelPaint)
-    }
-}
-
 private fun drawLegend(
     nc: Canvas,
     g: PeqPlotGeometry,
     p: PeqSurfacePaints,
     density: Float,
     mode: PeqGraphMode,
-    isolatedBank: BmwPeqBank? = null,
     house: HouseOverlay? = null,
     houseShown: Boolean = true,
     houseHit: RectF? = null,
@@ -779,36 +709,27 @@ private fun drawLegend(
         PeqGraphMode.PHASE -> {
             nc.save()
             nc.clipRect(g.left, 0f, legendRight, g.top)
-            nc.drawText("LOW", g.left, baseline, tinted(p.bankColorLow))
-            nc.drawText("MID", g.left + 48f * density, baseline, tinted(p.bankColorMid))
-            nc.drawText("HIGH", g.left + 92f * density, baseline, tinted(p.bankColorHigh))
             nc.drawText(
                 "FINAL SUM PHASE (L purple / R green) · compressor not shown (nonlinear)",
-                g.left + 146f * density, baseline, p.unifiedLegendPaint,
+                g.left, baseline, p.unifiedLegendPaint,
             )
             nc.restore()
         }
         PeqGraphMode.MAGNITUDE -> {
-            // Left: the bank colour key. Right: what the L purple / R green lines show (SUM, or the band).
+            // Left: the Pre EQ key. Right: what the L purple / R green lines show (the sum).
             var x = g.left
-            for ((label, color) in listOf(
-                "PRE EQ" to p.bankColorFull, "LOW" to p.bankColorLow,
-                "MID" to p.bankColorMid, "HIGH" to p.bankColorHigh,
-            )) {
-                val paint = tinted(color)
-                if (x + paint.measureText(label) > legendRight) break
-                nc.drawText(label, x, baseline, paint)
-                x += paint.measureText(label) + 14f * density
+            run {
+                val paint = tinted(p.bankColorFull)
+                val label = "PRE EQ"
+                if (x + paint.measureText(label) <= legendRight) {
+                    nc.drawText(label, x, baseline, paint)
+                    x += paint.measureText(label) + 14f * density
+                }
             }
-            // A compact graph keeps the bank key that fits; the channel buttons provide the rest.
+            // A compact graph keeps the key that fits; the channel buttons provide the rest.
             if (legendRight - x < 150f * density) return
-            val focusLabel = when (isolatedBank) {
-                BmwPeqBank.LOW -> "LOW"
-                BmwPeqBank.MID -> "MID"
-                BmwPeqBank.HIGH -> "HIGH"
-                else -> "SUM"
-            }
-            val focusColor = isolatedBank?.let { bankColor(p, it) } ?: SumCurveColor
+            val focusLabel = "SUM"
+            val focusColor = SumCurveColor
             val sample = 20f * density
             val gap = 6f * density
             val labelPaint = tinted(focusColor)
@@ -861,13 +782,6 @@ private fun drawLegend(
     }
 }
 
-private fun bankColor(p: PeqSurfacePaints, bank: BmwPeqBank): Int = when (bank) {
-    BmwPeqBank.FULL -> p.bankColorFull
-    BmwPeqBank.LOW -> p.bankColorLow
-    BmwPeqBank.MID -> p.bankColorMid
-    BmwPeqBank.HIGH -> p.bankColorHigh
-}
-
 // --- curve helpers -------------------------------------------------------------------------------
 
 /** One channel's curve. */
@@ -894,23 +808,6 @@ private fun drawPhaseCurves(nc: Canvas, ctx: PeqDrawContext) {
     // Each band per channel, never an L/R average: phase wraps at +-180, so the mean of +179 and
     // -179 reads 0, and where the two sides genuinely differ (their own delays or polarity) an
     // average is a curve neither channel has. L solid, R dashed, as everywhere else.
-    // Only the selected bank's band lines: all three per channel on top of the sums was eight
-    // lines through the bass, too many to read. PRE EQ shows the sums alone.
-    val p = ctx.paints
-    val branches = when (ctx.activeBank) {
-        BmwPeqBank.LOW -> listOf(Triple(ctx.curves.lowBranchPhase, p.lowBranchPaint, p.lowBranchPaintDashed))
-        BmwPeqBank.MID -> listOf(Triple(ctx.curves.midBranchPhase, p.midBranchPaint, p.midBranchPaintDashed))
-        BmwPeqBank.HIGH -> if (ctx.curves.highBranchActive) {
-            listOf(Triple(ctx.curves.highBranchPhase, p.highBranchPaint, p.highBranchPaintDashed))
-        } else {
-            emptyList()
-        }
-        BmwPeqBank.FULL -> emptyList()
-    }
-    for ((phase, left, right) in branches) {
-        if (ctx.channelDisplay != PeqChannelDisplay.RIGHT) drawCurveForChannel(nc, ctx, phase[BmwOutputChannel.LEFT.ordinal], left, toY)
-        if (ctx.channelDisplay != PeqChannelDisplay.LEFT) drawCurveForChannel(nc, ctx, phase[BmwOutputChannel.RIGHT.ordinal], right, toY)
-    }
     if (ctx.channelDisplay != PeqChannelDisplay.RIGHT) {
         drawCurveForChannel(nc, ctx, ctx.curves.sumPhase[BmwOutputChannel.LEFT.ordinal], ctx.paints.sumPaintSolid, toY)
     }
@@ -979,20 +876,9 @@ private fun drawHouseCurve(nc: Canvas, ctx: PeqDrawContext) {
     nc.drawPath(path, ctx.glass.houseCurvePaint)
 }
 
-/**
- * The tuned curve, L neon purple and R neon green. With Pre EQ selected (or once the graph has gone
- * idle) it's the full result. With Low, Mid or High in focus it's that band on its own: its branch
- * through the crossover with its EQ, so moving a filter shows straight away what it does to the
- * band. The two crossfade with focus; the full result is never left faint behind the band.
- */
+/** The tuned curve, the full result: L neon purple and R neon green. */
 private fun drawSumCurve(nc: Canvas, ctx: PeqDrawContext, nodes: Path) {
-    val band = isolatedBank(ctx)
-    if (band == null) {
-        drawCurvePair(nc, ctx, ctx.curves.sumDb, 1f, nodes)
-    } else {
-        drawCurvePair(nc, ctx, ctx.curves.sumDb, 1f - ctx.focus, nodes)
-        drawCurvePair(nc, ctx, bankCurves(ctx.curves, band), ctx.focus, nodes)
-    }
+    drawCurvePair(nc, ctx, ctx.curves.sumDb, 1f, nodes)
 }
 
 /**
@@ -1036,22 +922,6 @@ private val tuneCasingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = AndroidColor.BLACK
 }
 
-/** The band (Low, Mid or High) shown on its own while it has focus; null for Pre EQ or a silent High. */
-private fun isolatedBank(ctx: PeqDrawContext): BmwPeqBank? =
-    ctx.activeBank.takeIf { it != BmwPeqBank.FULL && ctx.focus > 0f && bankAudible(ctx, it) }
-
-/** The curve a selected bank's nodes sit on: its own band curve for Low/Mid/High, else the full result. */
-private fun nodeCurves(curves: BmwResponseCurves, bank: BmwPeqBank): Array<DoubleArray> =
-    if (bank == BmwPeqBank.FULL) curves.sumDb else bankCurves(curves, bank)
-
-/** A bank's own modelled curve: Pre EQ's pre-split response, or a band's branch. */
-private fun bankCurves(curves: BmwResponseCurves, bank: BmwPeqBank): Array<DoubleArray> = when (bank) {
-    BmwPeqBank.FULL -> curves.preSplitDb
-    BmwPeqBank.LOW -> curves.lowBranchDb
-    BmwPeqBank.MID -> curves.midBranchDb
-    BmwPeqBank.HIGH -> curves.highBranchDb
-}
-
 /** [values] (evenly spaced across the plot's log-frequency axis) read at [frequency]. */
 private fun curveDbAt(values: DoubleArray, frequency: Double, maxFrequency: Double): Double {
     if (values.isEmpty()) return 0.0
@@ -1060,50 +930,6 @@ private fun curveDbAt(values: DoubleArray, frequency: Double, maxFrequency: Doub
     val i = floor(position).toInt().coerceIn(0, values.size - 2)
     val t = (position - i).coerceIn(0f, 1f)
     return values[i] + (values[i + 1] - values[i]) * t
-}
-
-/** Whether [bank] makes any sound (High only with the Crossovers page's 3-way switch on). */
-private fun bankAudible(ctx: PeqDrawContext, bank: BmwPeqBank): Boolean =
-    bank != BmwPeqBank.HIGH || ctx.curves.highBranchActive
-
-/**
- * The crossover bands as tinted areas under their own branch curves (Low / Mid / High, High only
- * with 3-way on): the context behind whatever has focus, always drawn. While a band has focus the
- * other bands recede and the focused one keeps its wash without the outline (its bright curve is
- * the outline).
- */
-private fun drawBandAreas(nc: Canvas, ctx: PeqDrawContext) {
-    val g = ctx.geometry
-    val p = ctx.paints
-    val areaPaint = ctx.glass.bandAreaPaint
-    val edgePaint = ctx.glass.bandAreaEdgePaint
-    val path = ctx.model.scratchPath
-    for (bank in listOf(BmwPeqBank.LOW, BmwPeqBank.MID, BmwPeqBank.HIGH)) {
-        if (!bankAudible(ctx, bank)) continue
-        val values = bankCurves(ctx.curves, bank)[primaryChannel(ctx)]
-        if (values.isEmpty()) continue
-        val color = bankColor(p, bank)
-        val focused = bank == ctx.activeBank
-        val recede = if (focused) 1f else 1f - 0.7f * ctx.focus
-        val washAlpha = if (focused) 0.16f - 0.04f * ctx.focus else 0.16f * recede
-        val edgeAlpha = if (focused) 0.35f * (1f - ctx.focus) else 0.35f * recede
-        curvePath(g, values, path)
-        path.lineTo(g.right, g.bottom)
-        path.lineTo(g.left, g.bottom)
-        path.close()
-        areaPaint.shader = LinearGradient(
-            0f, g.top, 0f, g.bottom,
-            ColorUtils.setAlphaComponent(color, (washAlpha * 255f).roundToInt().coerceIn(0, 255)),
-            ColorUtils.setAlphaComponent(color, 0),
-            Shader.TileMode.CLAMP,
-        )
-        nc.drawPath(path, areaPaint)
-        if (edgeAlpha > 0f) {
-            edgePaint.color = color
-            edgePaint.alpha = (edgeAlpha * 255f).roundToInt().coerceIn(0, 255)
-            nc.drawPath(curvePath(g, values, path), edgePaint)
-        }
-    }
 }
 
 /** A subtle corner vignette so the plot ground doesn't read as flat. */
@@ -1171,8 +997,8 @@ private fun nodeDb(
  * focus, so idle shows no stacked shapes at all.
  */
 private fun drawFocusedFilterShapes(nc: Canvas, ctx: PeqDrawContext) {
-    if (ctx.focus <= 0f || !bankAudible(ctx, ctx.activeBank)) return
-    val bands = ctx.bandsOf(ctx.activeBank)
+    if (ctx.focus <= 0f) return
+    val bands = ctx.fullBands
     if (bands.isEmpty()) return
     val g = ctx.geometry
     val m = ctx.model
@@ -1181,7 +1007,7 @@ private fun drawFocusedFilterShapes(nc: Canvas, ctx: PeqDrawContext) {
     val shape = Path()
     val outline = Path()
     val zeroY = g.yForGain(0.0)
-    val offset = ctx.bankNumberOffset(ctx.activeBank)
+    val offset = 0
     // Keep a pass filter's plunge to -inf (or a cut deeper than the window) a sane path.
     val floorDb = g.minGain - 6.0
     val ceilDb = g.maxGain + 6.0
@@ -1317,16 +1143,16 @@ private fun scaleAlpha(base: Int, factor: Float) = (base * factor).roundToInt().
  * where the tune drawn over them gets its casing.
  */
 private fun drawFocusedNodes(nc: Canvas, ctx: PeqDrawContext, footprint: Path) {
-    if (ctx.focus <= 0f || !bankAudible(ctx, ctx.activeBank)) return
-    val bands = ctx.bandsOf(ctx.activeBank)
+    if (ctx.focus <= 0f) return
+    val bands = ctx.fullBands
     if (bands.isEmpty()) return
     val g = ctx.geometry
     val p = ctx.paints
     val gl = ctx.glass
     val d = ctx.density
     // Without the individual filter shapes, a node sits on the curve shown at its frequency.
-    val perChannel = nodeCurves(ctx.curves, ctx.activeBank)
-    val numberOffset = ctx.bankNumberOffset(ctx.activeBank)
+    val perChannel = ctx.curves.sumDb
+    val numberOffset = 0
     val dotAlpha = ctx.focus.coerceIn(0f, 1f)
     fun withAlpha(a: Int) = scaleAlpha(a, dotAlpha)
     bands.forEachIndexed { index, band ->
@@ -1535,25 +1361,22 @@ private fun drawMeterBar(
 
 // --- node hit-testing + detail callout + options menu ----------------------------------------
 
-/** A tapped node: its band, which bank, its global 1-based number, and where it sits in px. */
+/** A tapped node: its band, its 1-based number, and where it sits in px. */
 private class NodeHit(
     val band: ParametricEqBand,
-    val bank: BmwPeqBank,
     val number: Int,
     val anchor: Offset,
 )
 
 /**
- * Nearest of [bank]'s nodes within [NODE_TOUCH_RADIUS_DP] of [tap], at the same place
- * [drawFocusedNodes] draws them (see [nodeDb]). Only the focused bank's nodes are on
- * screen, so only they can be hit. Numbers are global 1-based (Pre EQ, then Low, Mid, High).
+ * Nearest Pre EQ node within [NODE_TOUCH_RADIUS_DP] of [tap], at the same place [drawFocusedNodes]
+ * draws them (see [nodeDb]). Numbers are 1-based.
  */
-private fun hitTestFocusedBank(
+private fun hitTestNodes(
     tap: Offset,
     geometry: PeqPlotGeometry,
     curves: BmwResponseCurves,
     peqState: BmwPeqState,
-    bank: BmwPeqBank,
     channelDisplay: PeqChannelDisplay,
     maxFrequency: Double,
     density: Float,
@@ -1561,20 +1384,10 @@ private fun hitTestFocusedBank(
     showIndividualFilters: Boolean,
     sampleRate: Double,
 ): NodeHit? {
-    val full = peqState.fullRangeBands.toList()
-    val low = peqState.lowBandBands.toList()
-    val mid = peqState.midBandBands.toList()
-    val high = peqState.highBandBands.toList()
-    val (bands, numberOffset) = when (bank) {
-        BmwPeqBank.FULL -> full to 0
-        BmwPeqBank.LOW -> low to full.size
-        BmwPeqBank.MID -> mid to full.size + low.size
-        BmwPeqBank.HIGH -> high to full.size + low.size + mid.size
-    }
-    // Mirrors drawFocusedNodes: a silent High band (3-way off) draws no nodes, so none can be hit.
-    if (bank == BmwPeqBank.HIGH && !curves.highBranchActive) return null
+    val bands = peqState.fullRangeBands.toList()
+    val numberOffset = 0
     // Mirrors drawFocusedNodes: on the curve shown unless on their own filter shapes.
-    val perChannel = nodeCurves(curves, bank)
+    val perChannel = curves.sumDb
     val radius = NODE_TOUCH_RADIUS_DP * density
     var best: NodeHit? = null
     var bestDistance = Float.MAX_VALUE
@@ -1587,17 +1400,10 @@ private fun hitTestFocusedBank(
         val distance = hypot(tap.x - x, tap.y - y)
         if (distance <= radius && distance < bestDistance) {
             bestDistance = distance
-            best = NodeHit(band, bank, numberOffset + index + 1, Offset(x, y))
+            best = NodeHit(band, numberOffset + index + 1, Offset(x, y))
         }
     }
     return best
-}
-
-private fun bankLabel(bank: BmwPeqBank): String = when (bank) {
-    BmwPeqBank.FULL -> "Pre EQ"
-    BmwPeqBank.LOW -> "Low Band"
-    BmwPeqBank.MID -> "Mid Band"
-    BmwPeqBank.HIGH -> "High Band"
 }
 
 /** The tapped-node detail card — the [drawInfoCard] content, as a small Compose surface. */
@@ -1626,7 +1432,7 @@ private fun PeqNodeCallout(hit: NodeHit, accent: Color, modifier: Modifier = Mod
             color = Color(0xFFE8EAF0),
             fontSize = 14.sp,
         )
-        Text("${bankLabel(hit.bank)} band", color = Color(0xFF9AA0AA), fontSize = 14.sp)
+        Text("Pre EQ band", color = Color(0xFF9AA0AA), fontSize = 14.sp)
     }
 }
 
@@ -1714,7 +1520,6 @@ private class PeqDrawContext(
     val density: Float,
     val systemValues: FloatArray,
     peqState: BmwPeqState,
-    val activeBank: BmwPeqBank,
     val selectedId: UUID?,
     val channelDisplay: PeqChannelDisplay,
     val showIndividualFilters: Boolean,
@@ -1724,7 +1529,7 @@ private class PeqDrawContext(
     val showTiltHandles: Boolean = false,
     val showGainMeters: Boolean = false,
     val legendControlsInsetDp: Float = 0f,
-    /** 1 = [activeBank] in focus (its curve, filter shapes, nodes); 0 = the full curve. */
+    /** 1 = the filter shapes and nodes showing; 0 = faded (idle). */
     val focus: Float = 1f,
     val calloutBandId: UUID? = null,
     val highlightId: UUID? = null,
@@ -1740,24 +1545,6 @@ private class PeqDrawContext(
     val curves: BmwResponseCurves get() = model.curves
 
     val fullBands: List<ParametricEqBand> = peqState.fullRangeBands.toList()
-    val lowBands: List<ParametricEqBand> = peqState.lowBandBands.toList()
-    val midBands: List<ParametricEqBand> = peqState.midBandBands.toList()
-    val highBands: List<ParametricEqBand> = peqState.highBandBands.toList()
-
-    /** Global 1-based filter numbering: Full, then Low, then Mid, then High. */
-    fun bankNumberOffset(bank: BmwPeqBank): Int = when (bank) {
-        BmwPeqBank.FULL -> 0
-        BmwPeqBank.LOW -> fullBands.size
-        BmwPeqBank.MID -> fullBands.size + lowBands.size
-        BmwPeqBank.HIGH -> fullBands.size + lowBands.size + midBands.size
-    }
-
-    fun bandsOf(bank: BmwPeqBank): List<ParametricEqBand> = when (bank) {
-        BmwPeqBank.FULL -> fullBands
-        BmwPeqBank.LOW -> lowBands
-        BmwPeqBank.MID -> midBands
-        BmwPeqBank.HIGH -> highBands
-    }
 }
 
 /** The house curve as drawn: [db] on the curves' grid with [offsetDb] applied (NaN = no data). */
@@ -1957,10 +1744,7 @@ private fun themeColor(context: Context, attribute: Int): Int {
 @Composable
 private fun PeqGraphFramePreview() {
     val values = remember {
-        FloatArray(BmwSignalChain.VALUE_COUNT).apply {
-            this[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 120f
-            this[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 640f
-        }
+        FloatArray(BmwSignalChain.VALUE_COUNT)
     }
     BmwDspTheme {
         Box(Modifier.fillMaxSize()) {

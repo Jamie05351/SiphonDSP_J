@@ -7,7 +7,6 @@ import app.siphondsp.model.ParametricEqBandList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AutoHeadroomTest {
@@ -17,7 +16,7 @@ class AutoHeadroomTest {
     private fun bands(vararg band: ParametricEqBand) = ParametricEqBandList().apply { band.forEach(::add) }
 
     private fun peq(preampDb: Float = 0f, full: ParametricEqBandList = bands()) =
-        BmwPeqState(true, preampDb, full, bands(), bands(), bands())
+        BmwPeqState(true, preampDb, full)
 
     private fun values(edit: (FloatArray) -> Unit = {}) = NativeBmwDspValues.DEFAULTS.copyOf().also(edit)
 
@@ -54,31 +53,21 @@ class AutoHeadroomTest {
     fun aNarrowPreEqPeakIsFoundBetweenGridPoints() {
         // +12 dB at the PEQ's highest Q, off any round frequency: the grid must not step over it.
         val sharp = bands(ParametricEqBand(1234.5, 12.0, 30.0))
-        val h = headroom(values { it[NativeBmwDspValues.INDEX_MEASUREMENT_MUTE] = 0f }, peq(full = sharp))
+        val h = headroom(values(), peq(full = sharp))
         val ideal = -(12.0 + AutoHeadroom.MARGIN_DB).toFloat()
         assertEquals("headroom vs ideal", ideal, h, 0.02f)
     }
 
     @Test
-    fun aMutedBandsGainDoesNotCount() {
-        // Measurement mute 1 keeps Mid only, so Low is silent: boosting it changes nothing.
-        val midOnly = values { it[NativeBmwDspValues.INDEX_MEASUREMENT_MUTE] = 1f }
-        val midOnlyLoudLow = values {
-            it[NativeBmwDspValues.INDEX_MEASUREMENT_MUTE] = 1f
-            it[NativeBmwDspValues.INDEX_LOW_GAIN_L] = 12f
-            it[NativeBmwDspValues.INDEX_LOW_GAIN_R] = 12f
+    fun laterGainsAreLeftToTheGainBudget() {
+        // Headroom guards the Pre EQ; post gain and tilt come after it and are budgeted separately.
+        val later = values {
+            it[NativeBmwDspValues.INDEX_POST_GAIN_L] = 6f
+            it[NativeBmwDspValues.INDEX_POST_GAIN_R] = 6f
+            it[NativeBmwDspValues.INDEX_TILT_ENABLED] = 1f
+            it[NativeBmwDspValues.INDEX_TILT_AMOUNT] = 4f
         }
-        assertEquals(headroom(midOnly), headroom(midOnlyLoudLow), 0f)
-    }
-
-    @Test
-    fun anAudibleBandsGainCounts() {
-        val quiet = headroom()
-        val loudLow = headroom(values {
-            it[NativeBmwDspValues.INDEX_LOW_GAIN_L] = 12f
-            it[NativeBmwDspValues.INDEX_LOW_GAIN_R] = 12f
-        })
-        assertTrue("loud Low $loudLow vs $quiet", loudLow < quiet - 3f)
+        assertEquals(headroom(), headroom(later), 0f)
     }
 
     @Test

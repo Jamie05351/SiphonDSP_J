@@ -21,13 +21,11 @@ import java.util.UUID
 
 class BmwPeqStateTest {
     @Test
-    fun rejectsDuplicateUuidsAcrossScopes() {
+    fun rejectsDuplicateUuids() {
         val id = UUID.randomUUID()
         val state = BmwPeqState.empty().copy(
             fullRangeBands = ParametricEqBandList().apply {
                 add(ParametricEqBand(1000.0, 0.0, 1.0, uuid = id))
-            },
-            lowBandBands = ParametricEqBandList().apply {
                 add(ParametricEqBand(80.0, 0.0, 1.0, uuid = id))
             },
         )
@@ -36,21 +34,20 @@ class BmwPeqStateTest {
     }
 
     @Test
-    fun emptyBanksAreValidAndIndependent() {
+    fun emptyBankIsValidAndEachEmptyStateHasItsOwn() {
         val state = BmwPeqState.empty()
         assertNull(state.validate(48_000f))
-        assertNotSame(state.fullRangeBands, state.lowBandBands)
-        assertNotSame(state.lowBandBands, state.midBandBands)
+        assertNotSame(state.fullRangeBands, BmwPeqState.empty().fullRangeBands)
     }
 
     @Test
     fun deepCopyDoesNotMutateAuthoritativeBank() {
         val original = BmwPeqState.empty()
         val candidate = original.deepCopy()
-        candidate.lowBandBands += ParametricEqBand(80.0, -12.0, 1.0)
+        candidate.fullRangeBands += ParametricEqBand(80.0, -12.0, 1.0)
 
-        assertTrue(original.lowBandBands.isEmpty())
-        assertEquals(1, candidate.lowBandBands.size)
+        assertTrue(original.fullRangeBands.isEmpty())
+        assertEquals(1, candidate.fullRangeBands.size)
     }
 
     @Test
@@ -72,7 +69,7 @@ class BmwPeqStateTest {
             it.fullRangeBands += ParametricEqBand(24_000.0, 0.0, 1.0)
         }
         val gain = BmwPeqState.empty().deepCopy().also {
-            it.midBandBands += ParametricEqBand(1_000.0, 31.0, 1.0)
+            it.fullRangeBands += ParametricEqBand(1_000.0, 31.0, 1.0)
         }
 
         assertTrue(nyquist.validate(48_000f)?.contains("Nyquist") == true)
@@ -148,10 +145,10 @@ class BmwPeqStateTest {
         val newOwner = Any()
         val fallback = BmwPeqState.empty()
         BmwPeqState.publishActiveSession(context, oldOwner, fallback)
-        fallback.lowBandBands += ParametricEqBand(80.0, -6.0, 1.0)
-        assertTrue(BmwPeqState.load(context).lowBandBands.isEmpty())
-        BmwPeqState.load(context).midBandBands += ParametricEqBand(1000.0, -3.0, 1.0)
-        assertTrue(BmwPeqState.load(context).midBandBands.isEmpty())
+        fallback.fullRangeBands += ParametricEqBand(80.0, -6.0, 1.0)
+        assertTrue(BmwPeqState.load(context).fullRangeBands.isEmpty())
+        BmwPeqState.load(context).fullRangeBands += ParametricEqBand(1000.0, -3.0, 1.0)
+        assertTrue(BmwPeqState.load(context).fullRangeBands.isEmpty())
 
         val applied = BmwPeqState.empty().copy(enabled = true, preampDb = -4f)
         BmwPeqState.publishActiveSession(context, newOwner, applied)
@@ -182,8 +179,6 @@ class BmwPeqStateTest {
         // it's always live, regardless of what's actually persisted. See BmwPeqState.load().
         assertTrue(restored.enabled)
         assertTrue(restored.fullRangeBands.isEmpty())
-        assertTrue(restored.lowBandBands.isEmpty())
-        assertTrue(restored.midBandBands.isEmpty())
     }
 
     @Test
@@ -237,8 +232,6 @@ class BmwPeqStateTest {
 
         assertTrue(restored.enabled)
         assertEquals(1, restored.fullRangeBands.size)
-        assertTrue(restored.lowBandBands.isEmpty())
-        assertTrue(restored.midBandBands.isEmpty())
 
         // Constants.PREF_PEQ is the live store for the separate, non-BMW Parametric EQ
         // feature. Migrating into BMW PEQ must
@@ -255,9 +248,6 @@ class BmwPeqStateTest {
             fullRangeBands = ParametricEqBandList().apply {
                 add(ParametricEqBand(1000.0, 1.5, 0.8, ParametricEqFilterType.PEAKING, ParametricEqChannel.LEFT_RIGHT))
             },
-            lowBandBands = ParametricEqBandList(),
-            midBandBands = ParametricEqBandList(),
-            highBandBands = ParametricEqBandList(),
         )
         assertTrue(state.persist(context))
 

@@ -13,8 +13,8 @@ class MeasurementNeutralTest {
 
     private fun tuned() = NativeBmwDspValues.DEFAULTS.copyOf().also {
         it[NativeBmwDspValues.INDEX_TILT_ENABLED] = 1f
-        it[NativeBmwDspValues.INDEX_LOW_GAIN_L] = -3f
-        it[NativeBmwDspValues.INDEX_MID_DELAY_R] = 1f
+        it[NativeBmwDspValues.INDEX_POST_GAIN_L] = -3f
+        it[NativeBmwDspValues.INDEX_VIRTUAL_ENABLED] = 1f
         it[NativeBmwDspValues.INDEX_MBC_ENABLED] = 1f
         it[NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED] = 1f
         it[NativeBmwDspValues.INDEX_HEADROOM] = -6f
@@ -32,17 +32,15 @@ class MeasurementNeutralTest {
     fun onBypassesEveryNeutralStageButNeverTheVolume() {
         val values = tuned().also { it[NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL] = 1f }
         val e = MeasurementNeutral.effective(values)
-        assertEquals(1f, e[NativeBmwDspValues.INDEX_CROSSOVER_BYPASS], 0f)
         assertEquals(0f, e[NativeBmwDspValues.INDEX_TILT_ENABLED], 0f)
-        assertEquals(0f, e[NativeBmwDspValues.INDEX_LOW_GAIN_L], 0f)
-        assertEquals(0f, e[NativeBmwDspValues.INDEX_MID_DELAY_R], 0f)
+        assertEquals(0f, e[NativeBmwDspValues.INDEX_POST_GAIN_L], 0f)
+        assertEquals(0f, e[NativeBmwDspValues.INDEX_VIRTUAL_ENABLED], 0f)
         assertEquals(0f, e[NativeBmwDspValues.INDEX_MBC_ENABLED], 0f)
         assertEquals(0f, e[NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED], 0f)
         assertEquals(0f, e[NativeBmwDspValues.INDEX_HEADROOM], 0f)
         assertEquals(-20f, e[NativeBmwDspValues.INDEX_MASTER_VOLUME_DB], 0f)
         assertFalse(MeasurementNeutral.runs(values, DspStage.PRE_EQ))
         assertFalse(MeasurementNeutral.runs(values, DspStage.DC_BLOCKER))
-        assertTrue(MeasurementNeutral.crossoverBypassed(values))
         // The saved settings themselves are untouched.
         assertEquals(1f, values[NativeBmwDspValues.INDEX_TILT_ENABLED], 0f)
     }
@@ -51,14 +49,14 @@ class MeasurementNeutralTest {
     fun anAllowedStageKeepsItsOwnSettings() {
         val values = tuned().also { it[NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL] = 1f }
         for ((i, v) in MeasurementNeutral.allowUpdate(values, DspStage.TILT, true)) values[i] = v
-        for ((i, v) in MeasurementNeutral.allowUpdate(values, DspStage.BAND_GAIN, true)) values[i] = v
+        for ((i, v) in MeasurementNeutral.allowUpdate(values, DspStage.POST_GAIN, true)) values[i] = v
         val e = MeasurementNeutral.effective(values)
         assertEquals(1f, e[NativeBmwDspValues.INDEX_TILT_ENABLED], 0f)
-        assertEquals(-3f, e[NativeBmwDspValues.INDEX_LOW_GAIN_L], 0f)
+        assertEquals(-3f, e[NativeBmwDspValues.INDEX_POST_GAIN_L], 0f)
         assertEquals(0f, e[NativeBmwDspValues.INDEX_MBC_ENABLED], 0f)
         for ((i, v) in MeasurementNeutral.allowUpdate(values, DspStage.TILT, false)) values[i] = v
         assertFalse(MeasurementNeutral.isAllowed(values, DspStage.TILT))
-        assertTrue(MeasurementNeutral.isAllowed(values, DspStage.BAND_GAIN))
+        assertTrue(MeasurementNeutral.isAllowed(values, DspStage.POST_GAIN))
         // Switching neutral off (or on again) starts from nothing allowed.
         assertEquals(0f, MeasurementNeutral.updates(false).getValue(NativeBmwDspValues.INDEX_NEUTRAL_ALLOW), 0f)
         assertEquals(1f, MeasurementNeutral.updates(true).getValue(NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL), 0f)
@@ -83,7 +81,6 @@ class MeasurementNeutralTest {
         assertEquals(setOf(DspStage.TILT, DspStage.MASTER_LIMITER), s.activeStages)
         assertTrue(s.measurementNeutral)
         assertEquals(setOf(DspStage.TILT), s.neutralAllowed)
-        assertEquals(0, s.crossoverWays)
         assertEquals(3, s.mbcBands)
         assertEquals(-20f, s.masterVolumeDb, 0f)
         assertEquals(7L, s.revision)

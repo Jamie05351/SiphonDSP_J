@@ -15,8 +15,9 @@ class HomeEngineStateTest {
 
     @Test
     fun allOffReadsAsOff() {
-        // Every stage off; the master volume is a level, not a stage, and reads as stored (0 dB).
-        assertEquals(HomeEngineState.OFF.copy(masterVolumeDb = 0f), HomeEngineState.from(values()))
+        // Every stage off; the master volume is a level, not a stage, and reads as stored (0 dB),
+        // and so does the output swap (0 = straight).
+        assertEquals(HomeEngineState.OFF.copy(masterVolumeDb = 0f, outputSwap = false), HomeEngineState.from(values()))
     }
 
     @Test
@@ -35,15 +36,15 @@ class HomeEngineStateTest {
     }
 
     @Test
-    fun allPassIsOnWithAnySectionOnAnyOutput() {
+    fun outputSwapAndVirtualCentreReadThrough() {
         val v = values()
-        assertFalse(HomeEngineState.from(v).allPassOn)
-        v[NativeBmwDspValues.highAllPassIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, 1, 0)] = 1f
-        v[NativeBmwDspValues.highAllPassIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, 0, 0)] = 1f
-        assertTrue(HomeEngineState.from(v).allPassOn)
-        assertEquals(1, HomeEngineState.from(v).allPassOutputs)
-        v[NativeBmwDspValues.highAllPassIndex(NativeBmwDspValues.OUTPUT_HIGH_RIGHT, 0, 0)] = 1f
-        assertEquals(2, HomeEngineState.from(v).allPassOutputs)
+        v[NativeBmwDspValues.INDEX_OUTPUT_SWAP] = 1f
+        v[NativeBmwDspValues.INDEX_VIRTUAL_ENABLED] = 1f
+        val state = HomeEngineState.from(v)
+        assertTrue(state.outputSwap)
+        assertTrue(state.centreOn)
+        v[NativeBmwDspValues.INDEX_OUTPUT_SWAP] = 0f
+        assertFalse(HomeEngineState.from(v).outputSwap)
     }
 
     @Test
@@ -81,6 +82,7 @@ class HomeEngineStateTest {
         // Settings say tilt on; the engine says it isn't running (e.g. measurement neutral).
         val v = values()
         v[NativeBmwDspValues.INDEX_TILT_ENABLED] = 1f
+        v[NativeBmwDspValues.INDEX_VIRTUAL_ENABLED] = 1f
         v[NativeBmwDspValues.INDEX_MASTER_VOLUME_DB] = -12f
         val status = EngineStatus.parse(
             floatArrayOf(1f, DspStage.MASTER_LIMITER.mask.toFloat(), 1f, 0f, 0f, 2f, -1.5f, 0f, 0f, -12f, 0f, 0f, 48000f, 1f),
@@ -89,7 +91,8 @@ class HomeEngineStateTest {
         assertTrue(state.known)
         assertNull(state.tiltDb)
         assertEquals(-1.5f, state.limiterDb!!, 0f)
-        assertEquals(0, state.crossoverWays)
+        // Not running, though the settings switch it on.
+        assertFalse(state.centreOn)
         assertTrue(state.neutral)
         assertEquals(-12f, state.masterVolumeDb, 0f)
     }

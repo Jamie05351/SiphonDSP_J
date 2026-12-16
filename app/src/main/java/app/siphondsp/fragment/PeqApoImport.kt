@@ -15,8 +15,8 @@ import timber.log.Timber
 
 /**
  * The REW/APO plain-text import/export flow, lifted verbatim out of [ParametricEqualizerFragment]:
- * read one or more picked files, route each by filename to a (bank, channel), preview the plan in
- * a dialog, and merge on confirm via [PeqBandEditor]; plus the single-bank text export.
+ * read one or more picked files, route each by filename to a Pre EQ channel, preview the plan in
+ * a dialog, and merge on confirm via [PeqBandEditor]; plus the text export.
  *
  * The two `registerForActivityResult` launchers stay on the fragment (they must be registered
  * before it is created); their callbacks now just forward the Uri(s) here.
@@ -25,7 +25,6 @@ class PeqApoImport(private val host: Host) {
 
     interface Host {
         val context: Context
-        val activeScope: PeqScope
         val state: BmwPeqState
         fun applyCandidate(candidate: BmwPeqState, source: String): Boolean
     }
@@ -52,16 +51,16 @@ class PeqApoImport(private val host: Host) {
         }
         if (parsed.isEmpty()) return
 
-        val routed = LinkedHashMap<Pair<PeqScope, ParametricEqChannel>, RoutedApoImport>()
+        val routed = LinkedHashMap<ParametricEqChannel, RoutedApoImport>()
         val unmatched = mutableListOf<String>()
         parsed.forEach { file ->
             val route = ApoImportRouter.routeApoFileName(file.name)
             if (route == null) {
                 unmatched += file.name
             } else {
-                // last file wins if two map to the same bank+channel
+                // last file wins if two map to the same channel
                 routed[route] = RoutedApoImport(
-                    file.name, route.first, route.second, file.bands,
+                    file.name, route, file.bands,
                     file.result.preampDb, file.result.skippedFilters, file.result.preampInFileDb,
                 )
             }
@@ -69,10 +68,10 @@ class PeqApoImport(private val host: Host) {
 
         if (routed.isEmpty()) {
             if (parsed.size == 1) {
-                promptSingleScopeImport(parsed[0].bands, parsed[0].result)
+                promptSingleImport(parsed[0].bands, parsed[0].result)
             } else {
                 host.context.toast(
-                    "No filenames recognised. Name them like input.txt / low_left.txt / mid_right.txt"
+                    "No filenames recognised. Name them like input.txt / input_left.txt / input_right.txt"
                 )
             }
             return
@@ -86,12 +85,12 @@ class PeqApoImport(private val host: Host) {
             }
         }
         val lines = routed.values.joinToString("\n") {
-            "${it.name} → ${it.scope.label}${channelSuffix(it.channel)}: ${it.bands.size}"
+            "${it.name} → Pre EQ${channelSuffix(it.channel)}: ${it.bands.size}"
         }
         val skippedNote = if (unmatched.isEmpty()) "" else
             "\n\nNot recognised, ignored: ${unmatched.joinToString(", ")}"
-        // Only the Input Correction file's preamp is used (PeqBandEditor.importRoutedApo).
-        val preampNote = routed.values.firstOrNull { it.scope == PeqScope.FULL }?.let {
+        // Only the first file's preamp is used (PeqBandEditor.importRoutedApo).
+        val preampNote = routed.values.firstOrNull()?.let {
             val summary = ApoImportRouter.preampSummary(it.preampDb, it.preampInFileDb)
             "\n\n" + if (summary != null) "$summary, applied on Replace, ignored on Append." else
                 "${ApoImportRouter.NO_PREAMP_ON_REPLACE}."
@@ -100,7 +99,7 @@ class PeqApoImport(private val host: Host) {
         AppDialogs.show(
             AppDialog.Message(
                 title = "Import REW filter set",
-                message = "$lines$skippedNote$preampNote\n\nReplace clears each affected bank first; Append adds to it.",
+                message = "$lines$skippedNote$preampNote\n\nReplace clears the Pre EQ first; Append adds to it.",
                 confirm = "Replace",
                 onConfirm = { applyApoImport(routed.values.toList(), append = false) },
                 neutral = "Append",
@@ -110,26 +109,25 @@ class PeqApoImport(private val host: Host) {
         )
     }
 
-    private fun promptSingleScopeImport(imported: ParametricEqBandList, result: ApoImportResult) {
+    private fun promptSingleImport(imported: ParametricEqBandList, result: ApoImportResult) {
         val detail = if (result.skippedFilters > 0) {
             "${result.skippedFilters} malformed or unsupported lines will be skipped."
         } else {
             "All ${imported.size} parsed filters are supported."
         }
-        // The preamp belongs to Pre EQ, so only a Full-bank import touches it.
-        val preampNote = if (host.activeScope != PeqScope.FULL) "" else {
+        val preampNote = run {
             val summary = ApoImportRouter.preampSummary(result.preampDb, result.preampInFileDb)
             "\n\n" + if (summary != null) "$summary, applied on Replace, ignored on Append." else
                 "${ApoImportRouter.NO_PREAMP_ON_REPLACE}."
         }
         AppDialogs.show(
             AppDialog.Message(
-                title = "Import into ${host.activeScope.label}",
+                title = "Import into Pre EQ",
                 message = "$detail Choose how to apply the previewed filters.$preampNote",
                 confirm = "Replace",
-                onConfirm = { applyScopeImport(imported, result.preampDb.toFloat(), append = false, result.skippedFilters) },
+                onConfirm = { applySingleImport(imported, result.preampDb.toFloat(), append = false, result.skippedFilters) },
                 neutral = "Append",
-                onNeutral = { applyScopeImport(imported, result.preampDb.toFloat(), append = true, result.skippedFilters) },
+                onNeutral = { applySingleImport(imported, result.preampDb.toFloat(), append = true, result.skippedFilters) },
                 dismiss = host.context.getString(android.R.string.cancel),
             ),
         )
@@ -142,28 +140,22 @@ class PeqApoImport(private val host: Host) {
                 if (host.applyCandidate(result.candidate, result.undoSource)) {
                     val total = routed.sumOf { it.bands.size }
                     val skipped = routed.sumOf { it.skipped }
-                    val bankCount = routed.map { it.scope }.distinct().size
-                    val base = "Imported $total filters into $bankCount bank(s)"
+                    val base = "Imported $total filters into the Pre EQ"
                     val withSkipped = if (skipped > 0) "$base ($skipped lines skipped)" else base
-                    host.context.toast(
-                        if (routed.any { it.scope == PeqScope.FULL }) withPreamp(withSkipped, result.candidate, append)
-                        else withSkipped
-                    )
+                    host.context.toast(withPreamp(withSkipped, result.candidate, append))
                 }
             else -> Unit
         }
     }
 
-    private fun applyScopeImport(
+    private fun applySingleImport(
         imported: ParametricEqBandList,
         importedPreamp: Float,
         append: Boolean,
         skippedFilters: Int,
     ) {
         when (
-            val result = PeqBandEditor.importIntoScope(
-                host.state, host.activeScope, imported, importedPreamp, append,
-            )
+            val result = PeqBandEditor.importIntoBank(host.state, imported, importedPreamp, append)
         ) {
             is PeqBandEditResult.Overflow -> host.context.toast(PeqBandEditor.overflowToast(result))
             is PeqBandEditResult.Changed ->
@@ -172,24 +164,20 @@ class PeqApoImport(private val host: Host) {
                     val withSkipped =
                         if (skippedFilters > 0) "$message ($skippedFilters malformed or unsupported lines skipped)"
                         else message
-                    host.context.toast(
-                        if (host.activeScope == PeqScope.FULL) withPreamp(withSkipped, result.candidate, append)
-                        else withSkipped
-                    )
+                    host.context.toast(withPreamp(withSkipped, result.candidate, append))
                 }
             else -> Unit
         }
     }
 
-    /** [message] plus the preamp now running, when a Full-bank Replace may have changed it. */
+    /** [message] plus the preamp now running, when a Replace may have changed it. */
     private fun withPreamp(message: String, applied: BmwPeqState, append: Boolean): String =
         if (append) message else "$message. Preamp now ${ApoImportRouter.formatDb(applied.preampDb.toDouble())}"
 
-    /** Body of the fragment's single-bank text-export launcher. */
+    /** Body of the fragment's text-export launcher. */
     fun exportTo(uri: Uri) {
         try {
-            val preamp = if (host.activeScope == PeqScope.FULL) host.state.preampDb.toDouble() else 0.0
-            val apoString = PeqBandEditor.bandsFor(host.state, host.activeScope).toApoString(preamp)
+            val apoString = PeqBandEditor.bandsFor(host.state).toApoString(host.state.preampDb.toDouble())
             host.context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(apoString) }
             host.context.toast(R.string.peq_export_success)
         } catch (error: Exception) {

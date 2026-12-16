@@ -47,14 +47,11 @@ std::array<float, kConfigSize> everythingOn() {
     for (int b = 0; b < sch::kMbcBandCount; ++b) {
         c[sch::kMbcBandsBase + b * sch::kMbcBandWidth + sch::kMbcBandEnabled] = 1.f;
     }
-    c[sch::kBusLimLowEnabled] = c[sch::kBusLimMidEnabled] = c[sch::kBusLimHighEnabled] = 1.f;
     c[sch::kMasterLimiterEnabled] = 1.f;
     c[sch::kTiltEnabled] = 1.f;
     c[sch::kVirtualEnabled] = 1.f;
-    c[sch::kMonoBassEnabled] = 1.f;
     c[sch::kDeepBassEnabled] = 1.f;
     c[sch::kMasterVolumeDb] = -20.f;
-    c[sch::kHighXoPass] = 0.f;
     c[sch::kConvolverEnabled] = 1.f;
     c[sch::kConvolverGain] = -3.f;
     return c;
@@ -97,7 +94,7 @@ int main() {
         return 2;
     }
     const double bands[10] = {80.0, 4.0, 1.0, 0.0, 0.0, 3000.0, -3.0, 2.0, 0.0, 1.0};
-    proc.configurePeq(true, -3.f, bands, 10, bands, 5, bands, 10, bands, 5);
+    proc.configurePeq(true, -3.f, bands, 10);
     waitBuffers(32);
 
     // Each measurement generator.

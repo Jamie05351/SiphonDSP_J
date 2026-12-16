@@ -12,47 +12,30 @@ class ApoImportRouterTest {
     private fun route(name: String) = ApoImportRouter.routeApoFileName(name)
 
     @Test
-    fun inputCorrectionKeywordsRouteToFullAsLeftRight() {
-        for (name in listOf("input.txt", "Correction.txt", "my full range.txt", "INPUT_left.txt")) {
-            assertEquals(
-                "routing $name",
-                PeqScope.FULL to ParametricEqChannel.LEFT_RIGHT,
-                route(name),
-            )
+    fun inputCorrectionAndFullRouteToThePreEqAsLeftRight() {
+        for (name in listOf("input.txt", "Correction.txt", "my full range.txt")) {
+            assertEquals("routing $name", ParametricEqChannel.LEFT_RIGHT, route(name))
         }
     }
 
     @Test
-    fun lowAndMidPickUpTheSideTokenWhenPresent() {
-        assertEquals(PeqScope.LOW to ParametricEqChannel.LEFT, route("low_left.txt"))
-        assertEquals(PeqScope.LOW to ParametricEqChannel.RIGHT, route("low-r.txt"))
-        assertEquals(PeqScope.MID to ParametricEqChannel.RIGHT, route("mid_right.txt"))
-        assertEquals(PeqScope.MID to ParametricEqChannel.LEFT, route("mid l.txt"))
+    fun aSideTokenPicksTheChannel() {
+        assertEquals(ParametricEqChannel.LEFT, route("INPUT_left.txt"))
+        assertEquals(ParametricEqChannel.RIGHT, route("correction-r.txt"))
+        assertEquals(ParametricEqChannel.LEFT, route("full l.txt"))
     }
 
     @Test
-    fun lowAndMidWithoutASideTokenDefaultToLeftRight() {
-        assertEquals(PeqScope.LOW to ParametricEqChannel.LEFT_RIGHT, route("low.txt"))
-        assertEquals(PeqScope.MID to ParametricEqChannel.LEFT_RIGHT, route("midband.txt"))
-    }
-
-    @Test
-    fun highAndTweeterRouteToHighWithTheSideToken() {
-        assertEquals(PeqScope.HIGH to ParametricEqChannel.LEFT, route("high_left.txt"))
-        assertEquals(PeqScope.HIGH to ParametricEqChannel.RIGHT, route("Tweeter R.txt"))
-        assertEquals(PeqScope.HIGH to ParametricEqChannel.LEFT_RIGHT, route("tweeter.txt"))
+    fun perBandFilesAreNotRoutedBecauseTheDtxDoesBandEq() {
+        for (name in listOf("low_left.txt", "mid_right.txt", "tweeter.txt", "high.txt")) {
+            assertNull("routing $name", route(name))
+        }
     }
 
     @Test
     fun unrecognisedNamesRouteNowhere() {
         assertNull(route("random export.txt"))
         assertNull(route("speaker7.txt"))
-    }
-
-    @Test
-    fun inputWinsOverASideTokenAndOverLowMid() {
-        // "input" is checked before "low"/"mid", and Full is always L+R.
-        assertEquals(PeqScope.FULL to ParametricEqChannel.LEFT_RIGHT, route("input_low_left.txt"))
     }
 
     @Test

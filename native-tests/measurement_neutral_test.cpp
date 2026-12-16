@@ -15,20 +15,9 @@ namespace {
 constexpr std::uint32_t bit(int stage) { return 1u << stage; }
 
 // Every stage the neutral set covers switched on (or away from its identity value), the
-// crossover in 3-way, with PEQ in every bank.
+// with a Pre EQ band.
 std::array<float, kConfigSize> everythingOn() {
     auto c = defaultConfig();
-    c[sch::kHighXoPass] = 0.f;
-    for (int slot = 0; slot < 2; ++slot) {
-        c[sch::kMidUpperXo + slot * sch::kMidUpperXoWidth + sch::kMidUpperXoEnabled] = 1.f;
-        c[sch::kHighOutputConfigBase + slot * sch::kOutputConfigWidth + sch::kOutMuted] = 0.f;
-    }
-    c[sch::kLowGainL] = -2.f;
-    c[sch::kMidDelayR] = 1.f;
-    c[sch::kOutputConfigBase + 1 * sch::kOutputConfigWidth + sch::kOutPolarityInverted] = 1.f;
-    c[sch::kAllPassBase] = 1.f;  // Low Left section 0
-    c[sch::kBusLimLowEnabled] = 1.f;
-    c[sch::kMonoBassEnabled] = 1.f;
     c[sch::kVirtualEnabled] = 1.f;
     c[sch::kMbcEnabled] = 1.f;
     c[sch::kTiltEnabled] = 1.f;
@@ -37,16 +26,12 @@ std::array<float, kConfigSize> everythingOn() {
     c[sch::kMasterVolumeDb] = -20.f;
     c[sch::kHeadroom] = -6.f;
     c[sch::kPostGainL] = 2.f;
-    c[sch::kMeasurementMute] = 0.f;
     return c;
 }
 
 void peqEverywhere(NativeBmwDspProcessor& p) {
     double full[5] = {1000.0, 3.0, 0.7, 0.0, 0.0};
-    double low[5] = {80.0, 4.0, 1.0, 0.0, 0.0};
-    double mid[5] = {2000.0, -3.0, 1.0, 0.0, 0.0};
-    double high[5] = {8000.0, 2.0, 1.0, 0.0, 0.0};
-    REQUIRE(p.configurePeq(true, -2.f, full, 5, low, 5, mid, 5, high, 5));
+    REQUIRE(p.configurePeq(true, -2.f, full, 5));
 }
 
 std::array<float, kConfigSize> neutral(std::array<float, kConfigSize> c, std::uint32_t allow = 0) {
@@ -79,79 +64,6 @@ std::array<float, NativeBmwDspProcessor::kEngineStatusSize> status(NativeBmwDspP
     return s;
 }
 }  // namespace
-
-TEST_CASE("crossover bypass: one full-range path, zero added latency, band settings ignored") {
-    auto c = defaultConfig();
-    c[sch::kCrossoverBypass] = 1.f;
-    c[sch::kMasterLimiterEnabled] = 0.f;
-    c[sch::kTiltEnabled] = 0.f;
-    c[sch::kHeadroom] = 0.f;
-    // Band settings that would all change the output if any band ran.
-    c[sch::kLowGainL] = -6.f;
-    c[sch::kMidGainR] = 6.f;
-    c[sch::kLowDelayL] = 2.f;
-    c[sch::kMidDelayL] = 1.f;
-    for (int o = 0; o < 4; ++o) {
-        c[sch::kOutputConfigBase + o * sch::kOutputConfigWidth + sch::kOutPolarityInverted] = 1.f;
-        c[sch::kOutputConfigBase + o * sch::kOutputConfigWidth + sch::kOutMuted] = 1.f;
-    }
-    c[sch::kBusLimLowEnabled] = c[sch::kBusLimMidEnabled] = 1.f;
-    c[sch::kMeasurementMute] = 2.f;
-    NativeBmwDspProcessor p;
-    p.setSampleRate(kSampleRate);
-    REQUIRE(p.configure(c.data(), c.size()));
-    const auto out = impulseResponse(p, 512);
-    // Peak at the input frame, on the swapped side (input L -> output channel 1); only the 3 Hz
-    // DC blocker (not neutralised here) is left, a one-pole whose first sample is exactly 1.
-    CHECK(out[2 * 32 + 1] == doctest::Approx(0.25f).epsilon(1e-6));
-    CHECK(out[2 * 32] == doctest::Approx(-0.125f).epsilon(1e-6));
-    for (std::size_t n = 0; n < 32; ++n) {
-        CHECK(out[2 * n] == 0.f);
-        CHECK(out[2 * n + 1] == 0.f);
-    }
-    const auto s = status(p);
-    CHECK(s[0] == 1.f);
-    CHECK(s[4] == 0.f);  // crossover: bypassed
-    const auto active = static_cast<std::uint32_t>(s[1]);
-    for (int stage : {sch::kStageCrossover, sch::kStageBandGain, sch::kStageBandDelay, sch::kStagePolarity,
-                      sch::kStageBusLimiter, sch::kStageMeasurementMute}) {
-        INFO("stage ", stage);
-        CHECK((active & bit(stage)) == 0u);
-    }
-    CHECK((active & bit(sch::kStageDcBlocker)) != 0u);
-}
-
-TEST_CASE("crossover bypass on and off crossfades without a step, and the split comes back clean") {
-    auto c = defaultConfig();
-    c[sch::kMasterLimiterEnabled] = 0.f;
-    c[sch::kLowDelayL] = c[sch::kLowDelayR] = 2.f;
-    auto bypassed = c;
-    bypassed[sch::kCrossoverBypass] = 1.f;
-    NativeBmwDspProcessor p;
-    p.setSampleRate(kSampleRate);
-    REQUIRE(p.configure(c.data(), c.size()));
-    // A 40 Hz tone: per sample it moves at most 2 pi 40 / 48000 x its level, ~0.5 % of it.
-    auto run = [&p](std::size_t frames, std::vector<float>& carry, std::size_t& phase) {
-        auto tone = stereoSine(40.0, 0.3, phase + frames);
-        std::vector<float> chunk(tone.end() - static_cast<std::ptrdiff_t>(2 * frames), tone.end());
-        p.process(chunk.data(), chunk.size());
-        carry.insert(carry.end(), chunk.begin(), chunk.end());
-        phase += frames;
-    };
-    std::vector<float> out;
-    std::size_t phase = 0;
-    run(24000, out, phase);
-    REQUIRE(p.configure(bypassed.data(), bypassed.size()));
-    run(24000, out, phase);
-    REQUIRE(p.configure(c.data(), c.size()));
-    run(24000, out, phase);
-    float maxStep = 0.f;
-    for (std::size_t i = 2 * 12000; i + 2 < out.size(); ++i) {
-        maxStep = std::max(maxStep, std::fabs(out[i + 2] - out[i]));
-    }
-    INFO("largest sample-to-sample step across both toggles = ", maxStep);
-    CHECK(maxStep < 0.02f);
-}
 
 TEST_CASE("measurement neutral: every stage on, and the output is the input, bit for bit") {
     const auto on = everythingOn();
@@ -229,17 +141,14 @@ TEST_CASE("engine status reports the installed chain") {
     p.process(buf.data(), buf.size());
     const auto s = status(p);
     const auto active = static_cast<std::uint32_t>(s[1]);
-    for (int stage : {sch::kStagePreEq, sch::kStageCrossover, sch::kStageBandEq, sch::kStageBandGain,
-                      sch::kStageBandDelay, sch::kStagePolarity, sch::kStageAllPass,
-                      sch::kStageBusLimiter, sch::kStageMonoBass, sch::kStageVirtualCentre,
-                      sch::kStageMbc, sch::kStageTilt, sch::kStageMasterLimiter,
+    for (int stage : {sch::kStagePreEq, sch::kStageVirtualCentre, sch::kStageMbc, sch::kStageTilt, sch::kStageMasterLimiter,
                       sch::kStageDeepBass, sch::kStageHeadroom, sch::kStagePostGain, sch::kStageDcBlocker}) {
         INFO("stage ", stage);
         CHECK((active & bit(stage)) != 0u);
     }
     // Enabled with no IR loaded: not running, not reported.
     CHECK((active & bit(sch::kStageConvolver)) == 0u);
-    CHECK(s[4] == 3.f);
+    CHECK(s[4] == 0.f);  // retired (was the crossover mode)
     CHECK(s[12] == kSampleRate);
     // The truth snapshot carries the same block, last.
     const auto snap = p.captureTruthSnapshot();
@@ -287,7 +196,7 @@ TEST_CASE("self-test: names the stages still altering the signal") {
         CHECK_FALSE(r.verified);
         CHECK(r.alteringStages == bit(sch::kStageTilt));
     }
-    // The default chain: the crossover, its band gains, the headroom and the DC blocker at least.
+    // The default chain: tilt, the headroom and the DC blocker at least.
     {
         NativeBmwDspProcessor p;
         p.setSampleRate(kSampleRate);
@@ -297,24 +206,21 @@ TEST_CASE("self-test: names the stages still altering the signal") {
         const auto r = NativeBmwDsp::runSelfTest(source);
         REQUIRE(r.ran);
         CHECK_FALSE(r.verified);
-        for (int stage : {sch::kStageCrossover, sch::kStageTilt, sch::kStageHeadroom, sch::kStageDcBlocker,
-                          sch::kStageBandGain}) {
+        for (int stage : {sch::kStageTilt, sch::kStageHeadroom, sch::kStageDcBlocker}) {
             INFO("stage ", stage);
             CHECK((r.alteringStages & bit(stage)) != 0u);
         }
-        CHECK(r.latencyFrames > 0);  // the band chain's alignment kernel and limiter lookahead
     }
 }
 
 TEST_CASE("applyMeasurementNeutral leaves the saved config's own slots alone when a stage is allowed") {
     auto c = everythingOn();
-    c[sch::kNeutralAllow] = static_cast<float>(bit(sch::kStageBandGain) | bit(sch::kStageMbc));
+    c[sch::kNeutralAllow] = static_cast<float>(bit(sch::kStagePostGain) | bit(sch::kStageMbc));
     std::array<float, kConfigSize> out{};
     NativeBmwDspProcessor::applyMeasurementNeutral(c.data(), out.data());
-    CHECK(out[sch::kLowGainL] == -2.f);
+    CHECK(out[sch::kPostGainL] == 2.f);
     CHECK(out[sch::kMbcEnabled] == 1.f);
     CHECK(out[sch::kTiltEnabled] == 0.f);
-    CHECK(out[sch::kCrossoverBypass] == 1.f);
     CHECK(out[sch::kMasterVolumeDb] == -20.f);  // never touched
 }
 
@@ -342,6 +248,6 @@ TEST_CASE("an edit is pending until a buffer installs it") {
     CHECK((static_cast<std::uint32_t>(status(p)[1]) & bit(sch::kStageMbc)) == 0);
 
     double full[5] = {1000.0, 3.0, 0.7, 0.0, 0.0};
-    REQUIRE(p.configurePeq(true, 0.f, full, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    REQUIRE(p.configurePeq(true, 0.f, full, 5));
     CHECK(p.configPending());
 }

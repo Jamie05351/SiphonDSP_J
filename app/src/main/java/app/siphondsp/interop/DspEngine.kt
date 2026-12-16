@@ -149,8 +149,7 @@ class DspEngine(val context: Context) : AutoCloseable {
         if (sampleRate < MIN_VALID_SAMPLE_RATE) {
             Timber.i(
                 "BMW PEQ cold-start restore deferred sampleRate=$sampleRate " +
-                    "enabled=${bmwPeqState.enabled} full=${bmwPeqState.fullRangeBands.size} " +
-                    "low=${bmwPeqState.lowBandBands.size} mid=${bmwPeqState.midBandBands.size}"
+                    "enabled=${bmwPeqState.enabled} full=${bmwPeqState.fullRangeBands.size}"
             )
             return
         }
@@ -252,9 +251,8 @@ class DspEngine(val context: Context) : AutoCloseable {
             )
         } else if (snapshot != null) {
             Timber.d(
-                "nativeTruthSnapshot: sampleRate=%s peqEnabled=%s peqBands(full/low/mid)=%d/%d/%d",
+                "nativeTruthSnapshot: sampleRate=%s peqEnabled=%s peqBands=%d",
                 snapshot.sampleRate, snapshot.peq.enabled, snapshot.peq.full.bands.size,
-                snapshot.peq.low.bands.size, snapshot.peq.mid.bands.size,
             )
         }
         return snapshot
@@ -391,9 +389,6 @@ class DspEngine(val context: Context) : AutoCloseable {
             state.enabled,
             state.preampDb,
             state.nativeValues(state.fullRangeBands),
-            state.nativeValues(state.lowBandBands),
-            state.nativeValues(state.midBandBands),
-            state.nativeValues(state.highBandBands),
             revision,
         )
         val active = NativeDsp.getNativeBmwPeqActiveRevision(current)
@@ -501,20 +496,6 @@ class DspEngine(val context: Context) : AutoCloseable {
 
     fun clearConvolverIr() = withSharedHandle { NativeDsp.clearConvolverIr(it) }
 
-    fun loadBandConvolverIr(band: Int, path: String): String? =
-        withSharedHandle<String?>("DSP engine unavailable") { NativeDsp.loadBandConvolverIr(it, band, path) }
-    fun clearBandConvolverIr(band: Int) = withSharedHandle { NativeDsp.clearBandConvolverIr(it, band) }
-    fun bandConvolverStatus(band: Int): ConvolverStatus? = withSharedHandle<ConvolverStatus?>(null) { handle ->
-        NativeDsp.getBandConvolverInfo(handle, band)?.let {
-            ConvolverStatus.fromNative(it, NativeDsp.getBandConvolverError(handle, band))
-        }
-    }
-    fun setConvolverMode(mode: Int): String? =
-        withSharedHandle<String?>("DSP engine unavailable") { NativeDsp.setConvolverMode(it, mode) }
-    fun convolverMode(): Int? = withSharedHandle<Int?>(null) { NativeDsp.getConvolverMode(it) }
-    fun activeConvolverMode(): Int? = withSharedHandle<Int?>(null) { NativeDsp.getActiveConvolverMode(it) }
-
-
     /** What the convolver is running; null with no native handle. */
     fun convolverStatus(): ConvolverStatus? = withSharedHandle<ConvolverStatus?>(null) { handle ->
         NativeDsp.getConvolverInfo(handle)?.let { ConvolverStatus.fromNative(it, NativeDsp.getConvolverError(handle)) }
@@ -530,9 +511,9 @@ class DspEngine(val context: Context) : AutoCloseable {
      * Only the O(1) snapshot is taken under the handle lock; the DTFT runs after it is released,
      * so it never holds up teardown or other control calls.
      */
-    fun convolverResponse(frequencies: DoubleArray, band: Int = -1): app.siphondsp.dsp.ConvolverResponse? {
+    fun convolverResponse(frequencies: DoubleArray): app.siphondsp.dsp.ConvolverResponse? {
         val snapshot = withSharedHandle(0L) {
-            if (band < 0) NativeDsp.takeConvolverSnapshot(it) else NativeDsp.takeBandConvolverSnapshot(it, band)
+            NativeDsp.takeConvolverSnapshot(it)
         }
         if (snapshot == 0L) return null
         return try {

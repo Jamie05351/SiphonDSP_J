@@ -11,42 +11,12 @@ namespace {
 using NativeBmwDsp::clampf;
 using NativeBmwDsp::changed;
 using NativeBmwDsp::dbToLin;
-using NativeBmwDsp::measurementMuteIsolates;
-using OutputId = NativeBmwRouting::OutputId;
 }  // namespace
 
 NativeBmwDspProcessor::NativeBmwDspProcessor() {
     compare_.setSampleRate(sampleRate_);
-    outputs_[static_cast<std::size_t>(OutputId::LowLeft)].id = OutputId::LowLeft;
-    outputs_[static_cast<std::size_t>(OutputId::LowLeft)].isLeftSide = true;
-    outputs_[static_cast<std::size_t>(OutputId::LowRight)].id = OutputId::LowRight;
-    outputs_[static_cast<std::size_t>(OutputId::LowRight)].isLeftSide = false;
-    outputs_[static_cast<std::size_t>(OutputId::MidLeft)].id = OutputId::MidLeft;
-    outputs_[static_cast<std::size_t>(OutputId::MidLeft)].isLeftSide = true;
-    outputs_[static_cast<std::size_t>(OutputId::MidRight)].id = OutputId::MidRight;
-    outputs_[static_cast<std::size_t>(OutputId::MidRight)].isLeftSide = false;
-    outputConfigs_[static_cast<std::size_t>(OutputId::LowLeft)] = {
-        150.f, OutputConfig::CrossoverType::LinkwitzRiley4, true, 32.f, false, false};
-    outputConfigs_[static_cast<std::size_t>(OutputId::LowRight)] =
-        outputConfigs_[static_cast<std::size_t>(OutputId::LowLeft)];
-    outputConfigs_[static_cast<std::size_t>(OutputId::MidLeft)] = {
-        150.f, OutputConfig::CrossoverType::LinkwitzRiley4, false, 32.f, false, false};
-    outputConfigs_[static_cast<std::size_t>(OutputId::MidRight)] =
-        outputConfigs_[static_cast<std::size_t>(OutputId::MidLeft)];
-    // High's real config comes from configure() (v[210..260]) once the app calls it; these are
-    // just the pre-first-configure() defaults, muted to match DEFAULTS/migrateHighBandIfNeeded's
-    // shipped-off state until then.
-    outputs_[static_cast<std::size_t>(OutputId::HighLeft)].id = OutputId::HighLeft;
-    outputs_[static_cast<std::size_t>(OutputId::HighLeft)].isLeftSide = true;
-    outputs_[static_cast<std::size_t>(OutputId::HighRight)].id = OutputId::HighRight;
-    outputs_[static_cast<std::size_t>(OutputId::HighRight)].isLeftSide = false;
-    outputConfigs_[static_cast<std::size_t>(OutputId::HighLeft)] = {
-        150.f, OutputConfig::CrossoverType::LinkwitzRiley4, false, 32.f, true, false};
-    outputConfigs_[static_cast<std::size_t>(OutputId::HighRight)] =
-        outputConfigs_[static_cast<std::size_t>(OutputId::HighLeft)];
-    // The first configure() parses from here, as it would have from p_ / outputConfigs_.
+    // The first configure() parses from here, as it would have from p_.
     configShadow_.params = p_;
-    configShadow_.outputConfigs = outputConfigs_;
     rebuildAll();
 }
 NativeBmwDspProcessor::~NativeBmwDspProcessor() = default;
@@ -62,7 +32,6 @@ void NativeBmwDspProcessor::setSampleRate(float sr) {
     // on a phone), so convolverInfo() and loads never wait on it. The old kernel keeps running
     // until the new one lands.
     rebuildConvolverForRate();
-    rebuildBandConvolversForRate();
 }
 
 void NativeBmwDspProcessor::applySampleRate(float sr) {
@@ -74,37 +43,17 @@ void NativeBmwDspProcessor::applySampleRate(float sr) {
         headroomRampCoef_ = 1.f - std::exp(-1.f / (kHeadroomRampSeconds * sr));
         outputRampCoef_ = 1.f - std::exp(-1.f / (kOutputRampSeconds * sr));
         levelRampCoef_ = 1.f - std::exp(-1.f / (kLevelRampSeconds * sr));
-        monoBassFadeStep_ = 1.f / (kMonoBassFadeSeconds * sr);
         mixFadeStep_ = 1.f / (kMixFadeSeconds * sr);
-        xoverFadeStep_ = 1.f / (kCrossoverFadeSeconds * sr);
         fadeInStep_ = 1.f / (kFadeInSeconds * sr);
         fadeOutStep_ = 1.f / (kFadeOutSeconds * sr);
         convolver_.setSampleRate(sr);
-        for (auto& stage : bandConvolvers_) stage.setSampleRate(sr);
         compare_.setSampleRate(sr);
         rebuildAll();
         publishStatus();
     }
 }
 
-// ---- Per-frame signal path ---------------------------------------------------------------------
-namespace {
-struct BandOutputs {
-    OutputId left, right;
-};
-BandOutputs bandOutputs(NativeBmwRouting::Band band) {
-    switch (band) {
-        case NativeBmwRouting::Band::Low:
-            return {OutputId::LowLeft, OutputId::LowRight};
-        case NativeBmwRouting::Band::Mid:
-            return {OutputId::MidLeft, OutputId::MidRight};
-        case NativeBmwRouting::Band::High:
-        default:
-            return {OutputId::HighLeft, OutputId::HighRight};
-    }
-}
-}  // namespace
-
+// ---- Per-chunk signal path ---------------------------------------------------------------------
 // ---- The chain, stage by stage over a chunk ------------------------------------------------------
 // Every stage runs over the whole chunk before the next one starts. A stage's state (filters,
 // ramps, detectors) is its own, and it sees exactly the samples it saw frame by frame, in the same
@@ -113,8 +62,8 @@ BandOutputs bandOutputs(NativeBmwRouting::Band band) {
 
 void NativeBmwDspProcessor::processInputStages(std::size_t frames) {
     using P = NativeBmwDsp::StageProfiler;
-    float* L = chunkFullL_.data();
-    float* R = chunkFullR_.data();
+    float* L = chunkL_.data();
+    float* R = chunkR_.data();
     // The 3 Hz DC blocker, crossfaded out under measurement neutral (it turns the phase by ~8.5
     // degrees at 20 Hz) and back in from a clean state.
     if (dcMix_ > 0.f || dcTarget_ > 0.f) {
@@ -133,19 +82,6 @@ void NativeBmwDspProcessor::processInputStages(std::size_t frames) {
         }
     }
     profiler_.lap(P::DcBlocker);
-    if (p_.monoBassEnabled || monoBassMix_ > 0.f) {
-        for (std::size_t i = 0; i < frames; ++i) {
-            if (p_.monoBassEnabled) {
-                monoBassMix_ = std::min(1.f, monoBassMix_ + monoBassFadeStep_);
-            } else if (monoBassMix_ > 0.f) {
-                monoBassMix_ = std::max(0.f, monoBassMix_ - monoBassFadeStep_);
-            }
-            if (monoBassMix_ > 0.f) {
-                monoBass_.process(L[i], R[i], monoBassMix_);
-            }
-        }
-    }
-    profiler_.lap(P::MonoBass);
     // Pre EQ (the full-range bank and its preamp), crossfaded on/off: the PEQ switch and
     // measurement neutral both land here. Then the headroom gain. Settled on, the bank runs over
     // the whole chunk at once (PeqBank::processBlock(), bit-identical to frame by frame).
@@ -183,293 +119,56 @@ void NativeBmwDspProcessor::processInputStages(std::size_t frames) {
     }
     }
     profiler_.lap(P::PreEq);
-    // Pre-crossover multiband compressor: full-range stereo, before any band split. Skipped
+    // Multiband compressor: full-range stereo. Skipped
     // entirely while disabled (how it ships).
     if (p_.mbcEnabled) {
         mbc_.processBlock(L, R, frames, p_.mbcBand, detector_);
     }
     profiler_.lap(P::Mbc);
     // Virtual-source stage: extracts the virtual centre and feeds it back into the internal L/R
-    // with its own per-side level/delay/polarity/all-pass, ahead of the band split so it then runs
-    // through every band chain. Skipped entirely while disabled (how it ships).
+    // with its own per-side level/delay/polarity/all-pass, before the DTX480E's crossovers so it
+    // then reaches every speaker on its side. Skipped entirely while disabled (how it ships).
     if (p_.virtualStage.enabled) {
         for (std::size_t i = 0; i < frames; ++i) {
             virtual_.process(L[i], R[i]);
         }
     }
     profiler_.lap(P::VirtualCentre);
-    // L/R as they stand here are also the crossover bypass's full-range path. Every band's Left
-    // lane is fed from L and every Right lane from R, directly: there is no routing matrix (it
-    // was removed; nothing in the app set it). A non-finite sample enters the bands as silence,
-    // so it can't stick in their filter state, and is a fault: the first one's frame is kept
-    // for the output guard (processChunk()), which handles it as a NaN reaching the output --
-    // counted, the rest of the chunk silenced, the chain cleared and faded back in -- since the
-    // bands would otherwise hide it. The copy's time is charged to the stage timed next.
+    // A non-finite sample goes on as silence, so it can't stick in any later filter's state, and
+    // is a fault: the first one's frame is kept for the output guard (processChunk()), which
+    // handles it as a NaN reaching the output -- counted, the rest of the chunk silenced, the
+    // chain cleared and faded back in -- since the later stages would otherwise hide it.
     inputFaultFrame_ = kNoInputFault;
     for (std::size_t i = 0; i < frames; ++i) {
         const bool finite = std::isfinite(L[i]) && std::isfinite(R[i]);
-        if (!finite && inputFaultFrame_ == kNoInputFault) {
-            inputFaultFrame_ = i;
-        }
-        const float l = std::isfinite(L[i]) ? L[i] : 0.f;
-        const float r = std::isfinite(R[i]) ? R[i] : 0.f;
-        for (std::size_t o = 0; o < NativeBmwRouting::kOutputCount; o += 2) {
-            chunkLanes_[o][i] = l;
-            chunkLanes_[o + 1][i] = r;
+        if (!finite) {
+            if (inputFaultFrame_ == kNoInputFault) {
+                inputFaultFrame_ = i;
+            }
+            L[i] = std::isfinite(L[i]) ? L[i] : 0.f;
+            R[i] = std::isfinite(R[i]) ? R[i] : 0.f;
         }
     }
 }
 
-void NativeBmwDspProcessor::processBandStages(std::size_t frames) {
-    using Band = NativeBmwRouting::Band;
+void NativeBmwDspProcessor::processOutputStages(std::size_t frames) {
     using P = NativeBmwDsp::StageProfiler;
-    // Each sub-stage over every band, then the next: the bands share no state, so the order
-    // across bands doesn't matter, and within a band each sub-stage sees its samples in order.
-    // A band whose chain is silenced (highXoPass: a tweeter with no HPF ahead of it is a
-    // speaker-damage risk, and the 3-way master-off switch's single write for High) plays zeros
-    // and only keeps its bus limiter at rest.
-    constexpr Band kBands[] = {Band::Low, Band::Mid, Band::High};
-    // A band muted on both outputs (its per-output gain ramped all the way to 0 and staying
-    // there: a band mute, or measurement mute isolating another band) is summed as 0 anyway, so
-    // its chain isn't run either; it starts clean when it is unmuted, as its gain ramps up from 0.
-    for (Band band : kBands) {
-        const BandOutputs ids = bandOutputs(band);
-        const auto& l = output(ids.left);
-        const auto& r = output(ids.right);
-        const bool muted = l.outputGain == 0.f && l.outputGainTarget == 0.f && r.outputGain == 0.f &&
-                           r.outputGainTarget == 0.f;
-        const auto bi = static_cast<std::size_t>(band);
-        if (bandMuted_[bi] && !muted) {
-            clearBandState(band);
-        }
-        bandMuted_[bi] = muted;
-    }
-    // A 2-way band set (Low and Mid IRs only) is for High silenced. If High plays anyway, per-band
-    // mode keeps it silent rather than early; it starts clean once it has an IR or the mode ends.
-    const bool highUncorrected = audioConvolverMode_ == 1 && p_.convolverEnabled && !bandConvolvers_[2].kernelActive();
-    if (highUncorrected_ && !highUncorrected) {
-        clearBandState(Band::High);
-    }
-    highUncorrected_ = highUncorrected;
-    auto silent = [this](Band band) {
-        return (band == Band::High && (p_.highXoPass || highUncorrected_)) || bandMuted_[static_cast<std::size_t>(band)];
-    };
-    auto lanes = [this](Band band, float*& xl, float*& xr) {
-        const BandOutputs ids = bandOutputs(band);
-        xl = chunkLanes_[static_cast<std::size_t>(ids.left)].data();
-        xr = chunkLanes_[static_cast<std::size_t>(ids.right)].data();
-    };
-    for (Band band : kBands) {
-        if (silent(band)) {
-            continue;
-        }
-        float *xl, *xr;
-        lanes(band, xl, xr);
-        const BandOutputs ids = bandOutputs(band);
-        auto& left = output(ids.left);
-        auto& right = output(ids.right);
-        // Filter stages run L and R together (NEON pairs on arm64); see NativeBmwCrossovers.h.
-        // Each band's sections as one chain over the chunk (skewed, see runBiquadPairChainBlock()).
-        if (band == Band::Low) {
-            NativeBmwDsp::processLowCrossoverBlock(left, outputConfig(ids.left), right, outputConfig(ids.right),
-                                                  xl, xr, frames);
-        } else if (band == Band::Mid) {
-            NativeBmwDsp::processMidCrossoverBlock(left, right, xl, xr, frames);
-        } else {
-            NativeBmwDsp::processHighCrossoverBlock(left, right, xl, xr, frames);
-        }
-    }
-    profiler_.lap(P::Crossovers);
-    // Band EQ, crossfaded on/off (measurement neutral) like the Pre EQ: see stepMix().
-    for (Band band : kBands) {
-        if (silent(band)) {
-            continue;
-        }
-        float *xl, *xr;
-        lanes(band, xl, xr);
-        float& eqMix = bandEqMix_[static_cast<std::size_t>(band)];
-        if (eqMix == 0.f && bandEqTarget_ == 0.f) {
-            continue;
-        }
-        PeqBank& bank = band == Band::Low ? lowPeq_ : band == Band::Mid ? midPeq_ : highPeq_;
-        if (eqMix == 1.f && bandEqTarget_ == 1.f) {
-            bank.processBlock(xl, xr, frames);  // settled on: the whole chunk at once
-            continue;
-        }
-        for (std::size_t i = 0; i < frames; ++i) {
-            if (eqMix == 0.f && bandEqTarget_ > 0.f) {
-                bank.clear();  // it hasn't run since it went off: start clean, not from stale state
-            }
-            eqMix = stepMix(eqMix, bandEqTarget_);
-            if (eqMix > 0.f) {
-                float wl = xl[i], wr = xr[i];
-                bank.process(wl, wr);
-                if (eqMix < 1.f) {
-                    wl = xl[i] + (wl - xl[i]) * eqMix;
-                    wr = xr[i] + (wr - xr[i]) * eqMix;
-                }
-                xl[i] = wl;
-                xr[i] = wr;
-            }
-        }
-    }
-    profiler_.lap(P::BandEq);
-    for (Band band : kBands) {
-        if (silent(band)) {
-            continue;
-        }
-        float *xl, *xr;
-        lanes(band, xl, xr);
-        const BandOutputs ids = bandOutputs(band);
-        auto& left = output(ids.left);
-        auto& right = output(ids.right);
-        for (std::size_t i = 0; i < frames; ++i) {
-            OutputRuntime::processAllPassPair(left, right, xl[i], xr[i]);
-        }
-    }
-    profiler_.lap(P::AllPass);
-    for (Band band : kBands) {
-        if (silent(band)) {
-            continue;
-        }
-        float *xl, *xr;
-        lanes(band, xl, xr);
-        const BandOutputs ids = bandOutputs(band);
-        auto& left = output(ids.left);
-        auto& right = output(ids.right);
-        for (std::size_t i = 0; i < frames; ++i) {
-            xl[i] = left.delay.run(xl[i]) * left.gain;
-            xr[i] = right.delay.run(xr[i]) * right.gain;
-        }
-    }
-    profiler_.lap(P::DelayGain);
-    // All three correction FIRs have the same partition latency. Even silent bands consume
-    // their kernel handoff and zero input, so re-enabling one cannot resurrect stale history.
-    // One unity cap for the set (the loudest IR's): capping each band at its own peak would
-    // shift the Low/Mid/High balance the correction was designed around.
-    double bandCap = std::numeric_limits<double>::infinity();
-    for (auto& stage : bandConvolvers_) {
-        stage.takePending();
-        bandCap = std::min(bandCap, stage.kernelCap());
-    }
-    for (auto& stage : bandConvolvers_) {
-        stage.setSharedCap(std::isfinite(bandCap) ? bandCap : 0.0);
-    }
-    for (Band band : kBands) {
-        float *xl, *xr;
-        lanes(band, xl, xr);
-        if (silent(band)) {
-            std::fill_n(xl, frames, 0.f);
-            std::fill_n(xr, frames, 0.f);
-        }
-        bandConvolvers_[static_cast<std::size_t>(band)].process(
-            xl, xr, frames, audioConvolverMode_ == 1 && p_.convolverEnabled,
-            std::min(0.f, p_.convolverGainDb), /*takeUpdate=*/false);
-    }
-    profiler_.lap(P::Convolver);
-    // Per-bus brick-wall limiter (stereo-linked), right after the driver gain so its threshold
-    // bounds the actual level reaching the driver regardless of how much gain is dialed in.
-    // Disabled, it still delays the band by its lookahead so every band keeps the same latency.
-    for (Band band : kBands) {
-        BusLimiter& limiter = band == Band::Low ? busLimLow_ : band == Band::Mid ? busLimMid_ : busLimHigh_;
-        float *xl, *xr;
-        lanes(band, xl, xr);
-        if (silent(band)) {
-            for (std::size_t i = 0; i < frames; ++i) {
-                xl[i] = 0.f;
-                xr[i] = 0.f;
-            }
-            limiter.reset();
-            continue;
-        }
-        const bool limiterEnabled = band == Band::Low   ? p_.busLimLowEnabled
-                                    : band == Band::Mid ? p_.busLimMidEnabled
-                                                        : p_.busLimHighEnabled;
-        const float limiterThreshDb = band == Band::Low   ? p_.busLimLowThreshDb
-                                      : band == Band::Mid ? p_.busLimMidThreshDb
-                                                          : p_.busLimHighThreshDb;
-        for (std::size_t i = 0; i < frames; ++i) {
-            if (limiterEnabled) {
-                limiter.process(xl[i], xr[i], limiterThreshDb);
-            } else {
-                limiter.passThrough(xl[i], xr[i], limiterThreshDb);
-            }
-        }
-    }
-    profiler_.lap(P::BusLimiters);
-}
-
-void NativeBmwDspProcessor::clearBandState() {
-    for (auto band : {NativeBmwRouting::Band::Low, NativeBmwRouting::Band::Mid, NativeBmwRouting::Band::High}) {
-        clearBandState(band);
-    }
-}
-
-void NativeBmwDspProcessor::clearBandState(NativeBmwRouting::Band band) {
-    using Band = NativeBmwRouting::Band;
-    // Lands on the path its setting asks for, not only with clean history: while the bands
-    // weren't running it couldn't finish a dip, and convolverStagesIdle() doesn't wait on it.
-    bandConvolvers_[static_cast<std::size_t>(band)].snap(
-        audioConvolverMode_ == 1 && p_.convolverEnabled, std::min(0.f, p_.convolverGainDb));
-    const BandOutputs ids = bandOutputs(band);
-    output(ids.left).clearState();
-    output(ids.right).clearState();
-    (band == Band::Low ? lowPeq_ : band == Band::Mid ? midPeq_ : highPeq_).clear();
-    (band == Band::Low ? busLimLow_ : band == Band::Mid ? busLimMid_ : busLimHigh_).clear();
-}
-
-void NativeBmwDspProcessor::processOutputStages(std::size_t frames, bool bandsRun) {
-    using P = NativeBmwDsp::StageProfiler;
-    float* L = chunkConvL_.data();
-    float* R = chunkConvR_.data();
-    // The band sum (per-output polarity and mute as one ramped multiplier, see
-    // OutputRuntime::outputGain, so per-output polarity/mute always
-    // apply), or the full-range path (crossover bypass), crossfaded between
-    // the two over kCrossoverFadeSeconds.
-    const float xoverTarget = crossoverTarget();
-    for (std::size_t i = 0; i < frames; ++i) {
-        float oL = chunkFullL_[i], oR = chunkFullR_[i];
-        if (bandsRun) {
-            std::array<float, NativeBmwRouting::kOutputCount> logical;
-            for (std::size_t o = 0; o < logical.size(); ++o) {
-                auto& out = outputs_[o];
-                out.outputGain = NativeBmwDsp::rampToward(out.outputGain, out.outputGainTarget, outputRampCoef_);
-                logical[o] = chunkLanes_[o][i] * out.outputGain;
-            }
-            const auto stereo = NativeBmwRouting::sumToStereo(logical);
-            xoverMix_ = stepMix(xoverMix_, xoverTarget, xoverFadeStep_);
-            if (xoverMix_ == 0.f) {
-                oL = stereo.left;
-                oR = stereo.right;
-            } else if (xoverMix_ < 1.f) {
-                oL = stereo.left + (oL - stereo.left) * xoverMix_;
-                oR = stereo.right + (oR - stereo.right) * xoverMix_;
-            }
-        }
-        L[i] = oL;
-        R[i] = oR;
-    }
-    profiler_.lap(P::BandSum);
+    float* L = chunkL_.data();
+    float* R = chunkR_.data();
     if (p_.tilt) {
         tilt_.processBlock(L, R, frames);
     }
     profiler_.lap(P::Tilt);
-    // Post gain, then channel mute (ramped like the per-output mute), then the measurement-mute
-    // bus brick-wall: on logical L/R, after the band sum, tilt, post-gain and ch_mute, but before
-    // the master limiter and before the deliberate L/R hardware swap -- the left bus always
-    // filters the LowLeft/MidLeft chain. Fully bypassed (no state advanced) while it is off.
+    // Post gain, then channel mute (ramped, ~5 ms): on logical L/R, before the master limiter and
+    // the output swap.
     const float channelTargetL = p_.channelMute == 1 ? 0.f : 1.f;
     const float channelTargetR = p_.channelMute == 2 ? 0.f : 1.f;
-    const bool measBus = measBus_.active();
     for (std::size_t i = 0; i < frames; ++i) {
         float oL = L[i] * postGainL_, oR = R[i] * postGainR_;
         channelGainL_ = NativeBmwDsp::rampToward(channelGainL_, channelTargetL, outputRampCoef_);
         channelGainR_ = NativeBmwDsp::rampToward(channelGainR_, channelTargetR, outputRampCoef_);
         oL = NativeBmwDsp::ftz(oL * channelGainL_);
         oR = NativeBmwDsp::ftz(oR * channelGainR_);
-        if (measBus) {
-            measBus_.process(oL, oR);
-        }
         L[i] = oL;
         R[i] = oR;
     }
@@ -478,8 +177,8 @@ void NativeBmwDspProcessor::processOutputStages(std::size_t frames, bool bandsRu
 
 void NativeBmwDspProcessor::processBackStages(std::size_t frames) {
     using P = NativeBmwDsp::StageProfiler;
-    float* L = chunkConvL_.data();
-    float* R = chunkConvR_.data();
+    float* L = chunkL_.data();
+    float* R = chunkR_.data();
     // Master brick-wall limiter. enabled == false is a true bypass: the stage is skipped
     // entirely and nothing constrains the summed output level. Then the last clean-up before the
     // output gains: with the limiter off, nothing else between the front of the chain and the
@@ -510,6 +209,7 @@ void NativeBmwDspProcessor::processBackStages(std::size_t frames) {
     // Deep bass's lift is part of the tuning's loudness: the A/B bypass's match includes it.
     const bool meterLift = compare_.liftLive();
     bool deepBassRan = false;
+    const bool swap = p_.outputSwap;
     for (std::size_t i = 0; i < frames; ++i) {
         masterGain_ = NativeBmwDsp::rampToward(masterGain_, masterGainTarget_, masterRampCoef_);
         float oL = L[i] * masterGain_, oR = R[i] * masterGain_;
@@ -528,47 +228,24 @@ void NativeBmwDspProcessor::processBackStages(std::size_t frames) {
             }
             deepBassRan = true;
         }
-        // Deliberate final-output swap -- DO NOT REMOVE OR "FIX" THIS.
-        // The target vehicle's factory speaker wiring harness is physically reversed (L/R swapped
-        // at the amp/speaker connectors, not something this DSP can see or control). This swap
-        // cancels that physical fault: oL (built from the LowLeft/MidLeft chain) is written to
-        // output param r, and oR (LowRight/MidRight) to output param l. Because of this, every
-        // "Left"/"Right"-labeled control elsewhere in the app (gains, delay, PEQ, and the
-        // BmwSignalChain preview-graph mapping) is correct as a direct, unswapped index -- they all
-        // rely on this line already correcting the physical fault. If a future review flags this as
-        // "controls wired backwards", the bug is almost certainly elsewhere; do not add a
-        // compensating swap here or anywhere downstream in response to that.
-        L[i] = oR;
-        R[i] = oL;
+        // The output swap (v[315], on by default). The aux cable into the car is wired L/R
+        // reversed, so with it on, logical L goes out on the right channel and logical R on the
+        // left, and every Left/Right control in the app lands on the speakers it names. Switch it
+        // off for a straight connection (USB into the DTX480E). Never add a compensating swap
+        // anywhere else: this switch is the one place the wiring is accounted for.
+        if (swap) {
+            L[i] = oR;
+            R[i] = oL;
+        } else {
+            L[i] = oL;
+            R[i] = oR;
+        }
     }
     compare_.endLift(deepBassRan);
     profiler_.lap(P::VolumeDeepBass);
 }
 
 void NativeBmwDspProcessor::processChunk(float* w, std::size_t frames) {
-    // Change architecture only at silence. No old/new paths with different latency are mixed.
-    // Per-band correction runs inside the band split, so with the crossovers bypassed it has
-    // nowhere to run: the full-range stereo slot takes over meanwhile (or nothing, if it has no
-    // IR), and per-band comes back with the split.
-    const int requestedMode = requestedConvolverMode_.load(std::memory_order_acquire);
-    const int targetMode = requestedMode == 1 && p_.crossoverBypass ? 0 : requestedMode;
-    if (targetMode != audioConvolverMode_) {
-        if (!p_.convolverEnabled && convolverStagesIdle()) {
-            // Neither path convolves and none is still dipping out (one partition late): both
-            // are a true bypass, so there's nothing to fade out or clear. A stage enabled later
-            // starts from a clean history through its own fade.
-            audioConvolverMode_ = targetMode;
-        } else if (convolverModeGain_ <= 0.f) {
-            audioConvolverMode_ = targetMode;
-            clearChainState();
-        }
-        activeConvolverMode_.store(audioConvolverMode_, std::memory_order_release);
-    }
-    // While the output dips for a mode switch, the crossover crossfade holds where it is: it
-    // would otherwise mix the band sum (one FIR partition late) with the undelayed full range.
-    // The switch's clearChainState() lands it on its setting.
-    modeSwitchPending_ = targetMode != audioConvolverMode_;
-
     using P = NativeBmwDsp::StageProfiler;
     profiler_.startChunk();
     // Input: the measurement generator, and the raw input the capture records in pairs with the
@@ -579,52 +256,36 @@ void NativeBmwDspProcessor::processChunk(float* w, std::size_t frames) {
         NativeBmwDsp::applyMeasurementGenerator(measGen_, p_, l, r);
         chunkRawIn_[2 * i] = l;
         chunkRawIn_[2 * i + 1] = r;
-        chunkFullL_[i] = l;
-        chunkFullR_[i] = r;
+        chunkL_[i] = l;
+        chunkR_[i] = r;
     }
     profiler_.lap(P::Input);
-    // Front of the chain up to the band split: into one lane per output, and the full-range
-    // stereo signal (the crossover bypass's path).
     processInputStages(frames);
-    // The band split, or the full-range path (crossover bypass), crossfaded between the two over
-    // kCrossoverFadeSeconds. Fully bypassed, the bands don't run at all: the output is the input
-    // stages' stereo signal itself, with no filter, delay or latency of any kind. They
-    // start clean when the split comes back.
-    const float xoverTarget = crossoverTarget();
-    const bool bandsRun = xoverMix_ < 1.f || xoverTarget < 1.f;
-    if (bandsRun) {
-        if (xoverMix_ == 1.f) {
-            clearBandState();
-        }
-        processBandStages(frames);
-    }
-    // The band sum (or the full-range path) and the output stages, into logical L/R.
-    processOutputStages(frames, bandsRun);
-    // The convolver, over the chunk (one partition late while it convolves), right after the band sum and ahead of the master
+    // Tilt, post gain and channel mute.
+    processOutputStages(frames);
+    // The convolver, over the chunk (one partition late while it convolves), ahead of the master
     // limiter: an IR that corrects phase raises the crest factor without raising the magnitude,
-    // so its peaks must still pass through the limiter. Logical L/R in (the hardware swap comes
+    // so its peaks must still pass through the limiter. Logical L/R in (the output swap comes
     // later), so the IR's left channel is the car's left. A true bypass (untouched samples) while
-    // off or with no IR loaded.
-    // (Its own dip / crossfade covers switching it, loading and swapping IRs: see
-    // ConvolverStage::process().)
-    convolver_.process(chunkConvL_.data(), chunkConvR_.data(), frames, audioConvolverMode_ == 0 && p_.convolverEnabled,
-                       p_.convolverGainDb);
+    // off or with no IR loaded. (Its own dip / crossfade covers switching it, loading and
+    // swapping IRs: see ConvolverStage::process().)
+    convolver_.process(chunkL_.data(), chunkR_.data(), frames, p_.convolverEnabled, p_.convolverGainDb);
     profiler_.lap(P::Convolver);
     // The level-matched A/B bypass: meters both sides always; while on, the untuned input at the
     // tuned chain's loudness replaces the tuned signal here, ahead of the master limiter and
     // volume. Held off while measuring. Off, the tuned signal passes untouched. (Its time is
     // counted with the master limiter's.)
-    compare_.process(chunkRawIn_.data(), chunkConvL_.data(), chunkConvR_.data(), frames,
+    compare_.process(chunkRawIn_.data(), chunkL_.data(), chunkR_.data(), frames,
                      !p_.measurementNeutral && p_.measGenType == 0);
-    // The master limiter, volume, Deep bass and the hardware swap.
+    // The master limiter, volume, Deep bass and the output swap.
     processBackStages(frames);
     // The fault check, the output fade, the output guard and the capture tap.
     bool nonFinite = false, overRange = false;
     std::int64_t clipped = 0;
     for (std::size_t i = 0; i < frames; ++i) {
-        float l = chunkConvL_[i], r = chunkConvR_[i];
+        float l = chunkL_[i], r = chunkR_[i];
         if (i == inputFaultFrame_ && !overRange) {
-            // A NaN/Inf ahead of the band split (processInputStages()): the same fault as one
+            // A NaN/Inf out of the input stages (processInputStages()): the same fault as one
             // reaching the output, from the frame it appeared on.
             nonFinite = true;
         }
@@ -648,13 +309,8 @@ void NativeBmwDspProcessor::processChunk(float* w, std::size_t frames) {
             } else if (fadeGain_ < 1.f) {
                 fadeGain_ = std::min(1.f, fadeGain_ + fadeInStep_);
             }
-            if (modeSwitchPending_) {
-                convolverModeGain_ = std::max(0.f, convolverModeGain_ - 1.f / (0.005f * sampleRate_));
-            } else {
-                convolverModeGain_ = std::min(1.f, convolverModeGain_ + 1.f / (0.05f * sampleRate_));
-            }
-            l *= fadeGain_ * convolverModeGain_;
-            r *= fadeGain_ * convolverModeGain_;
+            l *= fadeGain_;
+            r *= fadeGain_;
             clipped += (std::fabs(l) > 1.f) + (std::fabs(r) > 1.f);
         }
         l = NativeBmwDsp::outputGuard(l);
@@ -715,38 +371,22 @@ void NativeBmwDspProcessor::clearChainState() {
     // again on every chunk.
     headroom_ = headroomTarget_;
     masterGain_ = masterGainTarget_;
-    rebuildPolarityAndMute(/*snap=*/true);
+    rebuildChannelMute(/*snap=*/true);
     compare_.clear();
     deepBassStrength_ = deepBassOn() ? p_.deepBassStrength : 0.f;
     deepBassMaxDb_ = p_.deepBassMaxDb;
     retuneDeepBass();
-    monoBassMix_ = p_.monoBassEnabled ? 1.f : 0.f;
     snapMixes();
     mbc_.snapMix();
-    convolver_.snap(audioConvolverMode_ == 0 && p_.convolverEnabled, p_.convolverGainDb);
-    for (auto& stage : bandConvolvers_) {
-        stage.snap(audioConvolverMode_ == 1 && p_.convolverEnabled, std::min(0.f, p_.convolverGainDb));
-        stage.clearHistory();
-    }
+    convolver_.snap(p_.convolverEnabled, p_.convolverGainDb);
     // Every stage that keeps history, front to back. Coefficients, settings and the convolver's
     // kernel stay as they are: only what the audio left behind goes. Nothing here allocates.
     inputDcL_.clear();
     inputDcR_.clear();
-    monoBass_.clear();
     inputPeq_.clear();
-    lowPeq_.clear();
-    midPeq_.clear();
-    highPeq_.clear();
     mbc_.resetState();
     virtual_.clear();
-    for (auto& out : outputs_) {
-        out.clearState();
-    }
-    for (BusLimiter* b : {&busLimLow_, &busLimMid_, &busLimHigh_}) {
-        b->clear();
-    }
     tilt_.clear();
-    measBus_.clear();
     convolver_.clearHistory();
     limiter_.clear();
     deepBass_.clear();
@@ -835,19 +475,6 @@ void NativeBmwDspProcessor::readMbcMeter(float* v, std::size_t n) const {
     }
     mbc_.readMeter(v, mbcEnabledMeterFlag_.load(std::memory_order_relaxed));
 }
-void NativeBmwDspProcessor::readBusLimiterMeter(float* v, std::size_t n) const {
-    if (!v || n < 2) {
-        return;
-    }
-    v[0] = busLimLowEnabledMeterFlag_.load(std::memory_order_relaxed)
-               ? busLimLow_.grDb.load(std::memory_order_relaxed) : 0.f;
-    v[1] = busLimMidEnabledMeterFlag_.load(std::memory_order_relaxed)
-               ? busLimMid_.grDb.load(std::memory_order_relaxed) : 0.f;
-    if (n >= 3) {
-        v[2] = busLimHighEnabledMeterFlag_.load(std::memory_order_relaxed)
-                   ? busLimHigh_.grDb.load(std::memory_order_relaxed) : 0.f;
-    }
-}
 void NativeBmwDspProcessor::readVirtualMeter(float* v, std::size_t n) const {
     if (!v) {
         return;
@@ -876,15 +503,12 @@ void NativeBmwDspProcessor::readMasterLimiterMeter(float* v, std::size_t n) cons
 void NativeBmwDspProcessor::updateMixTargets() {
     dcTarget_ = p_.dcBlockerOn ? 1.f : 0.f;
     preEqTarget_ = peqEnabled_ && p_.preEqOn ? 1.f : 0.f;
-    bandEqTarget_ = peqEnabled_ && p_.bandEqOn ? 1.f : 0.f;
 }
 
 void NativeBmwDspProcessor::snapMixes() {
     updateMixTargets();
     dcMix_ = dcTarget_;
     preEqMix_ = preEqTarget_;
-    bandEqMix_.fill(bandEqTarget_);
-    xoverMix_ = p_.crossoverBypass ? 1.f : 0.f;
 }
 
 void NativeBmwDspProcessor::publishStatus() {
@@ -895,45 +519,8 @@ void NativeBmwDspProcessor::publishStatus() {
             mask |= 1u << bit;
         }
     };
-    const bool bands = !p_.crossoverBypass;
-    const bool highRuns = bands && !p_.highXoPass;
-    // A band's own stages only count while that band plays.
-    auto bandRuns = [&](std::size_t out) {
-        return bands && (NativeBmwRouting::band(out) != NativeBmwRouting::Band::High || highRuns);
-    };
     mark(sch::kStagePreEq, peqEnabled_ && p_.preEqOn &&
                                (inputPeq_.leftCount + inputPeq_.rightCount > 0 || peqPreampDb_ != 0.f));
-    mark(sch::kStageCrossover, bands);
-    const std::size_t bandEqSections = lowPeq_.leftCount + lowPeq_.rightCount + midPeq_.leftCount +
-                                       midPeq_.rightCount +
-                                       (highRuns ? highPeq_.leftCount + highPeq_.rightCount : 0);
-    mark(sch::kStageBandEq, bands && peqEnabled_ && p_.bandEqOn && bandEqSections > 0);
-    bool gain = false, delay = false, polarity = false, subsonic = false;
-    int allPassOutputs = 0;
-    for (std::size_t out = 0; out < outputs_.size(); ++out) {
-        if (!bandRuns(out)) {
-            continue;
-        }
-        const auto& rt = outputs_[out];
-        gain = gain || rt.gain != 1.f;
-        delay = delay || rt.delay.delay != 0.f;
-        polarity = polarity || rt.polarityInverted;
-        bool ap = false;
-        for (const auto& section : rt.allPass) {
-            ap = ap || section.enabled;
-        }
-        allPassOutputs += ap ? 1 : 0;
-        subsonic = subsonic || (NativeBmwRouting::band(out) == NativeBmwRouting::Band::Low &&
-                                outputConfigs_[out].subsonicEnabled);
-    }
-    mark(sch::kStageBandGain, gain);
-    mark(sch::kStageBandDelay, delay);
-    mark(sch::kStagePolarity, polarity);
-    mark(sch::kStageAllPass, allPassOutputs > 0);
-    mark(sch::kStageSubsonic, subsonic);
-    mark(sch::kStageBusLimiter,
-         bands && (p_.busLimLowEnabled || p_.busLimMidEnabled || (highRuns && p_.busLimHighEnabled)));
-    mark(sch::kStageMonoBass, p_.monoBassEnabled);
     mark(sch::kStageVirtualCentre, p_.virtualStage.enabled);
     mark(sch::kStageMbc, p_.mbcEnabled);
     mark(sch::kStageTilt, p_.tilt);
@@ -944,13 +531,9 @@ void NativeBmwDspProcessor::publishStatus() {
     mark(sch::kStageHeadroom, p_.headroom != 0.f);
     mark(sch::kStagePostGain, p_.postGainL != 0.f || p_.postGainR != 0.f);
     mark(sch::kStageDcBlocker, p_.dcBlockerOn);
-    mark(sch::kStageMeasurementMute, p_.measurementMute != 0);
     mark(sch::kStageChannelMute, p_.channelMute != 0);
     mark(sch::kStageSignalGenerator, p_.measGenType != 0);
 
-    const auto& midL = outputConfigs_[static_cast<std::size_t>(OutputId::MidLeft)];
-    const auto& midR = outputConfigs_[static_cast<std::size_t>(OutputId::MidRight)];
-    const int ways = !bands ? 0 : highRuns && midL.upperCrossoverEnabled && midR.upperCrossoverEnabled ? 3 : 2;
     int mbcBands = 0;
     if (p_.mbcEnabled) {
         for (const auto& band : p_.mbcBand) {
@@ -962,11 +545,11 @@ void NativeBmwDspProcessor::publishStatus() {
         static_cast<float>(mask),
         p_.measurementNeutral ? 1.f : 0.f,
         static_cast<float>(p_.neutralAllow),
-        static_cast<float>(ways),
+        0.f,  // retired: the band split's 2-way/3-way state
         p_.tiltAmount,
         p_.limiterThreshDb,
         static_cast<float>(mbcBands),
-        static_cast<float>(allPassOutputs),
+        0.f,  // retired: outputs with an all-pass section running
         p_.masterVolumeDb,
         p_.masterMute ? 1.f : 0.f,
         p_.headroom,
@@ -995,11 +578,7 @@ void NativeBmwDspProcessor::readEngineStatus(float* v, std::size_t n) const {
     if (count > 1) {
         // The convolver counts only while a kernel is installed on the audio side.
         auto mask = static_cast<std::uint32_t>(v[1]);
-        const bool loaded = activeConvolverMode() == 1
-            // High may have none: a 2-way set.
-            ? bandConvolvers_[0].kernelActive() && bandConvolvers_[1].kernelActive()
-            : convolver_.kernelActive();
-        if (!loaded) {
+        if (!convolver_.kernelActive()) {
             mask &= ~(1u << nbschema::kStageConvolver);
         }
         v[1] = static_cast<float>(mask);
@@ -1016,14 +595,12 @@ bool NativeBmwDspProcessor::selfTestSource(SelfTestSource& out) {
         out.peqValid = rawPeq_.valid;
         out.peqEnabled = rawPeq_.enabled;
         out.peqPreampDb = rawPeq_.preampDb;
-        out.peqBanks = rawPeq_.banks;
+        out.peqBands = rawPeq_.bands;
         out.sampleRate = configSampleRate_.load(std::memory_order_relaxed);
     }
     {
         std::lock_guard<std::mutex> lock(convolverMutex_);
-        out.convolverMode = convolverMode();
         out.ir = convolverStreamIr_;
-        out.bandIrs = bandConvolverStreamIrs_;
     }
     return true;
 }
@@ -1032,8 +609,7 @@ std::vector<double> NativeBmwDspProcessor::captureTruthSnapshot() {
     std::vector<double> out;
     // Every value the snapshot can hold, so filling it never allocates (it may be the audio
     // thread that fills it).
-    out.reserve(3 + NativeBmwRouting::kOutputCount * kTruthOutputWidth +
-                4 * (3 + kMaxPeqSectionsPerChannel * 6) + kEngineStatusSize);
+    out.reserve(3 + (3 + kMaxPeqSectionsPerChannel * 6) + kEngineStatusSize);
     std::lock_guard<std::mutex> lock(controlMutex_);
     request_.kind = RequestKind::TruthSnapshot;
     request_.truth = &out;
@@ -1048,46 +624,6 @@ void NativeBmwDspProcessor::fillTruthSnapshot(std::vector<double>& out) {
     out.push_back(static_cast<double>(sampleRate_));
     out.push_back(peqEnabled_ ? 1.0 : 0.0);
     out.push_back(static_cast<double>(peqPreampDb_));
-
-    // Appends one Biquad's topology + every coefficient field (opA is only meaningful for the two
-    // one-pole topologies; SVF's a1/a2/a3/m0/m1/m2 are only meaningful for Svf2 -- the unused half
-    // is still emitted, as whatever that field's default-constructed/last-built value happens to
-    // be, so the block width stays fixed and callers can tell a genuine SVF identity stage
-    // (a1=a2=a3=0, m0=1,m1=0,m2=0) apart from a one-pole stage without a side channel).
-    auto appendStage = [&out](const Biquad& stage) {
-        out.push_back(static_cast<double>(static_cast<std::uint8_t>(stage.topology)));
-        out.push_back(stage.a1);
-        out.push_back(stage.a2);
-        out.push_back(stage.a3);
-        out.push_back(stage.m0);
-        out.push_back(stage.m1);
-        out.push_back(stage.m2);
-        out.push_back(stage.op_a);
-    };
-
-    for (OutputId id : {OutputId::LowLeft, OutputId::LowRight, OutputId::MidLeft,
-                        OutputId::MidRight, OutputId::HighLeft, OutputId::HighRight}) {
-        const auto& cfg = outputConfig(id);
-        const auto& rt = output(id);
-        out.push_back(static_cast<double>(cfg.crossoverFreq));
-        out.push_back(static_cast<double>(static_cast<std::uint8_t>(cfg.crossoverType)));
-        // Mid/High outputs never read subsonicEnabled (see processMidCrossover/
-        // processHighCrossover) -- report that truthfully rather than echoing back a config
-        // field that has no runtime effect there.
-        const bool subsonicApplies = NativeBmwRouting::isLowBandOutput(id) && cfg.subsonicEnabled;
-        out.push_back(subsonicApplies ? 1.0 : 0.0);
-        out.push_back(static_cast<double>(cfg.subsonicFreq));
-        out.push_back(rt.muted ? 1.0 : 0.0);
-        out.push_back(rt.polarityInverted ? 1.0 : 0.0);
-        out.push_back(20.0 * std::log10(std::max(static_cast<double>(rt.gain), 1e-9)));
-        out.push_back(sampleRate_ > 0.f
-                           ? static_cast<double>(rt.delay.delay) * 1000.0 / sampleRate_
-                           : 0.0);
-        appendStage(rt.crossover1);
-        appendStage(rt.crossover2);
-        appendStage(rt.crossover3);
-        appendStage(rt.crossover4);
-    }
 
     auto appendBank = [&out, this](const std::array<double, kMaxPeqSectionsPerChannel * kPeqBandWidth>& values,
                              std::size_t valueCount, const PeqBank& bank) {
@@ -1111,9 +647,6 @@ void NativeBmwDspProcessor::fillTruthSnapshot(std::vector<double>& out) {
         }
     };
     appendBank(inputPeqValues_, inputPeqValueCount_, inputPeq_);
-    appendBank(lowPeqValues_, lowPeqValueCount_, lowPeq_);
-    appendBank(midPeqValues_, midPeqValueCount_, midPeq_);
-    appendBank(highPeqValues_, highPeqValueCount_, highPeq_);
     // The engine status as of this same instant (installPending() above published it).
     float status[kEngineStatusSize];
     readEngineStatus(status, kEngineStatusSize);
@@ -1472,134 +1005,3 @@ void NativeBmwDspProcessor::runControlRequest() {
     ownership_.store(kOwnerFree, std::memory_order_release);
 }
 
-// ---- Independent correction FIRs for the existing software bands ---------------------------
-void NativeBmwDspProcessor::commitBandConvolverLocked(
-    int band, std::unique_ptr<NativeBmwDsp::ConvolverKernel> kernel,
-    std::shared_ptr<const NativeBmwDsp::ConvolverIr> streamIr, float rate,
-    std::size_t frames, const std::string& error) {
-    ++convolverGeneration_;
-    auto& info = bandConvolverInfos_[band];
-    info.streamRate = rate;
-    info.streamFrames = kernel ? frames : 0;
-    info.partitions = kernel ? kernel->partitions() : 0;
-    info.peakGainDb = kernel ? kernel->peakGainDb() : -200.0;
-    info.latencyFrames = kernel ? kernel->latencyFrames() : 0;
-    info.latencyMs = rate > 0 ? info.latencyFrames * 1000.0 / rate : 0;
-    info.error = error;
-    bandConvolverStreamIrs_[band] = kernel ? std::move(streamIr) : nullptr;
-    if (!kernel) requestedConvolverMode_.store(0, std::memory_order_release);
-    bandConvolvers_[band].publish(std::move(kernel));
-}
-
-bool NativeBmwDspProcessor::loadBandConvolverIr(int band, const char* path, std::string& error) {
-    if (band < 0 || band >= 3 || !path) { error = "Invalid band or path"; return false; }
-    NativeBmwDsp::ConvolverIr ir;
-    if (!NativeBmwDsp::loadConvolverIrWav(path, ir, error)) return false;
-    return loadBandConvolverIr(band, std::move(ir), error);
-}
-
-bool NativeBmwDspProcessor::loadBandConvolverIr(int band, NativeBmwDsp::ConvolverIr ir,
-                                               std::string& error) {
-    if (band < 0 || band >= 3 || ir.frames() == 0 || ir.sampleRate < 8000 ||
-        !std::isfinite(ir.sampleRate) || (ir.stereo() && ir.right.size() != ir.frames())) {
-        error = "No usable band IR"; return false;
-    }
-    if (ir.channels == 0) ir.channels = ir.stereo() ? 2 : 1;
-    float rate = configSampleRate_.load(std::memory_order_relaxed);
-    std::size_t frames = 0;
-    std::shared_ptr<const NativeBmwDsp::ConvolverIr> streamIr;
-    auto kernel = buildConvolverKernel(ir, rate, frames, streamIr, error);
-    if (!kernel) return false;  // previous slot survives a rejected file
-    std::lock_guard<std::mutex> lock(convolverMutex_);
-    const float now = configSampleRate_.load(std::memory_order_relaxed);
-    if (std::fabs(now - rate) > .5f) {
-        rate = now;
-        kernel = buildConvolverKernel(ir, rate, frames, streamIr, error);
-        if (!kernel) return false;
-    }
-    auto& info = bandConvolverInfos_[band];
-    info = ConvolverInfo{};
-    info.loaded = true;
-    info.channels = ir.channels;
-    info.sourceRate = ir.sampleRate;
-    info.sourceFrames = ir.frames();
-    bandConvolverSources_[band] = std::move(ir);
-    commitBandConvolverLocked(band, std::move(kernel), std::move(streamIr), rate, frames, "");
-    error.clear();
-    return true;
-}
-
-void NativeBmwDspProcessor::clearBandConvolverIr(int band) {
-    if (band < 0 || band >= 3) return;
-    std::lock_guard<std::mutex> lock(convolverMutex_);
-    // Retain the other files, but never run a partially corrected set.
-    requestedConvolverMode_.store(0, std::memory_order_release);
-    ++convolverGeneration_;
-    bandConvolverInfos_[band] = ConvolverInfo{};
-    bandConvolverSources_[band] = NativeBmwDsp::ConvolverIr{};
-    bandConvolverStreamIrs_[band].reset();
-    bandConvolvers_[band].publish(nullptr);
-}
-
-NativeBmwDspProcessor::ConvolverInfo NativeBmwDspProcessor::bandConvolverInfo(int band) {
-    std::lock_guard<std::mutex> lock(convolverMutex_);
-    return band >= 0 && band < 3 ? bandConvolverInfos_[band] : ConvolverInfo{};
-}
-
-bool NativeBmwDspProcessor::setConvolverMode(int mode, std::string& error) {
-    std::lock_guard<std::mutex> lock(convolverMutex_);
-    if (mode != 0 && mode != 1) { error = "Unknown convolver mode"; return false; }
-    if (mode == 1) {
-        for (int band = 0; band < 3; ++band) {
-            const auto& info = bandConvolverInfos_[band];
-            // A 2-way set has no High IR (High is silenced); High stays silent in this mode without one.
-            if (band == 2 && !info.loaded && info.error.empty()) continue;
-            if (!info.loaded || info.streamFrames == 0 || !info.error.empty()) {
-                error = "Load valid Low and Mid IRs (and High, if it has one) before selecting per-band mode";
-                return false;
-            }
-        }
-    }
-    if (requestedConvolverMode_.exchange(mode, std::memory_order_acq_rel) != mode) ++convolverGeneration_;
-    error.clear();
-    return true;
-}
-
-NativeBmwDspProcessor::ConvolverSnapshot NativeBmwDspProcessor::bandConvolverSnapshot(int band) {
-    std::lock_guard<std::mutex> lock(convolverMutex_);
-    ConvolverSnapshot s;
-    s.generation = convolverGeneration_;
-    if (band >= 0 && band < 3) {
-        s.ir = bandConvolverStreamIrs_[band];
-        s.latencyFrames = bandConvolverInfos_[band].latencyFrames;
-        s.peakGainDb = bandConvolverInfos_[band].peakGainDb;
-    }
-    return s;
-}
-
-void NativeBmwDspProcessor::rebuildBandConvolversForRate() {
-    for (int band = 0; band < 3; ++band) {
-        for (;;) {
-            NativeBmwDsp::ConvolverIr source;
-            std::uint64_t generation;
-            float rate;
-            {
-                std::lock_guard<std::mutex> lock(convolverMutex_);
-                rate = configSampleRate_.load(std::memory_order_relaxed);
-                const auto& info = bandConvolverInfos_[band];
-                if (!info.loaded || std::fabs(info.streamRate - rate) <= .5f) break;
-                source = bandConvolverSources_[band];
-                generation = convolverGeneration_;
-            }
-            std::string error;
-            std::size_t frames = 0;
-            std::shared_ptr<const NativeBmwDsp::ConvolverIr> streamIr;
-            auto kernel = buildConvolverKernel(source, rate, frames, streamIr, error);
-            std::lock_guard<std::mutex> lock(convolverMutex_);
-            if (generation != convolverGeneration_ ||
-                std::fabs(configSampleRate_.load(std::memory_order_relaxed) - rate) > .5f) continue;
-            commitBandConvolverLocked(band, std::move(kernel), std::move(streamIr), rate, frames, error);
-            break;
-        }
-    }
-}

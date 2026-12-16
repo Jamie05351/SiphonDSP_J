@@ -7,10 +7,16 @@ on:
       - master
       # The head-unit-only build: master plus the home launcher.
       - head-unit
+      # The DTX480E builds: the band split removed (the Clarion DTX480E does it). dtx-head-unit
+      # is dtx-master plus the home launcher, as head-unit is to master.
+      - dtx-master
+      - dtx-head-unit
   push:
     branches:
       - master
       - head-unit
+      - dtx-master
+      - dtx-head-unit
     tags:
       - v*
 

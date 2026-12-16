@@ -152,7 +152,7 @@ private fun InfoLine(text: String, modifier: Modifier, color: Color = InfoColor,
 
 /**
  * Deep bass on your car: the boost now (solid, centre marked) and at the quietest volume (dashed),
- * your car baseline (dashed grey) with today's boost on it (white), the Low | Mid split, and where
+ * your car baseline (dashed grey) with today's boost on it (white), and where
  * the master volume sits between full (no boost) and quiet (Max boost).
  */
 @Composable
@@ -165,7 +165,6 @@ private fun DeepBassOnCarGraph(dsp: BmwDspState, modifier: Modifier) {
     val values = dsp.values
     val now = NativeBmwDspValues.deepBassCurve(values)
     val quietest = NativeBmwDspValues.deepBassCurve(values, volumeDb = NativeBmwDspValues.MASTER_VOLUME_MIN_DB.toDouble())
-    val splitHz = values.getOrNull(NativeBmwDspValues.INDEX_LOW_CROSSOVER_FREQ)?.toDouble() ?: 80.0
     val volumeDb = values.getOrElse(NativeBmwDspValues.INDEX_MASTER_VOLUME_DB) { 0f }
     val shape = RoundedCornerShape(14.dp)
     val measurer = rememberTextMeasurer()
@@ -188,7 +187,7 @@ private fun DeepBassOnCarGraph(dsp: BmwDspState, modifier: Modifier) {
             }
         }
         Canvas(Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = description }) {
-            drawDeepBassOnCar(now, quietest, baseline, side, splitHz, measurer)
+            drawDeepBassOnCar(now, quietest, baseline, side, measurer)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("— now", color = DeepBassAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -209,7 +208,6 @@ private fun DrawScope.drawDeepBassOnCar(
     quietest: NativeBmwDspValues.DeepBassCurve,
     baseline: CarBaseline?,
     side: Int,
-    splitHz: Double,
     measurer: TextMeasurer,
 ) {
     val left = 30.dp.toPx()
@@ -227,13 +225,6 @@ private fun DrawScope.drawDeepBassOnCar(
         drawLine(GridColor, Offset(x(f), top), Offset(x(f), bottom), 1.dp.toPx())
         val t = measurer.measure(if (f == 300.0) "300 Hz" else f.toInt().toString(), label)
         drawText(t, topLeft = Offset((x(f) - t.size.width / 2).coerceIn(left, size.width - t.size.width), bottom + 2.dp.toPx()))
-    }
-    // The Low | Mid split: the boost should sit in the Low band.
-    if (splitHz in GraphMinHz..GraphMaxHz) {
-        val sx = x(splitHz)
-        drawLine(SplitColor, Offset(sx, top), Offset(sx, bottom), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-        val t = measurer.measure("Low | Mid ${splitHz.toInt()} Hz", TextStyle(color = SplitColor, fontSize = 10.sp, fontWeight = FontWeight.Bold))
-        drawText(t, topLeft = Offset((sx + 4.dp.toPx()).coerceAtMost(size.width - t.size.width), top))
     }
     val boostNow = boostDb(now)
     fun path(db: DoubleArray) = Path().apply {
@@ -329,7 +320,6 @@ private fun formatVolume(db: Float): String = if (db >= 0f) "0" else "%.0f".form
 private val DeepBassAccent = Color(BmwDashboardSkin.SLIDER_DEEP_BASS_COLOR)
 private val InfoColor = Color(0xFF969EA8)
 private val GridColor = Color(0xFF23262D)
-private val SplitColor = Color(0xFFF0A608)
 private const val GraphMinHz = 20.0
 private const val GraphMaxHz = 300.0
 private const val GraphTopDb = 15.0

@@ -61,11 +61,7 @@ class Bench {
 public:
     explicit Bench(const NativeBmwDspProcessor::SelfTestSource& source) : source_(source) {
         const double rate = source.sampleRate;
-        double irFrames = source.ir ? static_cast<double>(source.ir->frames()) : 0.0;
-        if (source.convolverMode == 1) {
-            irFrames = 0;
-            for (const auto& ir : source.bandIrs) if (ir) irFrames = std::max(irFrames, double(ir->frames()));
-        }
+        const double irFrames = source.ir ? static_cast<double>(source.ir->frames()) : 0.0;
         const double want = std::max(rate * kSelfTestSeconds, 2.0 * irFrames + 0.25 * rate);
         frames_ = 1;
         while (static_cast<double>(frames_) < want) {
@@ -99,10 +95,8 @@ public:
             return false;
         }
         if (source_.peqValid) {
-            const auto& b = source_.peqBanks;
-            if (!p->configurePeq(source_.peqEnabled, source_.peqPreampDb, b[0].data(), b[0].size(),
-                                 b[1].data(), b[1].size(), b[2].data(), b[2].size(), b[3].data(),
-                                 b[3].size())) {
+            const auto& b = source_.peqBands;
+            if (!p->configurePeq(source_.peqEnabled, source_.peqPreampDb, b.data(), b.size())) {
                 return false;
             }
         }
@@ -110,15 +104,6 @@ public:
             std::string error;
             ConvolverIr ir = *source_.ir;
             (void)p->loadConvolverIr(std::move(ir), error);
-        }
-        if (source_.convolverMode == 1) {
-            std::string error;
-            for (int b = 0; b < 3; ++b) {
-                // A 2-way set has no High IR (the engine then holds High silent, as here).
-                if (b == 2 && !source_.bandIrs[b]) continue;
-                if (!source_.bandIrs[b] || !p->loadBandConvolverIr(b, *source_.bandIrs[b], error)) return false;
-            }
-            if (!p->setConvolverMode(1, error)) return false;
         }
         // Warm-up: installs everything and lets an IR's arrival fade finish.
         std::vector<float> buffer(2 * frames_, 0.f);
@@ -136,8 +121,10 @@ public:
             p->notifyStreamStartUnfaded();
             p->process(buffer.data(), buffer.size());
             Path& path = side == 0 ? out.left : out.right;
-            // The car's Left speaker is the hardware output's right channel (processFrameBack()).
-            const int directChannel = side == 0 ? 1 : 0;
+            // With the output swap on, the car's Left speaker is the hardware output's right
+            // channel (processBackStages()); off, the channels go straight through.
+            const bool swapped = source_.config[sch::kOutputSwap] >= .5f;
+            const int directChannel = swapped ? (side == 0 ? 1 : 0) : side;
             path.direct.assign(frames_, Complex());
             path.cross.assign(frames_, Complex());
             double peak = -1.0;
@@ -206,22 +193,6 @@ Deviation compare(const Response& r, const Response* ref, std::size_t frames, do
     return dev;
 }
 
-bool bandStage(int bit) {
-    switch (bit) {
-        case sch::kStageBandEq:
-        case sch::kStageBandGain:
-        case sch::kStageBandDelay:
-        case sch::kStagePolarity:
-        case sch::kStageAllPass:
-        case sch::kStageSubsonic:
-        case sch::kStageBusLimiter:
-        case sch::kStageMeasurementMute:
-            return true;
-        default:
-            return false;
-    }
-}
-
 }  // namespace
 
 SelfTestResult runSelfTest(const NativeBmwDspProcessor::SelfTestSource& source) {
@@ -253,7 +224,7 @@ SelfTestResult runSelfTest(const NativeBmwDspProcessor::SelfTestSource& source) 
     result.phaseDevDeg = dev.phaseDeg;
     result.crosstalkDb = dev.crosstalkDb;
     constexpr std::uint32_t kLevelDependent =
-        (1u << sch::kStageMbc) | (1u << sch::kStageBusLimiter) | (1u << sch::kStageMasterLimiter) |
+        (1u << sch::kStageMbc) | (1u << sch::kStageMasterLimiter) |
         (1u << sch::kStageVirtualCentre);
     result.levelDependentStages = result.activeStages & kLevelDependent;
 
@@ -265,27 +236,16 @@ SelfTestResult runSelfTest(const NativeBmwDspProcessor::SelfTestSource& source) 
             c[sch::kNeutralAllow] = static_cast<float>(allow);
             return c;
         };
-        const std::uint32_t crossoverBit = 1u << sch::kStageCrossover;
-        Response crossoverOnly;
-        bool haveCrossoverOnly = false;
         for (int bit = 0; bit < sch::kStageNeutralCount; ++bit) {
             const std::uint32_t mask = 1u << bit;
             if (!(result.activeStages & mask)) {
                 continue;
             }
-            const bool band = bandStage(bit);
-            if (band && !haveCrossoverOnly) {
-                haveCrossoverOnly = bench.measure(isolated(crossoverBit), crossoverOnly);
-                if (!haveCrossoverOnly) {
-                    continue;
-                }
-            }
             Response alone;
-            if (!bench.measure(isolated(band ? mask | crossoverBit : mask), alone)) {
+            if (!bench.measure(isolated(mask), alone)) {
                 continue;
             }
-            const Deviation d =
-                compare(alone, band ? &crossoverOnly : nullptr, frames, rate, result.lowHz, result.highHz);
+            const Deviation d = compare(alone, nullptr, frames, rate, result.lowHz, result.highHz);
             if (!d.passes()) {
                 result.alteringStages |= mask;
             }

@@ -69,7 +69,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         const std::size_t n = bands.size();
         const std::size_t full = std::min<std::size_t>((counts & 3) * 5, n);
         proc.configurePeq((counts & 4) != 0, static_cast<float>(bands.empty() ? 0.0 : bands[0]),
-                          bands.data(), full, bands.data(), n, bands.data(), n / 2, bands.data(), n / 5 * 5);
+                          bands.data(), (counts & 8) != 0 ? n / 5 * 5 : full);
     }
 
     // Loud input, a buffer long enough for the ramps and limiter lookahead to move.

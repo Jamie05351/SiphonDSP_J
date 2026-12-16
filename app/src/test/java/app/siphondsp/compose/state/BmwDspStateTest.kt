@@ -52,11 +52,11 @@ class BmwDspStateTest {
     fun successfulCommitPersistsMirroredValues() {
         val context = context()
         val state = BmwDspState(context)
-        assertTrue(state.commit(NativeBmwDspValues.INDEX_LOW_DELAY_L, 1.5f,
-            intArrayOf(NativeBmwDspValues.INDEX_LOW_DELAY_R)))
+        assertTrue(state.commit(NativeBmwDspValues.INDEX_POST_GAIN_L, 1.5f,
+            intArrayOf(NativeBmwDspValues.INDEX_POST_GAIN_R)))
         val saved = NativeBmwDspValues.load(context)
-        assertEquals(1.5f, saved[NativeBmwDspValues.INDEX_LOW_DELAY_L], 0f)
-        assertEquals(1.5f, saved[NativeBmwDspValues.INDEX_LOW_DELAY_R], 0f)
+        assertEquals(1.5f, saved[NativeBmwDspValues.INDEX_POST_GAIN_L], 0f)
+        assertEquals(1.5f, saved[NativeBmwDspValues.INDEX_POST_GAIN_R], 0f)
     }
 
     @Test
@@ -85,10 +85,10 @@ class BmwDspStateTest {
         assertTrue(crossover.commit(NativeBmwDspValues.INDEX_HEADROOM, -4f))
         // The other screen sees it at once, and its own later commit keeps it.
         assertEquals(-4f, gains.get(NativeBmwDspValues.INDEX_HEADROOM), 0f)
-        assertTrue(gains.commit(NativeBmwDspValues.INDEX_LOW_DELAY_L, 0.8f))
+        assertTrue(gains.commit(NativeBmwDspValues.INDEX_POST_GAIN_L, 0.8f))
         val saved = NativeBmwDspValues.load(context)
         assertEquals(-4f, saved[NativeBmwDspValues.INDEX_HEADROOM], 0f)
-        assertEquals(0.8f, saved[NativeBmwDspValues.INDEX_LOW_DELAY_L], 0f)
+        assertEquals(0.8f, saved[NativeBmwDspValues.INDEX_POST_GAIN_L], 0f)
     }
 
     @Test
@@ -149,30 +149,30 @@ class BmwDspStateTest {
     }
 
     @Test
-    fun committedCrossoverTypeAndFrequencyReadBackExactly() {
+    fun committedTiltAmountAndFrequencyReadBackExactly() {
         // The fields whose commits a per-commit disk reload once made unreliable (#387).
         val context = context()
         val state = BmwDspState(context)
-        val type = NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)
-        val freq = NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)
-        assertTrue(state.commit(type, NativeBmwDspValues.CROSSOVER_TYPE_BW2))
-        assertTrue(state.commit(freq, 95f))
+        val amount = NativeBmwDspValues.INDEX_TILT_AMOUNT
+        val freq = NativeBmwDspValues.INDEX_TILT_FREQ
+        assertTrue(state.commit(amount, 1.5f))
+        assertTrue(state.commit(freq, 950f))
         assertTrue(state.commit(NativeBmwDspValues.INDEX_HEADROOM, -2f))  // a later, unrelated commit
         val saved = NativeBmwDspValues.load(context)
-        assertEquals(NativeBmwDspValues.CROSSOVER_TYPE_BW2, saved[type], 0f)
-        assertEquals(95f, saved[freq], 0f)
-        assertEquals(NativeBmwDspValues.CROSSOVER_TYPE_BW2, state.get(type), 0f)
-        assertEquals(95f, state.get(freq), 0f)
+        assertEquals(1.5f, saved[amount], 0f)
+        assertEquals(950f, saved[freq], 0f)
+        assertEquals(1.5f, state.get(amount), 0f)
+        assertEquals(950f, state.get(freq), 0f)
     }
 
     @Test
     fun aCommitKeepsAnotherControlsDragRunningWithoutSavingIt() {
         val context = context()
         val state = BmwDspState(context)
-        val persistedDelay = NativeBmwDspValues.load(context)[NativeBmwDspValues.INDEX_LOW_DELAY_L]
-        state.preview(NativeBmwDspValues.INDEX_LOW_DELAY_L, 1.7f)  // finger still on this slider
+        val persistedDelay = NativeBmwDspValues.load(context)[NativeBmwDspValues.INDEX_POST_GAIN_L]
+        state.preview(NativeBmwDspValues.INDEX_POST_GAIN_L, 1.7f)  // finger still on this slider
         assertTrue(state.commit(NativeBmwDspValues.INDEX_HEADROOM, -6f))  // another control commits
-        assertEquals(1.7f, state.get(NativeBmwDspValues.INDEX_LOW_DELAY_L), 0f)  // no snap-back
-        assertEquals(persistedDelay, NativeBmwDspValues.load(context)[NativeBmwDspValues.INDEX_LOW_DELAY_L], 0f)
+        assertEquals(1.7f, state.get(NativeBmwDspValues.INDEX_POST_GAIN_L), 0f)  // no snap-back
+        assertEquals(persistedDelay, NativeBmwDspValues.load(context)[NativeBmwDspValues.INDEX_POST_GAIN_L], 0f)
     }
 }

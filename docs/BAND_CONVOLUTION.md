@@ -1,5 +1,10 @@
 # Stereo and per-band convolution
 
+> **Historical on `dtx-master` / `dtx-head-unit`.** This describes the band-split engine on `master`.
+> On this branch line the Clarion DTX480E does the band split, and the app outputs one tuned stereo
+> pair: Pre EQ, MBC, virtual centre, tilt, post gain, the stereo convolver, master limiter, volume,
+> Deep bass, then the switchable output L/R swap (slot 315 `outputSwap`). See the README.
+
 The convolver page selects one of two architectures. The legacy stereo IR stays in
 its original storage location. Low, Mid and High have separate stored correction IRs.
 Mode selection and gain trim are retained separately. All three band slots must load

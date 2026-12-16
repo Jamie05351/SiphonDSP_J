@@ -918,7 +918,7 @@ private fun Dock(
     Box(Modifier.at(0f, barTop + PillHeight, width, revealed).clipToBounds()) {
         // A rule between the bar and what it opened.
         Box(Modifier.padding(horizontal = s.dp(PanelTileInset)).fillMaxWidth().height(s.dp(1.5f)).background(HomePalette.PanelEdge))
-        val facts = rememberDockFacts(open = true, crossoverWays = engine.crossoverWays)
+        val facts = rememberDockFacts(open = true)
         val chainWidth = width - DockButtonsWidth
         // Not yet all the way up, or on the way down, the chain's controls take no taps.
         Box(

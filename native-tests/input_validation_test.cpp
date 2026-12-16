@@ -20,7 +20,7 @@ TEST_CASE("makePeq rejects an extreme-but-finite bell gain instead of silently z
 
     constexpr double kExtremeGainDb = -20000.0;  // finite, but A underflows to 0.0
     const double band[5] = {1000.0, kExtremeGainDb, 2.0, 0.0, 0.0};
-    CHECK_FALSE(proc.configurePeq(true, 0.f, band, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    CHECK_FALSE(proc.configurePeq(true, 0.f, band, 5));
 }
 
 TEST_CASE("configurePeq rejects a non-finite band type or channel instead of casting it") {
@@ -33,16 +33,16 @@ TEST_CASE("configurePeq rejects a non-finite band type or channel instead of cas
     REQUIRE(proc.configure(cfg.data(), cfg.size()));
 
     const double nanType[5] = {1000.0, 3.0, 1.0, std::numeric_limits<double>::quiet_NaN(), 0.0};
-    CHECK_FALSE(proc.configurePeq(true, 0.f, nanType, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    CHECK_FALSE(proc.configurePeq(true, 0.f, nanType, 5));
 
     const double infChannel[5] = {1000.0, 3.0, 1.0, 0.0, std::numeric_limits<double>::infinity()};
-    CHECK_FALSE(proc.configurePeq(true, 0.f, infChannel, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    CHECK_FALSE(proc.configurePeq(true, 0.f, infChannel, 5));
 
     const double hugeType[5] = {1000.0, 3.0, 1.0, std::numeric_limits<double>::max(), 0.0};
-    CHECK_FALSE(proc.configurePeq(true, 0.f, hugeType, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    CHECK_FALSE(proc.configurePeq(true, 0.f, hugeType, 5));
 
     const double hugeChannel[5] = {1000.0, 3.0, 1.0, 0.0, -std::numeric_limits<double>::max()};
-    CHECK_FALSE(proc.configurePeq(true, 0.f, hugeChannel, 5, nullptr, 0, nullptr, 0, nullptr, 0));
+    CHECK_FALSE(proc.configurePeq(true, 0.f, hugeChannel, 5));
 }
 
 TEST_CASE("configure rejects a non-finite MBC crossover before sorting") {
@@ -57,18 +57,17 @@ TEST_CASE("configure rejects non-finite control slots instead of clamping or swi
     // gain/delay and configure() still returned true; likewise `NaN >= .5f` is false, so a NaN
     // on/off slot silently switched that control off. One slot per section of the schema.
     for (const std::size_t slot : {std::size_t{0},     // master enable
+                                   std::size_t{5},     // headroom
+                                   std::size_t{10},    // post gain L
+                                   std::size_t{26},    // tilt amount
                                    std::size_t{144},   // MBC enable
-                                   std::size_t{189},   // master limiter enable
-                                   std::size_t{210},   // highXoPass (keeps High silent)
-                                   std::size_t{239},   // High Left muted
-                                   std::size_t{6},     // low gain L
-                                   std::size_t{21},    // mid delay L
-                                   std::size_t{139},   // meas-bus stopband octaves
                                    std::size_t{150},   // MBC band 0 threshold
-                                   std::size_t{183},   // low-bus limiter threshold
+                                   std::size_t{189},   // master limiter enable
                                    std::size_t{190},   // master limiter threshold
-                                   std::size_t{213},   // high delay L
-                                   std::size_t{235}}) {  // High Left crossover freq
+                                   std::size_t{271},   // virtual centre level
+                                   std::size_t{295},   // deep bass strength
+                                   std::size_t{308},   // convolver gain
+                                   std::size_t{315}}) {  // output swap
         for (const float bad : {std::numeric_limits<float>::quiet_NaN(),
                                 std::numeric_limits<float>::infinity()}) {
             NativeBmwDspProcessor proc;

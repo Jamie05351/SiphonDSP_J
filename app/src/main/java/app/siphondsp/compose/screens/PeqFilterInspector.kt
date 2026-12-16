@@ -58,8 +58,6 @@ import app.siphondsp.dsp.AutoHeadroomCalculator
 import app.siphondsp.fragment.PeqBandEditResult
 import app.siphondsp.fragment.PeqBandEditor
 import app.siphondsp.fragment.PeqDialogs
-import app.siphondsp.fragment.PeqScope
-import app.siphondsp.model.BmwPeqState
 import app.siphondsp.model.NativeBmwDspValues
 import app.siphondsp.model.ParametricEqBand
 import app.siphondsp.model.ParametricEqChannel
@@ -110,7 +108,7 @@ internal fun PeqSelectedFilter(
     val bands = holder.visibleBands
     val band = bands.getOrNull(index) ?: return
     val actions = rememberPeqFilterActions(holder, index)
-    val number = holder.filterNumberOffset + index + 1
+    val number = index + 1
     val colour = Color(peqFilterColor(number - 1))
     // A stepper column like the other workspaces': a group header in the filter's own (neon)
     // colour with its on switch, then the shared steppers.
@@ -132,7 +130,7 @@ internal fun PeqSelectedFilter(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("FILTER $number", color = colour, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("${holder.selectedScope.label.uppercase(Locale.ROOT)} · ${index + 1} of ${bands.size}" +
+                        Text("PRE EQ · ${index + 1} of ${bands.size}" +
                             if (band.enabled) "" else " · BYPASSED",
                             color = PeqMutedText, fontSize = 10.sp, maxLines = 1)
                     }
@@ -210,57 +208,23 @@ private fun InspectorParameter(label: String, control: @Composable () -> Unit) {
 @Composable
 private fun FilterActionsRow(holder: PeqStateHolder, index: Int, band: ParametricEqBand, onClose: () -> Unit) {
     val context = LocalContext.current
-    val scope = holder.selectedScope
-    var copyMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     fun run(result: PeqBandEditResult) {
-        copyMenu = false
         moreMenu = false
         holder.apply(result)
     }
     Row(Modifier.fillMaxWidth().height(InspectorRowHeight), horizontalArrangement = Arrangement.spacedBy(TargetGap),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            SmallButton("Move / copy to…", { copyMenu = true }, Modifier.fillMaxSize())
-            GlassMenu(expanded = copyMenu, onDismissRequest = { copyMenu = false }) {
-                val targets = PeqScope.entries.filter { it != scope }
-                // Move: out of this bank and into that one (one undo); the bank tabs follow it.
-                targets.forEach { target ->
-                    GlassItem(
-                        text = "Move to ${target.label}",
-                        colour = Color(scopeColour(target)),
-                        onClick = {
-                            val result = PeqBandEditor.moveFilterToScope(holder.peqState, scope, index, target)
-                            run(result)
-                            // Follow it only once it's really there: apply() keeps the old state when
-                            // the engine or the save refuses it (and reports a full bank itself).
-                            if (result is PeqBandEditResult.Changed && holder.hasBand(target, result.select)) {
-                                onClose()
-                                holder.selectedScope = target
-                                holder.selectedUuid = result.select
-                            }
-                        },
-                    )
-                }
-                GlassDivider()
-                // Copy: a copy there, this one stays.
-                targets.forEach { target ->
-                    GlassItem(
-                        text = "Copy to ${target.label}",
-                        colour = Color(scopeColour(target)),
-                        onClick = { run(PeqBandEditor.copyFilter(holder.peqState, scope, index, target)) },
-                    )
-                }
-            }
+            SmallButton("Duplicate", { run(PeqBandEditor.duplicateFilter(holder.peqState, index)) }, Modifier.fillMaxSize())
         }
         Box(Modifier.width(56.dp).fillMaxHeight()) {
             SmallButton("⋯", { moreMenu = true }, Modifier.fillMaxSize())
             GlassMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                GlassItem("Duplicate", onClick = { run(PeqBandEditor.duplicateFilter(holder.peqState, scope, index)) })
                 GlassItem("Move up", enabled = index > 0,
-                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, scope, index, index - 1)) })
+                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, index, index - 1)) })
                 GlassItem("Move down", enabled = index < holder.visibleBands.lastIndex,
-                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, scope, index, index + 1)) })
+                    onClick = { run(PeqBandEditor.moveFilter(holder.peqState, index, index + 1)) })
                 GlassDivider()
                 GlassItem("Delete filter", danger = true, onClick = {
                     moreMenu = false
@@ -373,14 +337,6 @@ internal fun channelColour(channel: ParametricEqChannel): Color = when (channel)
     ParametricEqChannel.LEFT -> Color(LeftChannelColor)
     ParametricEqChannel.RIGHT -> Color(RightChannelColor)
     ParametricEqChannel.LEFT_RIGHT -> PeqControlText
-}
-
-/** A bank's colour, as the graph legend and crossover tint use it. */
-internal fun scopeColour(scope: PeqScope): Int = when (scope) {
-    PeqScope.FULL -> android.graphics.Color.WHITE
-    PeqScope.LOW -> app.siphondsp.view.BmwDashboardSkin.LIGHT_BLUE
-    PeqScope.MID -> app.siphondsp.view.BmwDashboardSkin.MID_BAND_YELLOW
-    PeqScope.HIGH -> app.siphondsp.view.BmwDashboardSkin.HIGH_BAND_PINK
 }
 
 /** Bandwidth in octaves for a bell or notch (a shelf's Q isn't a bandwidth). */
@@ -533,5 +489,3 @@ private val PreampAccent = Color(app.siphondsp.view.BmwDashboardSkin.LIGHT_BLUE_
 private const val PEAK_DEBOUNCE_MS = 150L
 private const val PREAMP_MAX_DB = 12.0
 
-/** How many filters each bank holds, for the bank tabs. */
-internal fun BmwPeqState.bandCount(scope: PeqScope): Int = PeqBandEditor.bandsFor(this, scope).size

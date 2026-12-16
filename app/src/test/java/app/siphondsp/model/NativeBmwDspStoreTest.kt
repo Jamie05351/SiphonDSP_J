@@ -18,7 +18,7 @@ class NativeBmwDspStoreTest {
     fun saveLoadRoundTrips() {
         val store = NativeBmwDspStore(temporaryFolder.newFolder("round-trip"))
         val values = NativeBmwDspValues.DEFAULTS.copyOf().also {
-            it[NativeBmwDspValues.INDEX_LOW_CROSSOVER_FREQ] = 111f
+            it[NativeBmwDspValues.INDEX_MBC_XO_0] = 111f
             it[NativeBmwDspValues.INDEX_TILT_AMOUNT] = -2.5f
         }
 
@@ -29,7 +29,7 @@ class NativeBmwDspStoreTest {
     @Test
     fun missingPrimaryRestoresFromRecovery() {
         val store = NativeBmwDspStore(temporaryFolder.newFolder("missing-primary"))
-        val values = NativeBmwDspValues.DEFAULTS.copyOf().also { it[NativeBmwDspValues.INDEX_SUBSONIC_FREQ] = 40f }
+        val values = NativeBmwDspValues.DEFAULTS.copyOf().also { it[NativeBmwDspValues.INDEX_TILT_FREQ] = 400f }
         assertTrue(store.save(values))
         assertTrue(store.primaryPath().delete())
 
@@ -41,7 +41,7 @@ class NativeBmwDspStoreTest {
     @Test
     fun corruptPrimaryDoesNotOverwriteValidRecovery() {
         val store = NativeBmwDspStore(temporaryFolder.newFolder("corrupt-primary"))
-        val values = NativeBmwDspValues.DEFAULTS.copyOf().also { it[NativeBmwDspValues.INDEX_MID_DELAY_L] = 1.2f }
+        val values = NativeBmwDspValues.DEFAULTS.copyOf().also { it[NativeBmwDspValues.INDEX_CONVOLVER_GAIN] = -1.2f }
         assertTrue(store.save(values))
         val recoveryBefore = store.recoveryPath().readBytes()
         store.primaryPath().writeText("BMW_DSP_STATE_V1\nbad checksum\ntruncated")
@@ -90,10 +90,9 @@ class NativeBmwDspStoreTest {
     }
 
     @Test
-    fun anOldSavedFileWithoutRoutingOrAllPassIndicesMigratesToIdentityRoutingAndDisabledAllPass() {
-        // Simulates a pre-routing-matrix save (only indices 0-45 present): every new routing
-        // and all-pass index must come back at its safe default -- unity same-side routing,
-        // zero crossfeed, all-pass disabled -- never zeroed/silent and never left uninitialized.
+    fun anOldSavedFileWithOnlyTheFirstIndicesFillsTheRestWithDefaults() {
+        // Simulates an early save (only indices 0-45 present): every later index must come back
+        // at its default -- never zeroed/silent and never left uninitialized.
         val directory = temporaryFolder.newFolder("pre-routing-save")
         val payload = (0..45).joinToString("\n") { index -> "$index=${NativeBmwDspValues.DEFAULTS[index]}" }
         val header = "BMW_DSP_STATE_V1"
@@ -105,7 +104,6 @@ class NativeBmwDspStoreTest {
         val loaded = NativeBmwDspStore(directory).load()!!
 
         assertArrayEquals(NativeBmwDspValues.DEFAULTS, loaded, 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_ALL_PASS])
     }
 
     @Test
