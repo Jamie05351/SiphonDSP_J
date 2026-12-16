@@ -91,6 +91,7 @@ fun HeadroomOutputScreen(modifier: Modifier = Modifier) {
     val limiter: @Composable (GroupRow) -> Unit = { row ->
         LimiterGroup(dsp, row)
         VolumeGroup(dsp, row)
+        OutputSwapRow(dsp, row(300, 40))
     }
     val budget: @Composable (Modifier) -> Unit = { m -> GainBudgetPanel(dsp, peq, m) }
 
@@ -269,6 +270,22 @@ private fun VolumeGroup(dsp: BmwDspState, row: GroupRow) {
         dsp, "Master", NativeBmwDspValues.INDEX_MASTER_VOLUME_DB,
         NativeBmwDspValues.MASTER_VOLUME_MIN_DB..NativeBmwDspValues.MASTER_VOLUME_MAX_DB, 1f, "dB", VolumeAccent,
         row(236, 48), labelWidth = ColumnLabelWidth,
+    )
+}
+
+/**
+ * The final L/R swap, the very last thing before the output: on for the analogue aux cable (wired
+ * L/R reversed), off for USB straight into the DTX480E, which keeps the channels the right way
+ * round. It moves the whole stereo image, so get it right before tuning the DTX480E's channels.
+ */
+@Composable
+private fun OutputSwapRow(dsp: BmwDspState, modifier: Modifier) {
+    ArtSwitchRow(
+        label = stringResource(R.string.output_swap_label),
+        checked = dsp.isOn(NativeBmwDspValues.INDEX_OUTPUT_SWAP),
+        onCheckedChange = { on -> dsp.commit(NativeBmwDspValues.INDEX_OUTPUT_SWAP, if (on) 1f else 0f) },
+        labelWidth = ColumnLabelWidth,
+        modifier = modifier,
     )
 }
 

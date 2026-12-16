@@ -32,17 +32,11 @@ import app.siphondsp.compose.controls.ArtPagerFinder
 import app.siphondsp.compose.controls.DspPagerArrows
 import app.siphondsp.compose.controls.DspColors
 import app.siphondsp.compose.controls.WorkspaceArt
-import app.siphondsp.compose.screens.AllPassPage
-import app.siphondsp.compose.screens.BandAlignScreen
 import app.siphondsp.compose.screens.CompressorBandsPage
-import app.siphondsp.compose.screens.CompressorDriverPage
 import app.siphondsp.compose.screens.CompressorVisualiserPage
 import app.siphondsp.compose.screens.ConvolverScreen
 import app.siphondsp.compose.screens.DeepBassScreen
-import app.siphondsp.compose.screens.CrossoverGraphMode
-import app.siphondsp.compose.screens.CrossoverSplitsPage
 import app.siphondsp.compose.screens.CrossoverTiltPage
-import app.siphondsp.compose.screens.GainsDelayScreen
 import app.siphondsp.compose.screens.HeadroomOutputScreen
 import app.siphondsp.compose.screens.NativeTruthScreen
 import app.siphondsp.compose.screens.PeqWorkspaceLayout
@@ -82,25 +76,21 @@ object Routes {
     fun onboarding(fixPerms: Boolean = false, redoAdbSetup: Boolean = false) =
         "$ONBOARDING?$ARG_FIX_PERMS=$fixPerms&$ARG_REDO_ADB_SETUP=$redoAdbSetup"
 
-    /** Alignment's pages, a finder segment each: Delay, Phase (Band Align), Centre. */
-    const val ALIGNMENT_PAGE_COUNT = 3
-    const val ALIGNMENT_PAGE_PHASE = 1
+    /** Alignment: the virtual centre (delay, phase and all-pass are the DTX480E's now). */
+    const val ALIGNMENT_PAGE_COUNT = 1
 
-    /** Not a page of its own: opens Phase with its all-pass sections showing. */
-    const val ALIGNMENT_PAGE_ALLPASS = 100
+    /** Dynamics: the overview, then one Bands page (a selector picks the band). */
+    const val DYNAMICS_PAGE_COUNT = 2
 
-    /** Dynamics: the overview, one Bands page (a selector picks the band), then the bus limiters. */
-    const val DYNAMICS_PAGE_COUNT = 3
-
-    /** Crossover (one split at a time) and Tilt. */
-    const val CROSSOVER_PAGE_COUNT = 2
+    /** Tilt (the crossovers are the DTX480E's now). */
+    const val CROSSOVER_PAGE_COUNT = 1
 
     /** Output: the end-of-chain stages, the convolver, then Deep bass (after the master volume). */
     const val OUTPUT_PAGE_COUNT = 3
 
     internal const val ARG_PAGE = "page"
 
-    /** The Alignment workspace, opened on [page] (one of its pages, e.g. [ALIGNMENT_PAGE_ALLPASS]). */
+    /** The Alignment workspace, opened on [page] (one of its pages). */
     fun alignment(page: Int = 0) = "${DspDestination.ALIGNMENT.route}?$ARG_PAGE=$page"
 }
 
@@ -263,12 +253,9 @@ private fun PeqWorkspace() {
 
 @Composable
 internal fun AlignmentWorkspace(startPage: Int) {
-    val initialPage = if (startPage == Routes.ALIGNMENT_PAGE_ALLPASS) Routes.ALIGNMENT_PAGE_PHASE else startPage
-    val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, Routes.ALIGNMENT_PAGE_COUNT - 1)) {
+    val pagerState = rememberPagerState(initialPage = startPage.coerceIn(0, Routes.ALIGNMENT_PAGE_COUNT - 1)) {
         Routes.ALIGNMENT_PAGE_COUNT
     }
-    // Phase shows Band Align, or the all-pass sections when opened from it (or from Home's ALLPASS).
-    var allPassOpen by rememberSaveable { mutableStateOf(startPage == Routes.ALIGNMENT_PAGE_ALLPASS) }
     val scope = rememberCoroutineScope()
     Workspace(
         current = DspDestination.ALIGNMENT,
@@ -276,7 +263,7 @@ internal fun AlignmentWorkspace(startPage: Int) {
             if (LocalContext.current.isHeadUnitDisplay()) {
                 ArtPagerFinder(
                     pagerState = pagerState,
-                    labels = listOf("DELAY", "PHASE", "CENTRE"),
+                    labels = listOf("CENTRE"),
                     frac = WorkspaceArt.finder3,
                     selected = pagerState.currentPage,
                     onSelect = { page -> scope.launch { pagerState.scrollToPage(page) } },
@@ -289,32 +276,18 @@ internal fun AlignmentWorkspace(startPage: Int) {
         },
     ) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            when (page) {
-                0 -> GainsDelayScreen()
-                Routes.ALIGNMENT_PAGE_PHASE ->
-                    if (allPassOpen) AllPassPage(onBack = { allPassOpen = false })
-                    else BandAlignScreen(onOpenAllPass = { allPassOpen = true })
-                else -> VirtualCentreScreen()
-            }
+            VirtualCentreScreen()
         }
     }
 }
 
 @Composable
 internal fun CrossoverWorkspace() {
-    val pagerState = rememberPagerState { Routes.CROSSOVER_PAGE_COUNT }
-    // The pages share one graph-mode choice.
-    var graphMode by rememberSaveable { mutableStateOf(CrossoverGraphMode.MAGNITUDE) }
     Workspace(
         current = DspDestination.CROSSOVER_TILT,
-        toolbarActions = { PagerControls(pagerState, listOf("CROSSOVER", "TILT"), WorkspaceArt.finder3, DspColors.Xover) },
+        toolbarActions = { PagerControls(rememberPagerState { Routes.CROSSOVER_PAGE_COUNT }, listOf("TILT"), WorkspaceArt.finder3, DspColors.Xover) },
     ) {
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            when (page) {
-                0 -> CrossoverSplitsPage(graphMode, { graphMode = it })
-                else -> CrossoverTiltPage(graphMode, { graphMode = it })
-            }
-        }
+        CrossoverTiltPage()
     }
 }
 
@@ -326,15 +299,14 @@ internal fun DynamicsWorkspace() {
     var band by rememberSaveable { mutableIntStateOf(0) }
     Workspace(
         current = DspDestination.DYNAMICS,
-        toolbarActions = { PagerControls(pagerState, listOf("OVERVIEW", "BANDS", "LIMITERS"), WorkspaceArt.finder3, DspColors.Comp) },
+        toolbarActions = { PagerControls(pagerState, listOf("OVERVIEW", "BANDS"), WorkspaceArt.finder3, DspColors.Comp) },
     ) {
         // Top-aligned: a page shorter than the pane (the visualiser) would otherwise float in the
         // middle and push its bottom slider toward the bezel.
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
             when (page) {
                 0 -> CompressorVisualiserPage(onOpenBand = { b -> band = b; scope.launch { pagerState.scrollToPage(1) } })
-                1 -> CompressorBandsPage(band, { band = it })
-                else -> CompressorDriverPage()
+                else -> CompressorBandsPage(band, { band = it })
             }
         }
     }

@@ -67,8 +67,8 @@ internal fun PillStatus(powered: Boolean, engine: HomeEngineState, readout: () -
                 when {
                     !engine.known -> "—"
                     engine.neutral -> "Measuring"
-                    engine.crossoverWays == 0 -> "Full range"
-                    else -> "${engine.crossoverWays}-way"
+                    engine.outputSwap -> "L/R swapped"
+                    else -> "USB direct"
                 },
                 color = Color.White, fontSize = s.sp(24f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -168,7 +168,6 @@ private fun PillChips(powered: Boolean, modifier: Modifier) {
     val bands = remember { androidx.compose.runtime.mutableStateListOf(0f, 0f, 0f, 0f) }
     // Only while the home screen can be seen: behind Maps it would read the engine 30 times a second for nothing.
     WhileVisibleEffect(powered) {
-        val bus = FloatArray(3)
         val mbc = FloatArray(12)
         var tick = 0
         // Whether the last MBC read worked: a failed read leaves the array holding the read before.
@@ -177,8 +176,7 @@ private fun PillChips(powered: Boolean, modifier: Modifier) {
             val t = System.nanoTime()
             if (powered) {
                 val master = RootlessAudioProcessorService.nativeBmwMasterLimiterMeter()?.getOrNull(0) ?: 0f
-                val busOn = RootlessAudioProcessorService.readNativeBmwMeter(NativeDsp.METER_BUS_LIMITER, bus)
-                if (master > LimitingDb || (busOn && bus.any { it > LimitingDb })) lastLimit = t
+                if (master > LimitingDb) lastLimit = t
                 mbcOk = RootlessAudioProcessorService.readNativeBmwMeter(NativeDsp.METER_MBC, mbc)
                 mbcDb = if (mbcOk) maxOf(mbc[2], mbc[5], mbc[8], mbc[11]) else 0f
             } else {

@@ -69,9 +69,8 @@ data class StageProfile(
     companion object {
         /** In NativeBmwDsp::StageProfiler::Stage order. */
         val STAGE_NAMES = listOf(
-            "Input", "DC blocker", "Mono bass", "Pre EQ + headroom", "MBC", "Virtual centre",
-            "Crossovers", "Band EQ", "All-pass", "Band delay + gain", "Bus limiters", "Band sum",
-            "Tilt", "Post gain / mutes", "Convolver", "Master limiter", "Volume + Deep bass", "Output guard",
+            "Input", "DC blocker", "Pre EQ + headroom", "MBC", "Virtual centre",
+            "Tilt", "Post gain / mute", "Convolver", "Master limiter", "Volume + Deep bass + swap", "Output guard",
         )
         private const val HEADER = 8
         val SIZE = HEADER + 2 * STAGE_NAMES.size

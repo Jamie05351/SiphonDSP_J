@@ -78,10 +78,7 @@ class GainBudgetTest {
 
     @Test
     fun theBandSumIsComputedWithTheSeparatelyCountedStagesLeftOut() {
-        val peq = app.siphondsp.model.BmwPeqState(
-            true, 0f, app.siphondsp.model.ParametricEqBandList(), app.siphondsp.model.ParametricEqBandList(),
-            app.siphondsp.model.ParametricEqBandList(), app.siphondsp.model.ParametricEqBandList(),
-        )
+        val peq = app.siphondsp.model.BmwPeqState(true, 0f, app.siphondsp.model.ParametricEqBandList())
         val base = values()
         val sum = GainBudget.bandSumPeakDb(base, peq, 48_000.0)
         assertTrue(sum.isFinite())

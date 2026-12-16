@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -69,13 +70,12 @@ class DynamicsWorkspaceRenderTest {
         compose.onAllNodesWithText("Threshold")[0].assertExists()
         compose.onNodeWithText("MEDIUM").assertExists()
         saveRender("$prefix-bands")
-        next("LIMITERS", headUnit)
-        compose.onAllNodesWithText("not limiting")[0].assertExists()
-        saveRender("$prefix-limiters")
+        // The bus limiters went with the band split: two pages, no LIMITERS tab.
+        compose.onAllNodesWithText("LIMITERS").assertCountEquals(0)
     }
 
     @Test
-    fun headUnitHasThreeTabsAndOneBandsPage() {
+    fun headUnitHasTwoTabsAndOneBandsPage() {
         walkThePages("dynamics", headUnit = true)
         compose.onNodeWithText("OVERVIEW").assertIsDisplayed()
     }

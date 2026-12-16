@@ -8,70 +8,19 @@ package app.siphondsp.model
  * slot-by-slot reference is docs/NATIVE_BMW_DSP_SCHEMA.md.
  */
 object NativeBmwDspSchema {
-    const val SIZE = 315
+    const val SIZE = 316
 
     // Enabled, retired band passthroughs (1..2), channelMute, measurementMute
     const val INDEX_ENABLED = 0
     const val INDEX_CHANNEL_MUTE = 3
-    const val INDEX_MEASUREMENT_MUTE = 4
     // Headroom dB, low gain L/R, mid gain L/R, post gain L/R
     const val INDEX_HEADROOM = 5
-    const val INDEX_LOW_GAIN_L = 6
-    const val INDEX_LOW_GAIN_R = 7
-    const val INDEX_MID_GAIN_L = 8
-    const val INDEX_MID_GAIN_R = 9
     const val INDEX_POST_GAIN_L = 10
     const val INDEX_POST_GAIN_R = 11
-    // Legacy shared-band settings, retained for migration -- the native engine reads the per-output block at 87..138 instead
-    const val INDEX_SUBSONIC_ENABLED = 12
-    const val INDEX_SUBSONIC_FREQ = 13
-    const val INDEX_LOW_MUTE = 14
-    const val INDEX_LOW_CROSSOVER_FREQ = 15
-    const val INDEX_LOW_LR4 = 16
-    const val INDEX_MID_MUTE = 17
-    const val INDEX_MID_CROSSOVER_FREQ = 18
-    const val INDEX_LOW_INVERT = 19
-    const val INDEX_MID_INVERT = 20
-    // Mid delay L/R, low delay L/R (ms)
-    const val INDEX_MID_DELAY_L = 21
-    const val INDEX_MID_DELAY_R = 22
-    const val INDEX_LOW_DELAY_L = 23
-    const val INDEX_LOW_DELAY_R = 24
     // Tilt enabled, amount dB, pivot Hz
     const val INDEX_TILT_ENABLED = 25
     const val INDEX_TILT_AMOUNT = 26
     const val INDEX_TILT_FREQ = 27
-    // Legacy low-band compressor 7-tuple (retired path, not read natively)
-    const val INDEX_LOW_COMPRESSOR_ENABLED = 28
-    const val INDEX_LOW_COMPRESSOR_THRESHOLD = 29
-    const val INDEX_LOW_COMPRESSOR_RATIO = 30
-    const val INDEX_LOW_COMPRESSOR_KNEE = 31
-    const val INDEX_LOW_COMPRESSOR_ATTACK = 32
-    const val INDEX_LOW_COMPRESSOR_RELEASE = 33
-    const val INDEX_LOW_COMPRESSOR_MAKEUP = 34
-    // Legacy mid-band compressor 7-tuple
-    const val INDEX_MID_COMPRESSOR_ENABLED = 35
-    const val INDEX_MID_COMPRESSOR_THRESHOLD = 36
-    const val INDEX_MID_COMPRESSOR_RATIO = 37
-    const val INDEX_MID_COMPRESSOR_KNEE = 38
-    const val INDEX_MID_COMPRESSOR_ATTACK = 39
-    const val INDEX_MID_COMPRESSOR_RELEASE = 40
-    const val INDEX_MID_COMPRESSOR_MAKEUP = 41
-    // Reclaimed from the removed Mono Bass feature (enabled, freq Hz, blend %, makeup dB). 42 is now crossoverTypeMigrated (Kotlin-only marker); 43..45 still unused/unread.
-    const val INDEX_CROSSOVER_TYPE_MIGRATED = 42
-    // Eight all-pass sections (2 per output x 4 outputs), each [enabled, order, freq Hz, Q] -- all disabled by default
-    const val INDEX_ALL_PASS = 54
-    // Independent-output schema marker (0 = seed from legacy on next load)
-    const val INDEX_OUTPUT_SCHEMA_VERSION = 86
-    // Low Left output: XO Hz, crossoverType, subsonic on, subsonic Hz, mute, invert, compressor [enabled, threshold, ratio, knee, attack, release, makeup]
-    const val INDEX_OUTPUT_CONFIG = 87
-    // Meas-mute stopband octaves; meas-mute migration marker (1 = seeded); 141/142 unused (was a Mid-band LPF, since removed)
-    const val INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES = 139
-    const val INDEX_MEAS_MUTE_STOPBAND_MIGRATED = 140
-    const val INDEX_STAGE_DELAY_L = 141
-    const val INDEX_STAGE_DELAY_R = 142
-    // Link L/R delay toggle (UI-only, never read natively)
-    const val INDEX_DELAY_LINKED = 143
     // Multiband compressor: enabled, mix %, crossover splits sub|warmth|body|air
     const val INDEX_MBC_ENABLED = 144
     const val INDEX_MBC_MIX = 145
@@ -82,15 +31,6 @@ object NativeBmwDspSchema {
     const val INDEX_MBC_BANDS = 149
     // MBC/limiter migration marker (0 = seed the block on next load)
     const val INDEX_MBC_MIGRATED = 181
-    // Per-bus output limiter -- Low bus [enabled, threshold dBFS, release ms], then Mid bus
-    const val INDEX_BUS_LIMITER_LOW_ENABLED = 182
-    const val INDEX_BUS_LIMITER_LOW_THRESHOLD = 183
-    const val INDEX_BUS_LIMITER_LOW_RELEASE = 184
-    const val INDEX_BUS_LIMITER_MID_ENABLED = 185
-    const val INDEX_BUS_LIMITER_MID_THRESHOLD = 186
-    const val INDEX_BUS_LIMITER_MID_RELEASE = 187
-    // Legacy per-output-compressor-disabled marker (0 = force off on next load)
-    const val INDEX_LEGACY_COMP_DISABLED_MIGRATED = 188
     // Master limiter enabled, threshold dBFS, migrated marker
     const val INDEX_MASTER_LIMITER_ENABLED = 189
     const val INDEX_MASTER_LIMITER_THRESHOLD = 190
@@ -110,25 +50,6 @@ object NativeBmwDspSchema {
     const val INDEX_MEAS_GEN_TIMING_REF_MID_END_HZ = 202
     const val INDEX_MEAS_GEN_TIMING_REF_LOW_START_HZ = 203
     const val INDEX_MEAS_GEN_TIMING_REF_LOW_END_HZ = 204
-    // Mid's optional upper (Mid/High) bandpass corner -- freq/enabled per side, ships disabled. Only Mid has this field; Low/High don't.
-    const val INDEX_MID_UPPER_XO = 205
-    const val INDEX_MID_UPPER_XO_MIGRATED = 209
-    // High band -- a genuinely new third output. Ships MUTED (both highXoPass and the per-output mute field below).
-    const val INDEX_HIGH_XO_PASS = 210
-    const val INDEX_HIGH_GAIN_L = 211
-    const val INDEX_HIGH_GAIN_R = 212
-    const val INDEX_HIGH_DELAY_L = 213
-    const val INDEX_HIGH_DELAY_R = 214
-    // High all-pass: 2 outputs x 2 sections x [enabled, order, freq, q], both disabled.
-    const val INDEX_HIGH_ALL_PASS = 219
-    // High output-config: 2 outputs x 13-wide, same layout as the Low/Mid block. XO Hz matches Mid's upper-corner default; sub fields retained for a uniform block but ignored by native (same as Mid); muted (1 = ships muted).
-    const val INDEX_HIGH_OUTPUT_CONFIG = 235
-    const val INDEX_HIGH_BAND_MIGRATED = 261
-    // High-bus limiter [enabled, threshold dBFS, release ms], migration marker
-    const val INDEX_BUS_LIMITER_HIGH_ENABLED = 262
-    const val INDEX_BUS_LIMITER_HIGH_THRESHOLD = 263
-    const val INDEX_BUS_LIMITER_HIGH_RELEASE = 264
-    const val INDEX_BUS_LIMITER_HIGH_MIGRATED = 265
     // Virtual-source stage: the virtual centre and its per-side feeds (docs/NATIVE_BMW_VIRTUAL_CHANNELS.md)
     const val INDEX_VIRTUAL_ENABLED = 266
     const val INDEX_VIRTUAL_DETECT_HPF = 267
@@ -139,9 +60,6 @@ object NativeBmwDspSchema {
     const val INDEX_VIRTUAL_SIDE_LEVEL = 272
     const val INDEX_VIRTUAL_FEED = 273
     const val INDEX_VIRTUAL_MIGRATED = 287
-    // Mid's upper (Mid/High) lowpass slope, Left/Right, migration marker
-    const val INDEX_MID_UPPER_XO_TYPE = 288
-    const val INDEX_MID_UPPER_XO_TYPE_MIGRATED = 290
     // Master volume dB, mute
     const val INDEX_MASTER_VOLUME_DB = 292
     const val INDEX_MASTER_MUTE = 293
@@ -150,20 +68,16 @@ object NativeBmwDspSchema {
     const val INDEX_DEEP_BASS_STRENGTH = 295
     // Automatic headroom (Kotlin computes the headroom and sends it in slot 5)
     const val INDEX_HEADROOM_AUTO = 296
-    // Mono Bass (added in the 297 -> 299 growth)
-    const val INDEX_MONO_BASS_ENABLED = 297
-    const val INDEX_MONO_BASS_FREQ = 298
-    // Subsonic slope (added in the 304 -> 305 growth)
-    const val INDEX_SUBSONIC_SLOPE = 304
     // Convolver (added in the 307 -> 309 growth; the IR itself is loaded separately, see NativeBmwConvolver.h)
     const val INDEX_CONVOLVER_ENABLED = 307
     const val INDEX_CONVOLVER_GAIN = 308
     // Crossover bypass and measurement neutral (added in the 309 -> 312 growth)
-    const val INDEX_CROSSOVER_BYPASS = 309
     const val INDEX_MEASUREMENT_NEUTRAL = 310
     const val INDEX_NEUTRAL_ALLOW = 311
     // Deep bass Max boost (added in the 312 -> 313 growth)
     const val INDEX_DEEP_BASS_MAX_DB = 312
+    // Final output L/R swap (added in the 315 -> 316 growth)
+    const val INDEX_OUTPUT_SWAP = 315
 
     /** The canonical default config, one value per slot. */
     val DEFAULTS = floatArrayOf(
@@ -171,45 +85,45 @@ object NativeBmwDspSchema {
         0f, // 1 lpfPass (retired: replaced by the crossover bypass, slot 309)
         0f, // 2 hpfPass (retired: replaced by the crossover bypass, slot 309)
         0f, // 3 channelMute
-        0f, // 4 measurementMute
+        0f, // 4 measurementMute (retired: the DTX480E does the band split)
         -6f, // 5 headroom
-        0f, // 6 lowGainL
-        0f, // 7 lowGainR
-        -1f, // 8 midGainL
-        -1f, // 9 midGainR
+        0f, // 6 lowGainL (retired: the DTX480E does the band split)
+        0f, // 7 lowGainR (retired: the DTX480E does the band split)
+        -1f, // 8 midGainL (retired: the DTX480E does the band split)
+        -1f, // 9 midGainR (retired: the DTX480E does the band split)
         0f, // 10 postGainL
         0f, // 11 postGainR
-        1f, // 12 subsonicEnabled (legacy)
-        32f, // 13 subsonicFreq (legacy)
-        0f, // 14 lowMute (legacy)
-        150f, // 15 lowCrossoverFreq (legacy)
-        0f, // 16 lowLr4 (legacy)
-        0f, // 17 midMute (legacy)
-        150f, // 18 midCrossoverFreq (legacy)
-        0f, // 19 lowInvert (legacy)
-        0f, // 20 midInvert (legacy)
-        0f, // 21 midDelayL
-        0f, // 22 midDelayR
-        0f, // 23 lowDelayL
-        0f, // 24 lowDelayR
+        1f, // 12 subsonicEnabled (legacy) (retired: the DTX480E does the band split)
+        32f, // 13 subsonicFreq (legacy) (retired: the DTX480E does the band split)
+        0f, // 14 lowMute (legacy) (retired: the DTX480E does the band split)
+        150f, // 15 lowCrossoverFreq (legacy) (retired: the DTX480E does the band split)
+        0f, // 16 lowLr4 (legacy) (retired: the DTX480E does the band split)
+        0f, // 17 midMute (legacy) (retired: the DTX480E does the band split)
+        150f, // 18 midCrossoverFreq (legacy) (retired: the DTX480E does the band split)
+        0f, // 19 lowInvert (legacy) (retired: the DTX480E does the band split)
+        0f, // 20 midInvert (legacy) (retired: the DTX480E does the band split)
+        0f, // 21 midDelayL (retired: the DTX480E does the band split)
+        0f, // 22 midDelayR (retired: the DTX480E does the band split)
+        0f, // 23 lowDelayL (retired: the DTX480E does the band split)
+        0f, // 24 lowDelayR (retired: the DTX480E does the band split)
         1f, // 25 tiltEnabled
         3f, // 26 tiltAmount
         550f, // 27 tiltFreq
-        1f, // 28 enabled
-        -12f, // 29 threshold
-        2f, // 30 ratio
-        8f, // 31 knee
-        40f, // 32 attack
-        250f, // 33 release
-        1.5f, // 34 makeup
-        0f, // 35 enabled
-        -10f, // 36 threshold
-        1.5f, // 37 ratio
-        6f, // 38 knee
-        10f, // 39 attack
-        180f, // 40 release
-        0f, // 41 makeup
-        0f, // 42 crossoverTypeMigrated (Kotlin-only; 0 = unmigrated)
+        1f, // 28 enabled (retired: the DTX480E does the band split)
+        -12f, // 29 threshold (retired: the DTX480E does the band split)
+        2f, // 30 ratio (retired: the DTX480E does the band split)
+        8f, // 31 knee (retired: the DTX480E does the band split)
+        40f, // 32 attack (retired: the DTX480E does the band split)
+        250f, // 33 release (retired: the DTX480E does the band split)
+        1.5f, // 34 makeup (retired: the DTX480E does the band split)
+        0f, // 35 enabled (retired: the DTX480E does the band split)
+        -10f, // 36 threshold (retired: the DTX480E does the band split)
+        1.5f, // 37 ratio (retired: the DTX480E does the band split)
+        6f, // 38 knee (retired: the DTX480E does the band split)
+        10f, // 39 attack (retired: the DTX480E does the band split)
+        180f, // 40 release (retired: the DTX480E does the band split)
+        0f, // 41 makeup (retired: the DTX480E does the band split)
+        0f, // 42 crossoverTypeMigrated (Kotlin-only; 0 = unmigrated) (retired: the DTX480E does the band split)
         80f, // 43 unused (was monoBassFreq)
         100f, // 44 unused (was monoBassBlend)
         0f, // 45 unused (was monoBassMakeup)
@@ -221,96 +135,96 @@ object NativeBmwDspSchema {
         0f, // 51 MidL <- FrontR (retired routing coefficient)
         0f, // 52 MidR <- FrontL (retired routing coefficient)
         1f, // 53 MidR <- FrontR (retired routing coefficient)
-        0f, // 54 LowL sec0 enabled
-        2f, // 55 LowL sec0 order
-        150f, // 56 LowL sec0 freq
-        0.70710677f, // 57 LowL sec0 Q
-        0f, // 58 LowL sec1 enabled
-        2f, // 59 LowL sec1 order
-        150f, // 60 LowL sec1 freq
-        0.70710677f, // 61 LowL sec1 Q
-        0f, // 62 LowR sec0 enabled
-        2f, // 63 LowR sec0 order
-        150f, // 64 LowR sec0 freq
-        0.70710677f, // 65 LowR sec0 Q
-        0f, // 66 LowR sec1 enabled
-        2f, // 67 LowR sec1 order
-        150f, // 68 LowR sec1 freq
-        0.70710677f, // 69 LowR sec1 Q
-        0f, // 70 MidL sec0 enabled
-        2f, // 71 MidL sec0 order
-        150f, // 72 MidL sec0 freq
-        0.70710677f, // 73 MidL sec0 Q
-        0f, // 74 MidL sec1 enabled
-        2f, // 75 MidL sec1 order
-        150f, // 76 MidL sec1 freq
-        0.70710677f, // 77 MidL sec1 Q
-        0f, // 78 MidR sec0 enabled
-        2f, // 79 MidR sec0 order
-        150f, // 80 MidR sec0 freq
-        0.70710677f, // 81 MidR sec0 Q
-        0f, // 82 MidR sec1 enabled
-        2f, // 83 MidR sec1 order
-        150f, // 84 MidR sec1 freq
-        0.70710677f, // 85 MidR sec1 Q
-        0f, // 86
-        150f, // 87 crossoverFreq
-        2f, // 88 crossoverType (0=BW2, 1=BW3, 2=LR4)
-        1f, // 89 subsonicEnabled
-        32f, // 90 subsonicFreq
-        0f, // 91 muted
-        0f, // 92 polarityInverted
-        1f, // 93 comp enabled
-        -12f, // 94 comp threshold
-        2f, // 95 comp ratio
-        8f, // 96 comp knee
-        40f, // 97 comp attack
-        250f, // 98 comp release
-        1.5f, // 99 comp makeup
-        150f, // 100 crossoverFreq
-        2f, // 101 crossoverType
-        1f, // 102 subsonicEnabled
-        32f, // 103 subsonicFreq
-        0f, // 104 muted
-        0f, // 105 polarityInverted
-        1f, // 106 comp enabled
-        -12f, // 107 comp threshold
-        2f, // 108 comp ratio
-        8f, // 109 comp knee
-        40f, // 110 comp attack
-        250f, // 111 comp release
-        1.5f, // 112 comp makeup
-        150f, // 113 crossoverFreq
-        2f, // 114 crossoverType
-        0f, // 115 subsonicEnabled
-        32f, // 116 subsonicFreq
-        0f, // 117 muted
-        0f, // 118 polarityInverted
-        0f, // 119 comp enabled
-        -10f, // 120 comp threshold
-        1.5f, // 121 comp ratio
-        6f, // 122 comp knee
-        10f, // 123 comp attack
-        180f, // 124 comp release
-        0f, // 125 comp makeup
-        150f, // 126 crossoverFreq
-        2f, // 127 crossoverType
-        0f, // 128 subsonicEnabled
-        32f, // 129 subsonicFreq
-        0f, // 130 muted
-        0f, // 131 polarityInverted
-        0f, // 132 comp enabled
-        -10f, // 133 comp threshold
-        1.5f, // 134 comp ratio
-        6f, // 135 comp knee
-        10f, // 136 comp attack
-        180f, // 137 comp release
-        0f, // 138 comp makeup
-        1f, // 139 measBusStopbandOctaves
-        2f, // 140 139..142 migration counter (Kotlin-only; 2 = fully migrated)
-        0f, // 141 stageDelayL ms
-        0f, // 142 stageDelayR ms
-        0f, // 143
+        0f, // 54 LowL sec0 enabled (retired: the DTX480E does the band split)
+        2f, // 55 LowL sec0 order (retired: the DTX480E does the band split)
+        150f, // 56 LowL sec0 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 57 LowL sec0 Q (retired: the DTX480E does the band split)
+        0f, // 58 LowL sec1 enabled (retired: the DTX480E does the band split)
+        2f, // 59 LowL sec1 order (retired: the DTX480E does the band split)
+        150f, // 60 LowL sec1 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 61 LowL sec1 Q (retired: the DTX480E does the band split)
+        0f, // 62 LowR sec0 enabled (retired: the DTX480E does the band split)
+        2f, // 63 LowR sec0 order (retired: the DTX480E does the band split)
+        150f, // 64 LowR sec0 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 65 LowR sec0 Q (retired: the DTX480E does the band split)
+        0f, // 66 LowR sec1 enabled (retired: the DTX480E does the band split)
+        2f, // 67 LowR sec1 order (retired: the DTX480E does the band split)
+        150f, // 68 LowR sec1 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 69 LowR sec1 Q (retired: the DTX480E does the band split)
+        0f, // 70 MidL sec0 enabled (retired: the DTX480E does the band split)
+        2f, // 71 MidL sec0 order (retired: the DTX480E does the band split)
+        150f, // 72 MidL sec0 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 73 MidL sec0 Q (retired: the DTX480E does the band split)
+        0f, // 74 MidL sec1 enabled (retired: the DTX480E does the band split)
+        2f, // 75 MidL sec1 order (retired: the DTX480E does the band split)
+        150f, // 76 MidL sec1 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 77 MidL sec1 Q (retired: the DTX480E does the band split)
+        0f, // 78 MidR sec0 enabled (retired: the DTX480E does the band split)
+        2f, // 79 MidR sec0 order (retired: the DTX480E does the band split)
+        150f, // 80 MidR sec0 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 81 MidR sec0 Q (retired: the DTX480E does the band split)
+        0f, // 82 MidR sec1 enabled (retired: the DTX480E does the band split)
+        2f, // 83 MidR sec1 order (retired: the DTX480E does the band split)
+        150f, // 84 MidR sec1 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 85 MidR sec1 Q (retired: the DTX480E does the band split)
+        0f, // 86 INDEX_OUTPUT_SCHEMA_VERSION (retired: the DTX480E does the band split)
+        150f, // 87 crossoverFreq (retired: the DTX480E does the band split)
+        2f, // 88 crossoverType (0=BW2, 1=BW3, 2=LR4) (retired: the DTX480E does the band split)
+        1f, // 89 subsonicEnabled (retired: the DTX480E does the band split)
+        32f, // 90 subsonicFreq (retired: the DTX480E does the band split)
+        0f, // 91 muted (retired: the DTX480E does the band split)
+        0f, // 92 polarityInverted (retired: the DTX480E does the band split)
+        1f, // 93 comp enabled (retired: the DTX480E does the band split)
+        -12f, // 94 comp threshold (retired: the DTX480E does the band split)
+        2f, // 95 comp ratio (retired: the DTX480E does the band split)
+        8f, // 96 comp knee (retired: the DTX480E does the band split)
+        40f, // 97 comp attack (retired: the DTX480E does the band split)
+        250f, // 98 comp release (retired: the DTX480E does the band split)
+        1.5f, // 99 comp makeup (retired: the DTX480E does the band split)
+        150f, // 100 crossoverFreq (retired: the DTX480E does the band split)
+        2f, // 101 crossoverType (retired: the DTX480E does the band split)
+        1f, // 102 subsonicEnabled (retired: the DTX480E does the band split)
+        32f, // 103 subsonicFreq (retired: the DTX480E does the band split)
+        0f, // 104 muted (retired: the DTX480E does the band split)
+        0f, // 105 polarityInverted (retired: the DTX480E does the band split)
+        1f, // 106 comp enabled (retired: the DTX480E does the band split)
+        -12f, // 107 comp threshold (retired: the DTX480E does the band split)
+        2f, // 108 comp ratio (retired: the DTX480E does the band split)
+        8f, // 109 comp knee (retired: the DTX480E does the band split)
+        40f, // 110 comp attack (retired: the DTX480E does the band split)
+        250f, // 111 comp release (retired: the DTX480E does the band split)
+        1.5f, // 112 comp makeup (retired: the DTX480E does the band split)
+        150f, // 113 crossoverFreq (retired: the DTX480E does the band split)
+        2f, // 114 crossoverType (retired: the DTX480E does the band split)
+        0f, // 115 subsonicEnabled (retired: the DTX480E does the band split)
+        32f, // 116 subsonicFreq (retired: the DTX480E does the band split)
+        0f, // 117 muted (retired: the DTX480E does the band split)
+        0f, // 118 polarityInverted (retired: the DTX480E does the band split)
+        0f, // 119 comp enabled (retired: the DTX480E does the band split)
+        -10f, // 120 comp threshold (retired: the DTX480E does the band split)
+        1.5f, // 121 comp ratio (retired: the DTX480E does the band split)
+        6f, // 122 comp knee (retired: the DTX480E does the band split)
+        10f, // 123 comp attack (retired: the DTX480E does the band split)
+        180f, // 124 comp release (retired: the DTX480E does the band split)
+        0f, // 125 comp makeup (retired: the DTX480E does the band split)
+        150f, // 126 crossoverFreq (retired: the DTX480E does the band split)
+        2f, // 127 crossoverType (retired: the DTX480E does the band split)
+        0f, // 128 subsonicEnabled (retired: the DTX480E does the band split)
+        32f, // 129 subsonicFreq (retired: the DTX480E does the band split)
+        0f, // 130 muted (retired: the DTX480E does the band split)
+        0f, // 131 polarityInverted (retired: the DTX480E does the band split)
+        0f, // 132 comp enabled (retired: the DTX480E does the band split)
+        -10f, // 133 comp threshold (retired: the DTX480E does the band split)
+        1.5f, // 134 comp ratio (retired: the DTX480E does the band split)
+        6f, // 135 comp knee (retired: the DTX480E does the band split)
+        10f, // 136 comp attack (retired: the DTX480E does the band split)
+        180f, // 137 comp release (retired: the DTX480E does the band split)
+        0f, // 138 comp makeup (retired: the DTX480E does the band split)
+        1f, // 139 measBusStopbandOctaves (retired: the DTX480E does the band split)
+        2f, // 140 139..142 migration counter (Kotlin-only; 2 = fully migrated) (retired: the DTX480E does the band split)
+        0f, // 141 stageDelayL ms (retired: the DTX480E does the band split)
+        0f, // 142 stageDelayR ms (retired: the DTX480E does the band split)
+        0f, // 143 INDEX_DELAY_LINKED (retired: the DTX480E does the band split)
         0f, // 144 mbcEnabled
         100f, // 145 mbcMix %
         80f, // 146 mbcXo0
@@ -349,13 +263,13 @@ object NativeBmwDspSchema {
         0f, // 179 band3 makeup
         1f, // 180 band3 stereoLink
         0f, // 181
-        0f, // 182 busLimLow enabled
-        -3f, // 183 busLimLow threshold
-        120f, // 184 busLimLow release
-        0f, // 185 busLimMid enabled
-        -3f, // 186 busLimMid threshold
-        120f, // 187 busLimMid release
-        0f, // 188
+        0f, // 182 busLimLow enabled (retired: the DTX480E does the band split)
+        -3f, // 183 busLimLow threshold (retired: the DTX480E does the band split)
+        120f, // 184 busLimLow release (retired: the DTX480E does the band split)
+        0f, // 185 busLimMid enabled (retired: the DTX480E does the band split)
+        -3f, // 186 busLimMid threshold (retired: the DTX480E does the band split)
+        120f, // 187 busLimMid release (retired: the DTX480E does the band split)
+        0f, // 188 INDEX_LEGACY_COMP_DISABLED_MIGRATED (retired: the DTX480E does the band split)
         1f, // 189 masterLimiterEnabled
         -1f, // 190 masterLimiterThreshold
         1f, // 191 masterLimiterMigrated
@@ -372,67 +286,67 @@ object NativeBmwDspSchema {
         20000f, // 202 measGenTimingRefMidEndHz
         20f, // 203 measGenTimingRefLowStartHz
         400f, // 204 measGenTimingRefLowEndHz
-        3000f, // 205 midUpperXoLeftFreq
-        0f, // 206 midUpperXoLeftEnabled
-        3000f, // 207 midUpperXoRightFreq
-        0f, // 208 midUpperXoRightEnabled
-        0f, // 209 midUpperXoMigrated (0 = seed the block disabled on next load)
-        1f, // 210 highXoPass
-        0f, // 211 highGainL
-        0f, // 212 highGainR
-        0f, // 213 highDelayL
-        0f, // 214 highDelayR
+        3000f, // 205 midUpperXoLeftFreq (retired: the DTX480E does the band split)
+        0f, // 206 midUpperXoLeftEnabled (retired: the DTX480E does the band split)
+        3000f, // 207 midUpperXoRightFreq (retired: the DTX480E does the band split)
+        0f, // 208 midUpperXoRightEnabled (retired: the DTX480E does the band split)
+        0f, // 209 midUpperXoMigrated (0 = seed the block disabled on next load) (retired: the DTX480E does the band split)
+        1f, // 210 highXoPass (retired: the DTX480E does the band split)
+        0f, // 211 highGainL (retired: the DTX480E does the band split)
+        0f, // 212 highGainR (retired: the DTX480E does the band split)
+        0f, // 213 highDelayL (retired: the DTX480E does the band split)
+        0f, // 214 highDelayR (retired: the DTX480E does the band split)
         1f, // 215 routeHighLeftFrontLeft (retired routing coefficient)
         0f, // 216 routeHighLeftFrontRight (retired routing coefficient)
         0f, // 217 routeHighRightFrontLeft (retired routing coefficient)
         1f, // 218 routeHighRightFrontRight (retired routing coefficient)
-        0f, // 219 highLeft section0 enabled
-        2f, // 220 highLeft section0 order
-        150f, // 221 highLeft section0 freq
-        0.70710677f, // 222 highLeft section0 q
-        0f, // 223 highLeft section1 enabled
-        2f, // 224 highLeft section1 order
-        150f, // 225 highLeft section1 freq
-        0.70710677f, // 226 highLeft section1 q
-        0f, // 227 highRight section0 enabled
-        2f, // 228 highRight section0 order
-        150f, // 229 highRight section0 freq
-        0.70710677f, // 230 highRight section0 q
-        0f, // 231 highRight section1 enabled
-        2f, // 232 highRight section1 order
-        150f, // 233 highRight section1 freq
-        0.70710677f, // 234 highRight section1 q
-        3000f, // 235 highLeft crossoverFreq
-        2f, // 236 highLeft crossoverType (LR4)
-        0f, // 237 highLeft subsonicEnabled
-        32f, // 238 highLeft subsonicFreq
-        1f, // 239 highLeft muted
-        0f, // 240 highLeft invert
-        0f, // 241 highLeft compressorEnabled
-        -10f, // 242 highLeft compressorThreshold
-        1.5f, // 243 highLeft compressorRatio
-        6f, // 244 highLeft compressorKnee
-        10f, // 245 highLeft compressorAttack
-        180f, // 246 highLeft compressorRelease
-        0f, // 247 highLeft compressorMakeup
-        3000f, // 248 highRight crossoverFreq
-        2f, // 249 highRight crossoverType (LR4)
-        0f, // 250 highRight subsonicEnabled
-        32f, // 251 highRight subsonicFreq
-        1f, // 252 highRight muted
-        0f, // 253 highRight invert
-        0f, // 254 highRight compressorEnabled
-        -10f, // 255 highRight compressorThreshold
-        1.5f, // 256 highRight compressorRatio
-        6f, // 257 highRight compressorKnee
-        10f, // 258 highRight compressorAttack
-        180f, // 259 highRight compressorRelease
-        0f, // 260 highRight compressorMakeup
-        0f, // 261 highBandMigrated (0 = seed the block muted on next load)
-        0f, // 262 busLimHigh enabled
-        -3f, // 263 busLimHigh threshold
-        120f, // 264 busLimHigh release
-        0f, // 265 busLimHighMigrated (0 = seed the limiter disabled on next load)
+        0f, // 219 highLeft section0 enabled (retired: the DTX480E does the band split)
+        2f, // 220 highLeft section0 order (retired: the DTX480E does the band split)
+        150f, // 221 highLeft section0 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 222 highLeft section0 q (retired: the DTX480E does the band split)
+        0f, // 223 highLeft section1 enabled (retired: the DTX480E does the band split)
+        2f, // 224 highLeft section1 order (retired: the DTX480E does the band split)
+        150f, // 225 highLeft section1 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 226 highLeft section1 q (retired: the DTX480E does the band split)
+        0f, // 227 highRight section0 enabled (retired: the DTX480E does the band split)
+        2f, // 228 highRight section0 order (retired: the DTX480E does the band split)
+        150f, // 229 highRight section0 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 230 highRight section0 q (retired: the DTX480E does the band split)
+        0f, // 231 highRight section1 enabled (retired: the DTX480E does the band split)
+        2f, // 232 highRight section1 order (retired: the DTX480E does the band split)
+        150f, // 233 highRight section1 freq (retired: the DTX480E does the band split)
+        0.70710677f, // 234 highRight section1 q (retired: the DTX480E does the band split)
+        3000f, // 235 highLeft crossoverFreq (retired: the DTX480E does the band split)
+        2f, // 236 highLeft crossoverType (LR4) (retired: the DTX480E does the band split)
+        0f, // 237 highLeft subsonicEnabled (retired: the DTX480E does the band split)
+        32f, // 238 highLeft subsonicFreq (retired: the DTX480E does the band split)
+        1f, // 239 highLeft muted (retired: the DTX480E does the band split)
+        0f, // 240 highLeft invert (retired: the DTX480E does the band split)
+        0f, // 241 highLeft compressorEnabled (retired: the DTX480E does the band split)
+        -10f, // 242 highLeft compressorThreshold (retired: the DTX480E does the band split)
+        1.5f, // 243 highLeft compressorRatio (retired: the DTX480E does the band split)
+        6f, // 244 highLeft compressorKnee (retired: the DTX480E does the band split)
+        10f, // 245 highLeft compressorAttack (retired: the DTX480E does the band split)
+        180f, // 246 highLeft compressorRelease (retired: the DTX480E does the band split)
+        0f, // 247 highLeft compressorMakeup (retired: the DTX480E does the band split)
+        3000f, // 248 highRight crossoverFreq (retired: the DTX480E does the band split)
+        2f, // 249 highRight crossoverType (LR4) (retired: the DTX480E does the band split)
+        0f, // 250 highRight subsonicEnabled (retired: the DTX480E does the band split)
+        32f, // 251 highRight subsonicFreq (retired: the DTX480E does the band split)
+        1f, // 252 highRight muted (retired: the DTX480E does the band split)
+        0f, // 253 highRight invert (retired: the DTX480E does the band split)
+        0f, // 254 highRight compressorEnabled (retired: the DTX480E does the band split)
+        -10f, // 255 highRight compressorThreshold (retired: the DTX480E does the band split)
+        1.5f, // 256 highRight compressorRatio (retired: the DTX480E does the band split)
+        6f, // 257 highRight compressorKnee (retired: the DTX480E does the band split)
+        10f, // 258 highRight compressorAttack (retired: the DTX480E does the band split)
+        180f, // 259 highRight compressorRelease (retired: the DTX480E does the band split)
+        0f, // 260 highRight compressorMakeup (retired: the DTX480E does the band split)
+        0f, // 261 highBandMigrated (0 = seed the block muted on next load) (retired: the DTX480E does the band split)
+        0f, // 262 busLimHigh enabled (retired: the DTX480E does the band split)
+        -3f, // 263 busLimHigh threshold (retired: the DTX480E does the band split)
+        120f, // 264 busLimHigh release (retired: the DTX480E does the band split)
+        0f, // 265 busLimHighMigrated (0 = seed the limiter disabled on next load) (retired: the DTX480E does the band split)
         0f, // 266 virtual stage enabled (ships off)
         150f, // 267 virtual detector HPF Hz
         8000f, // 268 virtual detector LPF Hz
@@ -455,76 +369,77 @@ object NativeBmwDspSchema {
         0.70710677f, // 285 centre feed Right all-pass Q
         2f, // 286 centre feed Right all-pass order (2 = 2nd)
         0f, // 287 virtualMigrated (0 = seed the stage off on next load)
-        2f, // 288 Mid Left upper (lowpass) slope (2 = LR4)
-        2f, // 289 Mid Right upper (lowpass) slope (2 = LR4)
-        0f, // 290 midUpperXoTypeMigrated (0 = seed from Mid's own type on next load)
+        2f, // 288 Mid Left upper (lowpass) slope (2 = LR4) (retired: the DTX480E does the band split)
+        2f, // 289 Mid Right upper (lowpass) slope (2 = LR4) (retired: the DTX480E does the band split)
+        0f, // 290 midUpperXoTypeMigrated (0 = seed from Mid's own type on next load) (retired: the DTX480E does the band split)
         0f, // 291 highPass (retired: replaced by the crossover bypass, slot 309)
         0f, // 292 masterVolumeDb (0 dB = full)
         0f, // 293 masterMute (off)
         0f, // 294 deepBassEnabled (off)
         100f, // 295 deepBassStrength (percent)
         0f, // 296 headroomAuto (0 = manual; Kotlin-only)
-        0f, // 297 monoBassEnabled (off)
-        90f, // 298 monoBassFreq (Hz, 60..120)
+        0f, // 297 monoBassEnabled (off) (retired: the DTX480E does the band split)
+        90f, // 298 monoBassFreq (Hz, 60..120) (retired: the DTX480E does the band split)
         0f, // 299 virtualBassEnabled (off) (retired: Virtual Bass removed)
         40f, // 300 virtualBassFreq (woofer reach, Hz, 25..60) (retired: Virtual Bass removed)
         50f, // 301 virtualBassAmount (harmonics level, percent) (retired: Virtual Bass removed)
         0f, // 302 virtualBassRemoveSub (off) (retired: Virtual Bass removed)
         50f, // 303 virtualBassCharacter (Warm 0 .. Punchy 100 %) (retired: Virtual Bass removed)
-        0f, // 304 subsonicSlope (0 = LR4, 1 = BW2)
+        0f, // 304 subsonicSlope (0 = LR4, 1 = BW2) (retired: the DTX480E does the band split)
         5f, // 305 virtualBassRange (harmonics kept up to x the reach, 3..8) (retired: Virtual Bass removed)
         200f, // 306 virtualBassResponse (detector release, ms, 100..500) (retired: Virtual Bass removed)
         0f, // 307 convolverEnabled (off = bypass, crossfaded)
         0f, // 308 convolverGain (IR gain / headroom trim, dB, -30..+12)
-        0f, // 309 crossoverBypass (1 = band split removed: one full-range path, zero added latency)
+        0f, // 309 crossoverBypass (1 = band split removed: one full-range path, zero added latency) (retired: the DTX480E does the band split)
         0f, // 310 measurementNeutral (1 = every stage in the neutral set bypassed by native; saved settings untouched)
         0f, // 311 neutralAllow (bitmask of kStage* bits kept running while measurementNeutral is on)
         12f, // 312 deepBassMaxDb (boost cap, dB, 3..15)
         0f, // 313 lowMidAutoPair (retired: BW2/BW4 Low/Mid crossover auto-pair, removed)
         0f, // 314 midHighAutoPair (retired: BW2/BW4 Mid/High crossover auto-pair, removed)
+        1f, // 315 outputSwap (1 = L/R swapped at the output, for the car's reversed aux harness; 0 = straight, e.g. USB into the DTX480E)
     )
 
     /** Whether the native engine reads each slot; the rest are Kotlin-only or reserved. */
     val READ_BY_NATIVE = booleanArrayOf(
-        true, false, false, true, true, true, true, true,
-        true, true, true, true, false, false, false, false,
-        false, false, false, false, false, true, true, true,
-        true, true, true, true, false, false, false, false,
+        true, false, false, true, false, true, false, false,
+        false, false, true, true, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, true, true, true, false, false, false, false,
         false, false, false, false, false, false, false, false,
         false, false, false, false, false, false, false, false,
-        false, false, false, false, false, false, true, true,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
         true, true, true, true, true, true, true, true,
         true, true, true, true, true, true, true, true,
         true, true, true, true, true, true, true, true,
-        true, true, true, true, true, true, false, true,
+        true, true, true, true, true, true, true, true,
         true, true, true, true, true, false, false, false,
-        false, false, false, false, true, true, true, true,
-        true, true, false, false, false, false, false, false,
-        false, true, true, true, true, true, true, false,
-        false, false, false, false, false, false, true, true,
-        true, true, true, true, false, false, false, false,
-        false, false, false, true, false, false, false, false,
+        false, false, false, false, false, true, true, false,
         true, true, true, true, true, true, true, true,
-        true, true, true, true, true, true, true, true,
-        true, true, true, true, true, true, true, true,
-        true, true, true, true, true, true, true, true,
-        true, true, true, true, true, false, true, true,
-        true, true, true, true, false, true, true, false,
-        true, true, true, true, true, true, true, true,
-        true, true, true, true, true, true, true, true,
-        true, false, true, true, true, true, true, false,
-        false, false, false, true, true, true, true, true,
-        true, true, true, true, true, true, true, true,
-        true, true, true, true, true, true, true, true,
-        true, false, false, false, false, false, false, false,
-        true, true, true, true, true, true, false, false,
-        false, false, false, false, false, false, true, true,
-        true, false, true, true, true, true, true, true,
+        true, true, true, true, true, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, false, false, false, false, false, false,
+        false, false, true, true, true, true, true, true,
         true, true, true, true, true, true, true, true,
         true, true, true, true, true, true, true, false,
-        true, true, false, false, true, true, true, true,
-        false, true, true, false, false, false, false, false,
-        true, false, false, true, true, true, true, true,
-        true, false, false,
+        false, false, false, false, true, true, true, true,
+        false, false, false, false, false, false, false, false,
+        false, false, false, true, true, false, true, true,
+        true, false, false, true,
     )
 }

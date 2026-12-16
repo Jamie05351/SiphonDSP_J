@@ -51,7 +51,6 @@ import androidx.compose.runtime.produceState
 import app.siphondsp.model.DspStage
 import app.siphondsp.model.MeasurementNeutral
 import app.siphondsp.model.NativeBmwDspValues
-import app.siphondsp.model.ThreeWayCrossover
 import app.siphondsp.model.TuneSlots
 import app.siphondsp.utils.extensions.ContextExtensions.toast
 import kotlinx.coroutines.Dispatchers
@@ -151,14 +150,11 @@ fun DspStatusStrip(onOpen: (DspDestination) -> Unit, onOpenTruth: () -> Unit, mo
         // An edit still waiting to be installed: show what it will install, not the stale status.
         val engine = status?.let { if (pending) it.withPending(saved) else it }
         val sp = fontSize.value
-        val xover = when (val ways = engine?.crossoverWays) {
-            null -> "Xover —"
-            0 -> "Xover off"
-            else -> "Xover $ways-way"
-        }
-        // Off is the notable state here (a measurement setup), so it is the one lit.
-        Cell(xover, if (engine?.crossoverWays == 0) WarnColor else if (engine != null) OnColor else OffColor, sp) {
-            onOpen(DspDestination.CROSSOVER_TILT)
+        // The final L/R swap, from the saved setting: on for the reversed aux cable, off for USB
+        // straight into the DTX480E.
+        val swapped = saved.getOrElse(NativeBmwDspValues.INDEX_OUTPUT_SWAP) { 1f } >= .5f
+        Cell(if (swapped) "L/R swapped" else "L/R straight", OnColor, sp) {
+            onOpen(DspDestination.OUTPUT)
         }
         Separator(sp)
         StageCell("Tilt", engine?.let { it.isActive(DspStage.TILT) }, null, sp) { onOpen(DspDestination.CROSSOVER_TILT) }
@@ -460,11 +456,6 @@ private fun EngineStatus.withPending(values: FloatArray): EngineStatus {
     mark(DspStage.MASTER_LIMITER, on(NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED))
     return copy(
         activeStages = stages,
-        crossoverWays = when {
-            on(NativeBmwDspValues.INDEX_CROSSOVER_BYPASS) -> 0
-            ThreeWayCrossover.isEnabled(values) -> 3
-            else -> 2
-        },
         // As the engine will run it: clamped to its -12..0 dB range; a non-finite value (which the
         // engine would refuse) keeps its own report.
         limiterThresholdDb = values[NativeBmwDspValues.INDEX_MASTER_LIMITER_THRESHOLD]

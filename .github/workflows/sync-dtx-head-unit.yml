@@ -1,0 +1,44 @@
+name: Sync dtx-head-unit with dtx-master
+
+# dtx-head-unit is dtx-master plus the head-unit-only home launcher: the DTX480E pair, kept beside
+# master/head-unit. Whenever dtx-master moves, this opens (or leaves open) a pull request merging
+# dtx-master into dtx-head-unit, so dtx-head-unit never falls behind. Nothing ever flows back.
+on:
+  push:
+    branches:
+      - dtx-master
+  workflow_dispatch:
+
+concurrency:
+  group: sync-dtx-head-unit
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  open-pr:
+    name: Open dtx-master -> dtx-head-unit PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open the sync pull request if dtx-head-unit is behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          behind="$(gh api "repos/$REPO/compare/dtx-head-unit...dtx-master" --jq '.ahead_by')"
+          if [ "$behind" = "0" ]; then
+            echo "dtx-head-unit already has everything from dtx-master."
+            exit 0
+          fi
+          open="$(gh pr list --repo "$REPO" --base dtx-head-unit --head dtx-master --state open --json number --jq 'length')"
+          if [ "$open" != "0" ]; then
+            echo "A dtx-master -> dtx-head-unit pull request is already open."
+            exit 0
+          fi
+          gh pr create --repo "$REPO" --base dtx-head-unit --head dtx-master \
+            --title "Sync dtx-head-unit with dtx-master" \
+            --body "Brings dtx-head-unit up to date with dtx-master ($behind new commit(s)). Merge with a merge commit, not squash, so later syncs stay clean."

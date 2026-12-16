@@ -223,12 +223,11 @@ fun HomeRoute(powered: Boolean, onTogglePower: () -> Unit, launcherHost: Launche
         when (stage) {
             GlobalStage.TILT -> navigator.openWorkspace(DspDestination.CROSSOVER_TILT)
             GlobalStage.MBC -> navigator.openWorkspace(DspDestination.DYNAMICS)
-            // The master limiter lives on Output; ALLPASS opens Alignment on its page.
-            GlobalStage.LIMITER -> navigator.openWorkspace(DspDestination.OUTPUT)
-            GlobalStage.ALLPASS -> navigator.openWorkspace(DspDestination.ALIGNMENT, Routes.ALIGNMENT_PAGE_ALLPASS)
+            // The master limiter and the output swap live on Output; the virtual centre on Alignment.
+            GlobalStage.LIMITER, GlobalStage.SWAP -> navigator.openWorkspace(DspDestination.OUTPUT)
+            GlobalStage.CENTRE -> navigator.openWorkspace(DspDestination.ALIGNMENT)
             // The crossover's on/off lives on the Crossovers page; neutral, its stage list and the
             // self-test on Native DSP Truth.
-            GlobalStage.XOVER -> navigator.openWorkspace(DspDestination.CROSSOVER_TILT)
             GlobalStage.NEUTRAL -> navigator.open(Routes.NATIVE_TRUTH)
         }
     }

@@ -85,8 +85,6 @@ class BmwPeqStoreTest {
         assertStateEquals(expected, restored.state)
         assertFalse(restored.state!!.enabled)
         assertTrue(restored.state.fullRangeBands.isNotEmpty())
-        assertTrue(restored.state.lowBandBands.isNotEmpty())
-        assertTrue(restored.state.midBandBands.isNotEmpty())
     }
 
     @Test
@@ -140,8 +138,9 @@ class BmwPeqStoreTest {
         val payload = listOf(
             "true",
             "-2.5",
-            ParametricEqBandList().serialize(),
             ParametricEqBandList().apply { add(ParametricEqBand(90.0, 1.0, 1.0, uuid = UUID.randomUUID())) }.serialize(),
+            // The retired Low and Mid banks: still read past, never loaded.
+            ParametricEqBandList().apply { add(ParametricEqBand(60.0, 1.0, 1.0, uuid = UUID.randomUUID())) }.serialize(),
             ParametricEqBandList().serialize(),
         ).joinToString("\n")
         val checksum = java.security.MessageDigest.getInstance("SHA-256")
@@ -153,8 +152,8 @@ class BmwPeqStoreTest {
 
         assertEquals(BmwPeqStore.Source.PRIMARY, loaded.source)
         requireNotNull(loaded.state)
-        assertEquals(0, loaded.state.highBandBands.size)
-        assertEquals(1, loaded.state.lowBandBands.size)
+        assertEquals(1, loaded.state.fullRangeBands.size)
+        assertEquals(90.0, loaded.state.fullRangeBands[0].frequency, 0.0)
 
         // Not force-migrated on read -- the file upgrades itself to V3 the next time it's saved.
         assertTrue(store.save(loaded.state))
@@ -182,18 +181,6 @@ class BmwPeqStoreTest {
             add(band(31.5, 2.25, 0.71, ParametricEqFilterType.LOW_SHELF, ParametricEqChannel.LEFT_RIGHT, 1))
             add(band(4500.0, -1.75, 1.4, ParametricEqFilterType.HIGH_SHELF, ParametricEqChannel.RIGHT, 2))
         },
-        lowBandBands = ParametricEqBandList().apply {
-            add(band(63.0, -3.5, 2.0, ParametricEqFilterType.PEAKING, ParametricEqChannel.LEFT, 3))
-            add(band(95.0, 1.25, 0.9, ParametricEqFilterType.PEAKING, ParametricEqChannel.RIGHT, 4))
-        },
-        midBandBands = ParametricEqBandList().apply {
-            add(band(250.0, -2.0, 1.1, ParametricEqFilterType.PEAKING, ParametricEqChannel.LEFT_RIGHT, 5))
-            add(band(1800.0, 0.75, 0.8, ParametricEqFilterType.PEAKING, ParametricEqChannel.LEFT, 6))
-        },
-        highBandBands = ParametricEqBandList().apply {
-            add(band(6000.0, 1.0, 1.0, ParametricEqFilterType.PEAKING, ParametricEqChannel.LEFT_RIGHT, 7))
-            add(band(12000.0, -1.25, 0.95, ParametricEqFilterType.PEAKING, ParametricEqChannel.RIGHT, 8))
-        },
     )
 
     private fun band(
@@ -217,9 +204,6 @@ class BmwPeqStoreTest {
         assertEquals(expected.enabled, actual.enabled)
         assertEquals(expected.preampDb, actual.preampDb)
         assertBandsEqual(expected.fullRangeBands, actual.fullRangeBands)
-        assertBandsEqual(expected.lowBandBands, actual.lowBandBands)
-        assertBandsEqual(expected.midBandBands, actual.midBandBands)
-        assertBandsEqual(expected.highBandBands, actual.highBandBands)
     }
 
     private fun assertBandsEqual(expected: ParametricEqBandList, actual: ParametricEqBandList) {

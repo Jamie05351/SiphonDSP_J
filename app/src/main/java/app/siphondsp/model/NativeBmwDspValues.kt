@@ -21,37 +21,18 @@ object NativeBmwDspValues {
     const val SIZE = NativeBmwDspSchema.SIZE
 
     const val INDEX_ENABLED = NativeBmwDspSchema.INDEX_ENABLED
-    // Slots 1, 2 and 291 held the retired per-band passthroughs (lpfPass / hpfPass / highPass),
-    // replaced by [INDEX_CROSSOVER_BYPASS]; 313 and 314 held the removed BW2/BW4 crossover
-    // auto-pair switches (crossovers now always run exactly as set). All are held at 0 on every
-    // load (see retirePassthroughs()).
-    private val RETIRED_PASSTHROUGH_SLOTS = intArrayOf(1, 2, 291, 313, 314)
     const val INDEX_CHANNEL_MUTE = NativeBmwDspSchema.INDEX_CHANNEL_MUTE
-    const val INDEX_MEASUREMENT_MUTE = NativeBmwDspSchema.INDEX_MEASUREMENT_MUTE
     const val INDEX_HEADROOM = NativeBmwDspSchema.INDEX_HEADROOM
-    const val INDEX_LOW_GAIN_L = NativeBmwDspSchema.INDEX_LOW_GAIN_L
-    const val INDEX_LOW_GAIN_R = NativeBmwDspSchema.INDEX_LOW_GAIN_R
-    const val INDEX_MID_GAIN_L = NativeBmwDspSchema.INDEX_MID_GAIN_L
-    const val INDEX_MID_GAIN_R = NativeBmwDspSchema.INDEX_MID_GAIN_R
     const val INDEX_POST_GAIN_L = NativeBmwDspSchema.INDEX_POST_GAIN_L
     const val INDEX_POST_GAIN_R = NativeBmwDspSchema.INDEX_POST_GAIN_R
+    // The band split -- crossovers, band PEQ, delays, polarity, band gains, all-pass, the bus
+    // limiters, mono bass, subsonic, the crossover bypass and measurement mute -- moved to the
+    // Clarion DTX480E. Their slots are reserved in the schema (indices never move) and nothing
+    // reads them; an old save's values there are simply ignored.
 
-    // Legacy shared-band settings retained for migration/backward compatibility. The native
-    // engine now consumes the independent per-output block at INDEX_OUTPUT_CONFIG.
-    const val INDEX_SUBSONIC_ENABLED = NativeBmwDspSchema.INDEX_SUBSONIC_ENABLED
-    const val INDEX_SUBSONIC_FREQ = NativeBmwDspSchema.INDEX_SUBSONIC_FREQ
-    const val INDEX_LOW_MUTE = NativeBmwDspSchema.INDEX_LOW_MUTE
-    const val INDEX_LOW_CROSSOVER_FREQ = NativeBmwDspSchema.INDEX_LOW_CROSSOVER_FREQ
-    const val INDEX_LOW_LR4 = NativeBmwDspSchema.INDEX_LOW_LR4
-    const val INDEX_MID_MUTE = NativeBmwDspSchema.INDEX_MID_MUTE
-    const val INDEX_MID_CROSSOVER_FREQ = NativeBmwDspSchema.INDEX_MID_CROSSOVER_FREQ
-    const val INDEX_LOW_INVERT = NativeBmwDspSchema.INDEX_LOW_INVERT
-    const val INDEX_MID_INVERT = NativeBmwDspSchema.INDEX_MID_INVERT
-
-    const val INDEX_MID_DELAY_L = NativeBmwDspSchema.INDEX_MID_DELAY_L
-    const val INDEX_MID_DELAY_R = NativeBmwDspSchema.INDEX_MID_DELAY_R
-    const val INDEX_LOW_DELAY_L = NativeBmwDspSchema.INDEX_LOW_DELAY_L
-    const val INDEX_LOW_DELAY_R = NativeBmwDspSchema.INDEX_LOW_DELAY_R
+    // The final L/R swap (315): 1 (default) swaps the two outputs, for the car's reversed aux
+    // harness; 0 plays them straight, e.g. USB into the DTX480E, which bypasses that harness.
+    const val INDEX_OUTPUT_SWAP = NativeBmwDspSchema.INDEX_OUTPUT_SWAP
     const val INDEX_TILT_ENABLED = NativeBmwDspSchema.INDEX_TILT_ENABLED
     const val INDEX_TILT_AMOUNT = NativeBmwDspSchema.INDEX_TILT_AMOUNT
     // The tilt runs two low shelves and two high shelves at the pivot, each at 0.75 x the stored
@@ -61,119 +42,10 @@ object NativeBmwDspValues {
     const val TILT_END_GAIN_PER_AMOUNT = 1.5f
     const val INDEX_TILT_FREQ = NativeBmwDspSchema.INDEX_TILT_FREQ
 
-    // Legacy band-linked compressor settings, used as migration seeds.
-    const val INDEX_LOW_COMPRESSOR_ENABLED = NativeBmwDspSchema.INDEX_LOW_COMPRESSOR_ENABLED
-    const val INDEX_LOW_COMPRESSOR_THRESHOLD = NativeBmwDspSchema.INDEX_LOW_COMPRESSOR_THRESHOLD
-    const val INDEX_LOW_COMPRESSOR_RATIO = NativeBmwDspSchema.INDEX_LOW_COMPRESSOR_RATIO
-    const val INDEX_LOW_COMPRESSOR_KNEE = NativeBmwDspSchema.INDEX_LOW_COMPRESSOR_KNEE
-    const val INDEX_LOW_COMPRESSOR_ATTACK = NativeBmwDspSchema.INDEX_LOW_COMPRESSOR_ATTACK
-    const val INDEX_LOW_COMPRESSOR_RELEASE = NativeBmwDspSchema.INDEX_LOW_COMPRESSOR_RELEASE
-    const val INDEX_LOW_COMPRESSOR_MAKEUP = NativeBmwDspSchema.INDEX_LOW_COMPRESSOR_MAKEUP
-
-    const val INDEX_MID_COMPRESSOR_ENABLED = NativeBmwDspSchema.INDEX_MID_COMPRESSOR_ENABLED
-    const val INDEX_MID_COMPRESSOR_THRESHOLD = NativeBmwDspSchema.INDEX_MID_COMPRESSOR_THRESHOLD
-    const val INDEX_MID_COMPRESSOR_RATIO = NativeBmwDspSchema.INDEX_MID_COMPRESSOR_RATIO
-    const val INDEX_MID_COMPRESSOR_KNEE = NativeBmwDspSchema.INDEX_MID_COMPRESSOR_KNEE
-    const val INDEX_MID_COMPRESSOR_ATTACK = NativeBmwDspSchema.INDEX_MID_COMPRESSOR_ATTACK
-    const val INDEX_MID_COMPRESSOR_RELEASE = NativeBmwDspSchema.INDEX_MID_COMPRESSOR_RELEASE
-    const val INDEX_MID_COMPRESSOR_MAKEUP = NativeBmwDspSchema.INDEX_MID_COMPRESSOR_MAKEUP
-
-    // 42..45 were the Mono Bass enable/freq/blend/makeup (a frequency-dependent mono/stereo
-    // blend for the low paths). The feature was removed (disabled by default, never proven
-    // useful) and the slots were reclaimed in place rather than by shrinking the array -- same
-    // rationale as 139..142 below. 43..45 are still not read natively; a leftover value from an
-    // older save there is simply ignored. 42 is now INDEX_CROSSOVER_TYPE_MIGRATED, a Kotlin-only
-    // migration marker (see migrateCrossoverTypeIfNeeded) -- same pattern as 140/181/188/191.
-    const val INDEX_CROSSOVER_TYPE_MIGRATED = NativeBmwDspSchema.INDEX_CROSSOVER_TYPE_MIGRATED
-    // Distinct from the legacy Mono Bass enable boolean (0/1) that used to live in slot 42 -- see
-    // migrateCrossoverTypeIfNeeded.
-    const val CROSSOVER_TYPE_MIGRATED_MARKER = 2f
-
-    // Advanced stereo routing matrix: four logical outputs x Front L/Front R source.
-
-    // Two all-pass sections per exact output: [enabled, order(1|2), frequencyHz, Q].
-    const val INDEX_ALL_PASS = NativeBmwDspSchema.INDEX_ALL_PASS
-    const val ALL_PASS_SECTIONS_PER_OUTPUT = 2
-    const val ALL_PASS_SECTION_WIDTH = 4
-    const val ALL_PASS_VALUE_COUNT = 32
-
-    // Versioned independent-output block. Output order matches NativeBmwRouting::OutputId.
-    const val INDEX_OUTPUT_SCHEMA_VERSION = NativeBmwDspSchema.INDEX_OUTPUT_SCHEMA_VERSION
-    const val OUTPUT_SCHEMA_VERSION = 1f
-    const val INDEX_OUTPUT_CONFIG = NativeBmwDspSchema.INDEX_OUTPUT_CONFIG
-    const val OUTPUT_CONFIG_WIDTH = 13
-    const val OUTPUT_COUNT = 4
-
-    const val OUTPUT_LOW_LEFT = 0
-    const val OUTPUT_LOW_RIGHT = 1
-    const val OUTPUT_MID_LEFT = 2
-    const val OUTPUT_MID_RIGHT = 3
-
-    const val FIELD_CROSSOVER_FREQ = 0
-    const val FIELD_CROSSOVER_TYPE = 1
-    const val CROSSOVER_TYPE_BW2 = 0f
-    const val CROSSOVER_TYPE_BW3 = 1f
-    const val CROSSOVER_TYPE_LR4 = 2f
-    // Append to preserve existing persisted topology IDs.
-    const val CROSSOVER_TYPE_BW1 = 3f
-    const val CROSSOVER_TYPE_BW4 = 4f
-    const val FIELD_SUBSONIC_ENABLED = 2
-    const val FIELD_SUBSONIC_FREQ = 3
-    const val FIELD_MUTE = 4
-    const val FIELD_INVERT = 5
-    const val FIELD_COMPRESSOR_ENABLED = 6
-    const val FIELD_COMPRESSOR_THRESHOLD = 7
-    const val FIELD_COMPRESSOR_RATIO = 8
-    const val FIELD_COMPRESSOR_KNEE = 9
-    const val FIELD_COMPRESSOR_ATTACK = 10
-    const val FIELD_COMPRESSOR_RELEASE = 11
-    const val FIELD_COMPRESSOR_MAKEUP = 12
-
-    fun outputIndex(output: Int, field: Int): Int {
-        require(output in 0 until OUTPUT_COUNT) { "Invalid BMW output $output" }
-        require(field in 0 until OUTPUT_CONFIG_WIDTH) { "Invalid BMW output field $field" }
-        return INDEX_OUTPUT_CONFIG + output * OUTPUT_CONFIG_WIDTH + field
-    }
-
-    // 139..142: formerly the Pultec-style bass boost/cut stage's enabled/freq/boost/cut. Removed
-    // (unused feature, no native processing left). 139/140 hold the meas-mute stopband offset +
-    // its migration marker; 141/142 (briefly a removed Mid-band LPF) are now the stage-centering
-    // L/R alignment delay -- see below.
-
-    // Measurement-mute bus brick-wall: octaves to walk the LR8 corner off the opposite band's
-    // crossover and into the stopband, so the band still playing keeps its own transition region
-    // for measurement. 0 == original on-crossover behaviour. Consumed natively (v[139]).
-    const val INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES = NativeBmwDspSchema.INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES
-    const val DEFAULT_MEAS_MUTE_STOPBAND_OCTAVES = 1f
-
-    // One-time migration counter for the reclaimed 139..142 block. Kotlin-only -- native never
-    // reads index 140. 0 = unseeded; >=1 = slot 139 seeded to the meas-mute default;
-    // >=2 = slots 141/142 zeroed for the stage-delay reclaim (a leftover Mid-LPF corner value
-    // there would otherwise clamp to a several-ms stage delay). See load()'s migrate* calls.
-    const val INDEX_MEAS_MUTE_STOPBAND_MIGRATED = NativeBmwDspSchema.INDEX_MEAS_MUTE_STOPBAND_MIGRATED
-
-    // 141, 142: stage-centering L/R alignment delay in ms -- an independent post-sum correction
-    // layer for L/R stage imaging, downstream of the per-output crossover/driver-alignment
-    // delays (INDEX_LOW/MID_DELAY_*). Applied natively to the summed stereo bus after the master
-    // limiter, the last stage before the hardware L/R swap. Clamped to [0, STAGE_DELAY_MAX_MS].
-    // Reclaimed from a removed Mid-band LPF; migrateStageDelayReclaimIfNeeded() zeroes any
-    // leftover value once.
-    const val INDEX_STAGE_DELAY_L = NativeBmwDspSchema.INDEX_STAGE_DELAY_L
-    const val INDEX_STAGE_DELAY_R = NativeBmwDspSchema.INDEX_STAGE_DELAY_R
-    const val STAGE_DELAY_MAX_MS = 10f
-
-    // UI-only: links Low Left/Right and Mid Left/Right delay editing together on the Gains &
-    // Delay page. Native never reads this index -- see NativeBmwDspProcessor::configure(), which
-    // consumes 0..139 and 144..191.
-    const val INDEX_DELAY_LINKED = NativeBmwDspSchema.INDEX_DELAY_LINKED
-
     // ---------------------------------------------------------------------------------------
-    // Pre-crossover multiband compressor (MBC) -- indices 144..181. New in the 144 -> 192
-    // schema growth. Operates on the full-range stereo bus AFTER headroom and BEFORE the
-    // routing matrix / band crossovers (see NativeBmwDspProcessor::processFrame). Four bands
-    // split by three Linkwitz-Riley 24 dB/oct crossovers and reconstructed flat via all-pass
-    // compensation on the already-split lower bands -- same principle as the mono-bass
-    // all-pass fix. Ships DISABLED; the metering JNI and the UI land in later PRs.
+    // Multiband compressor (MBC) -- indices 144..181, on the full-range stereo bus after the
+    // Pre EQ. Four bands split by three Linkwitz-Riley 24 dB/oct crossovers and reconstructed
+    // flat via all-pass compensation on the already-split lower bands. Ships DISABLED.
     const val INDEX_MBC_ENABLED = NativeBmwDspSchema.INDEX_MBC_ENABLED
     const val INDEX_MBC_MIX = NativeBmwDspSchema.INDEX_MBC_MIX // dry/wet blend, percent 0..100 (100 = fully processed)
     const val INDEX_MBC_XO_0 = NativeBmwDspSchema.INDEX_MBC_XO_0 // band 0 | band 1 split, Hz
@@ -198,27 +70,10 @@ object NativeBmwDspValues {
         return INDEX_MBC_BANDS + band * MBC_BAND_WIDTH + field
     }
 
-    // One-time marker: 1 once an existing saved config has had the MBC + limiter block
-    // (144..191) seeded to its shipped-disabled defaults. Lets the block ship without a schema
+    // One-time marker: 1 once an existing saved config has had the MBC block (144..181) seeded to its shipped-disabled defaults. Lets the block ship without a schema
     // *version* bump and guarantees the feature stays off for existing users even if a later
     // build flips a default on. Kotlin-only -- native never reads index 181.
     const val INDEX_MBC_MIGRATED = NativeBmwDspSchema.INDEX_MBC_MIGRATED
-
-    // Per-bus output limiter (Low bus, Mid bus) -- indices 182..187. Ships DISABLED. Threshold in
-    // dBFS, release in ms; native uses a short lookahead and an infinite (brick-wall) ratio.
-    const val INDEX_BUS_LIMITER_LOW_ENABLED = NativeBmwDspSchema.INDEX_BUS_LIMITER_LOW_ENABLED
-    const val INDEX_BUS_LIMITER_LOW_THRESHOLD = NativeBmwDspSchema.INDEX_BUS_LIMITER_LOW_THRESHOLD
-    const val INDEX_BUS_LIMITER_LOW_RELEASE = NativeBmwDspSchema.INDEX_BUS_LIMITER_LOW_RELEASE
-    const val INDEX_BUS_LIMITER_MID_ENABLED = NativeBmwDspSchema.INDEX_BUS_LIMITER_MID_ENABLED
-    const val INDEX_BUS_LIMITER_MID_THRESHOLD = NativeBmwDspSchema.INDEX_BUS_LIMITER_MID_THRESHOLD
-    const val INDEX_BUS_LIMITER_MID_RELEASE = NativeBmwDspSchema.INDEX_BUS_LIMITER_MID_RELEASE
-
-    // One-time marker: 1 once the legacy per-output compressor (INDEX_LOW/MID_COMPRESSOR_* and
-    // the per-output FIELD_COMPRESSOR_* slots) has been force-disabled. The multiband compressor +
-    // per-bus limiters replaced it and its editing UI was retired. Native no longer has the stage
-    // at all and ignores those slots; they stay in the schema so no later index moves. Kotlin-only
-    // -- this marker just gates the one-time flip. See migrateDisableLegacyCompressorIfNeeded.
-    const val INDEX_LEGACY_COMP_DISABLED_MIGRATED = NativeBmwDspSchema.INDEX_LEGACY_COMP_DISABLED_MIGRATED
 
     // Master brick-wall limiter on the summed output (indices 189..191). Was a fixed -1 dBFS
     // ceiling with no controls; now enable + threshold. enable == 0 is a TRUE bypass -- nothing
@@ -229,8 +84,8 @@ object NativeBmwDspValues {
     const val DEFAULT_MASTER_LIMITER_THRESHOLD_DB = -1f
 
     // Measurement signal generator (192..199). type: 0 off, 1 log sweep, 2 pink periodic noise.
-    // Nonzero replaces the real DSP input entirely, pre-crossover -- see
-    // NativeBmwDspProcessor::processFrame(). Native reads all eight; no migration marker.
+    // Nonzero replaces the real DSP input entirely, ahead of every stage -- see
+    // NativeBmwDspProcessor::processChunk(). Native reads all eight; no migration marker.
     const val INDEX_MEAS_GEN_TYPE = NativeBmwDspSchema.INDEX_MEAS_GEN_TYPE
     const val INDEX_MEAS_GEN_SWEEP_START_HZ = NativeBmwDspSchema.INDEX_MEAS_GEN_SWEEP_START_HZ
     const val INDEX_MEAS_GEN_SWEEP_END_HZ = NativeBmwDspSchema.INDEX_MEAS_GEN_SWEEP_END_HZ
@@ -251,58 +106,6 @@ object NativeBmwDspValues {
     const val INDEX_MEAS_GEN_TIMING_REF_LOW_START_HZ = NativeBmwDspSchema.INDEX_MEAS_GEN_TIMING_REF_LOW_START_HZ
     const val INDEX_MEAS_GEN_TIMING_REF_LOW_END_HZ = NativeBmwDspSchema.INDEX_MEAS_GEN_TIMING_REF_LOW_END_HZ
 
-    // Mid's optional upper (Mid/High) bandpass corner (205..209) -- turns Mid from HPF-only into
-    // a true bandpass. Only Mid has this; Low/High don't. A 2-slot (Left/Right) tail block, not
-    // folded into the per-output INDEX_OUTPUT_CONFIG block above -- growing that block's width in
-    // place would shift every index from 139 onward for every output, not just Mid. Use
-    // midUpperXoIndex(OUTPUT_MID_LEFT/RIGHT, field) rather than these base constants directly.
-    const val INDEX_MID_UPPER_XO = NativeBmwDspSchema.INDEX_MID_UPPER_XO
-    const val MID_UPPER_XO_WIDTH = 2
-    const val MID_UPPER_XO_FIELD_FREQ = 0
-    const val MID_UPPER_XO_FIELD_ENABLED = 1
-    // One-time marker: 1 once an existing saved config has had the Mid upper-corner block seeded
-    // disabled. Kotlin-only -- native never reads this index. See migrateMidUpperCrossoverIfNeeded.
-    const val INDEX_MID_UPPER_XO_MIGRATED = NativeBmwDspSchema.INDEX_MID_UPPER_XO_MIGRATED
-    const val DEFAULT_MID_UPPER_XO_FREQ = 3000f
-
-    // Mid's upper-corner lowpass slope (288..290), independent of Mid's own FIELD_CROSSOVER_TYPE,
-    // which now shapes only Mid's highpass. Same 0..4 encoding. Use midUpperXoTypeIndex().
-    const val INDEX_MID_UPPER_XO_TYPE = NativeBmwDspSchema.INDEX_MID_UPPER_XO_TYPE
-    // One-time marker: 1 once an existing saved config has had both upper slopes seeded from Mid's
-    // own type. Kotlin-only -- native never reads this index. See migrateMidUpperXoTypeIfNeeded.
-    const val INDEX_MID_UPPER_XO_TYPE_MIGRATED = NativeBmwDspSchema.INDEX_MID_UPPER_XO_TYPE_MIGRATED
-
-    fun midUpperXoTypeIndex(output: Int): Int {
-        require(output == OUTPUT_MID_LEFT || output == OUTPUT_MID_RIGHT) {
-            "Mid upper crossover slope only exists for Mid outputs, got $output"
-        }
-        return INDEX_MID_UPPER_XO_TYPE + if (output == OUTPUT_MID_LEFT) 0 else 1
-    }
-
-    fun midUpperXoIndex(output: Int, field: Int): Int {
-        require(output == OUTPUT_MID_LEFT || output == OUTPUT_MID_RIGHT) {
-            "Mid upper crossover corner only exists for Mid outputs, got $output"
-        }
-        require(field in 0 until MID_UPPER_XO_WIDTH) { "Invalid Mid upper XO field $field" }
-        val slot = if (output == OUTPUT_MID_LEFT) 0 else 1
-        return INDEX_MID_UPPER_XO + slot * MID_UPPER_XO_WIDTH + field
-    }
-
-    // High band (210..261) -- a genuinely new third output, added in the 210 -> 262 growth
-    // (docs/NATIVE_BMW_3WAY_OUTPUT_CROSSOVER.md). Kept entirely in the schema's tail (its own
-    // routing/all-pass/output-config sub-blocks) rather than growing OUTPUT_COUNT/outputIndex()
-    // to 6: those stay pinned at 4 forever so the legacy (retired) routing/INDEX_ALL_PASS/
-    // INDEX_OUTPUT_CONFIG block offsets -- which every existing saved config already relies on --
-    // can never shift. Use highOutputIndex()/highAllPassIndex() rather than outputIndex() for
-    // High. Ships silent via INDEX_HIGH_XO_PASS (both default true): true fully silences High: a
-    // tweeter with no HPF ahead of it is a speaker-damage risk from raw bass, and this flag is also the 3-way master-off
-    // switch's single write for High, so it must not depend on the per-output mute field also
-    // being set correctly. Same conservative opt-in launch as MBC and the bus limiters.
-    const val OUTPUT_HIGH_LEFT = 4
-    const val OUTPUT_HIGH_RIGHT = 5
-
-    const val INDEX_HIGH_XO_PASS = NativeBmwDspSchema.INDEX_HIGH_XO_PASS
-
     // Master volume: the DSP as the car's volume, applied last (after the limiter). -80..0 dB.
     const val INDEX_MASTER_VOLUME_DB = NativeBmwDspSchema.INDEX_MASTER_VOLUME_DB
     const val INDEX_MASTER_MUTE = NativeBmwDspSchema.INDEX_MASTER_MUTE
@@ -319,35 +122,12 @@ object NativeBmwDspValues {
     // Headroom's range, here and in native configure().
     const val HEADROOM_MIN_DB = -30f
     const val HEADROOM_MAX_DB = 0f
-    // Mono Bass: both channels carry (L+R)/2 below the split, stereo above it (complementary
-    // LR4, right after the input DC blocker). Range mirrors native MonoBass.
-    const val INDEX_MONO_BASS_ENABLED = NativeBmwDspSchema.INDEX_MONO_BASS_ENABLED
-    const val INDEX_MONO_BASS_FREQ = NativeBmwDspSchema.INDEX_MONO_BASS_FREQ // Hz
-    const val MONO_BASS_MIN_HZ = 60f
-    const val MONO_BASS_MAX_HZ = 120f
-    const val MONO_BASS_DEFAULT_HZ = 90f
-    const val MONO_BASS_STEP_HZ = 5f
-
-    /** Mono Bass's split frequency in Hz as native runs it, or 0 while it's off. */
-    fun monoBassSplitHz(values: FloatArray): Double {
-        if (values.getOrElse(INDEX_MONO_BASS_ENABLED) { 0f } < .5f) return 0.0
-        val hz = values.getOrElse(INDEX_MONO_BASS_FREQ) { MONO_BASS_DEFAULT_HZ }
-        return (if (hz.isFinite()) hz else MONO_BASS_DEFAULT_HZ).coerceIn(MONO_BASS_MIN_HZ, MONO_BASS_MAX_HZ).toDouble()
-    }
-    // The subsonic high-pass's slope, both sides: LR4 (24 dB/oct) or BW2 (12 dB/oct, half the
-    // phase turn through the bass).
-    const val INDEX_SUBSONIC_SLOPE = NativeBmwDspSchema.INDEX_SUBSONIC_SLOPE
-    const val SUBSONIC_SLOPE_LR4 = 0f
-    const val SUBSONIC_SLOPE_BW2 = 1f
-    // Convolver, after the band sum and ahead of the master limiter: on/off (off is a crossfaded bypass) and the IR gain trim, dB
+    // Convolver (stereo FIR), after the output gains and ahead of the master limiter: on/off (off is a crossfaded bypass) and the IR gain trim, dB
     // (native clamps to CONVOLVER_MIN_GAIN_DB..CONVOLVER_MAX_GAIN_DB). The IR itself is a WAV in
     // app storage, see ConvolverIrStore -- not part of this array.
     const val INDEX_CONVOLVER_ENABLED = NativeBmwDspSchema.INDEX_CONVOLVER_ENABLED
     const val INDEX_CONVOLVER_GAIN = NativeBmwDspSchema.INDEX_CONVOLVER_GAIN
 
-    // Crossover bypass (309): 1 removes the band split -- one full-range path, no routing,
-    // crossovers, band EQ, all-pass, band delays, gains or polarity, and no added latency.
-    const val INDEX_CROSSOVER_BYPASS = NativeBmwDspSchema.INDEX_CROSSOVER_BYPASS
     // Measurement neutral (310) and the stages kept running under it (311, a [DspStage] bitmask):
     // native bypasses every other stage in the neutral set; the saved settings are untouched, so
     // switching neutral off restores the chain exactly. See [MeasurementNeutral].
@@ -355,7 +135,7 @@ object NativeBmwDspValues {
     const val INDEX_NEUTRAL_ALLOW = NativeBmwDspSchema.INDEX_NEUTRAL_ALLOW
     const val CONVOLVER_MIN_GAIN_DB = -30f
     const val CONVOLVER_MAX_GAIN_DB = 12f
-    // Mirrors native DeepBass (NativeBmwCrossovers.h) -- the response graph and the Deep bass page
+    // Mirrors native DeepBass (NativeBmwTone.h) -- the response graph and the Deep bass page
     // draw the same bell.
     const val DEEP_BASS_FULL_VOLUME_HZ = 50.0
     const val DEEP_BASS_QUIET_HZ = 32.0
@@ -384,31 +164,8 @@ object NativeBmwDspValues {
             .coerceIn(DEEP_BASS_MIN_MAX_DB, DEEP_BASS_MAX_MAX_DB).toDouble()
         return DeepBassCurve(centre, minOf(cap, DEEP_BASS_PER_DB * cut) * strength)
     }
-    const val INDEX_HIGH_GAIN_L = NativeBmwDspSchema.INDEX_HIGH_GAIN_L
-    const val INDEX_HIGH_GAIN_R = NativeBmwDspSchema.INDEX_HIGH_GAIN_R
-    const val INDEX_HIGH_DELAY_L = NativeBmwDspSchema.INDEX_HIGH_DELAY_L
-    const val INDEX_HIGH_DELAY_R = NativeBmwDspSchema.INDEX_HIGH_DELAY_R
-
-
-    const val INDEX_HIGH_ALL_PASS = NativeBmwDspSchema.INDEX_HIGH_ALL_PASS
-    const val INDEX_HIGH_OUTPUT_CONFIG = NativeBmwDspSchema.INDEX_HIGH_OUTPUT_CONFIG
-    // One-time marker: 1 once an existing saved config has had the whole High block (210..260)
-    // seeded muted/disabled. Kotlin-only -- native never reads this index. See
-    // migrateHighBandIfNeeded.
-    const val INDEX_HIGH_BAND_MIGRATED = NativeBmwDspSchema.INDEX_HIGH_BAND_MIGRATED
-
-    // High-bus brick-wall limiter (262..264) -- same contract as INDEX_BUS_LIMITER_LOW_*/MID_*:
-    // threshold in dBFS, release in ms, fixed-fast attack, stereo-linked. Ships DISABLED.
-    const val INDEX_BUS_LIMITER_HIGH_ENABLED = NativeBmwDspSchema.INDEX_BUS_LIMITER_HIGH_ENABLED
-    const val INDEX_BUS_LIMITER_HIGH_THRESHOLD = NativeBmwDspSchema.INDEX_BUS_LIMITER_HIGH_THRESHOLD
-    const val INDEX_BUS_LIMITER_HIGH_RELEASE = NativeBmwDspSchema.INDEX_BUS_LIMITER_HIGH_RELEASE
-    // One-time marker: 1 once an existing saved config has had the High-bus limiter seeded
-    // disabled. Kotlin-only -- native never reads this index. See
-    // migrateHighBusLimiterIfNeeded.
-    const val INDEX_BUS_LIMITER_HIGH_MIGRATED = NativeBmwDspSchema.INDEX_BUS_LIMITER_HIGH_MIGRATED
-
     // Virtual-source stage (266..286): the virtual centre, extracted from L/R and fed back into
-    // each internal side with its own level/delay/polarity/all-pass, ahead of routing. Ships
+    // each side with its own level/delay/polarity/all-pass. Ships
     // DISABLED. See docs/NATIVE_BMW_VIRTUAL_CHANNELS.md.
     const val INDEX_VIRTUAL_ENABLED = NativeBmwDspSchema.INDEX_VIRTUAL_ENABLED
     const val INDEX_VIRTUAL_DETECT_HPF = NativeBmwDspSchema.INDEX_VIRTUAL_DETECT_HPF
@@ -420,6 +177,8 @@ object NativeBmwDspValues {
     // Centre feed into each internal side, Left (273..279) then Right (280..286).
     const val INDEX_VIRTUAL_FEED = NativeBmwDspSchema.INDEX_VIRTUAL_FEED
     const val VIRTUAL_FEED_WIDTH = 7
+    /** The centre feeds' delay range, ms: native kStageDelayMaxMs (the feed's delay line). */
+    const val STAGE_DELAY_MAX_MS = 10f
     const val VIRTUAL_FEED_GAIN = 0
     const val VIRTUAL_FEED_DELAY = 1
     const val VIRTUAL_FEED_POLARITY = 2
@@ -440,33 +199,6 @@ object NativeBmwDspValues {
         return INDEX_VIRTUAL_FEED + side * VIRTUAL_FEED_WIDTH + field
     }
 
-    fun highOutputIndex(output: Int, field: Int): Int {
-        require(output == OUTPUT_HIGH_LEFT || output == OUTPUT_HIGH_RIGHT) {
-            "Invalid BMW High output $output"
-        }
-        require(field in 0 until OUTPUT_CONFIG_WIDTH) { "Invalid BMW High output field $field" }
-        val slot = if (output == OUTPUT_HIGH_LEFT) 0 else 1
-        return INDEX_HIGH_OUTPUT_CONFIG + slot * OUTPUT_CONFIG_WIDTH + field
-    }
-
-    fun highAllPassIndex(output: Int, section: Int, field: Int): Int {
-        require(output == OUTPUT_HIGH_LEFT || output == OUTPUT_HIGH_RIGHT) {
-            "Invalid BMW High output $output"
-        }
-        require(section in 0 until ALL_PASS_SECTIONS_PER_OUTPUT) { "Invalid BMW High all-pass section $section" }
-        require(field in 0 until ALL_PASS_SECTION_WIDTH) { "Invalid BMW High all-pass field $field" }
-        val slot = if (output == OUTPUT_HIGH_LEFT) 0 else 1
-        return INDEX_HIGH_ALL_PASS + (slot * ALL_PASS_SECTIONS_PER_OUTPUT + section) * ALL_PASS_SECTION_WIDTH + field
-    }
-
-    @Deprecated("Use per-output compressor indices") const val INDEX_COMPRESSOR_ENABLED = INDEX_LOW_COMPRESSOR_ENABLED
-    @Deprecated("Use per-output compressor indices") const val INDEX_COMPRESSOR_THRESHOLD = INDEX_LOW_COMPRESSOR_THRESHOLD
-    @Deprecated("Use per-output compressor indices") const val INDEX_COMPRESSOR_RATIO = INDEX_LOW_COMPRESSOR_RATIO
-    @Deprecated("Use per-output compressor indices") const val INDEX_COMPRESSOR_KNEE = INDEX_LOW_COMPRESSOR_KNEE
-    @Deprecated("Use per-output compressor indices") const val INDEX_COMPRESSOR_ATTACK = INDEX_LOW_COMPRESSOR_ATTACK
-    @Deprecated("Use per-output compressor indices") const val INDEX_COMPRESSOR_RELEASE = INDEX_LOW_COMPRESSOR_RELEASE
-    @Deprecated("Use per-output compressor indices") const val INDEX_COMPRESSOR_MAKEUP = INDEX_LOW_COMPRESSOR_MAKEUP
-
     val DEFAULTS = NativeBmwDspSchema.DEFAULTS
 
     init {
@@ -486,8 +218,6 @@ object NativeBmwDspValues {
         // process: the file can be replaced underneath (a whole-app backup restore, a raw save of
         // DEFAULTS), and that copy must be migrated before anything uses it.
         runMigrations(values)
-        retireStageDelay(values)
-        retirePassthroughs(values)
         // One checked save for the whole pass, rather than one per migration. Under storeLock with
         // the read above, so a save() from another thread can't land in between and be overwritten
         // by this (older) migrated snapshot.
@@ -504,59 +234,9 @@ object NativeBmwDspValues {
 
     /** Every one-time migration, in order. Each is gated by its own marker slot. */
     private fun runMigrations(values: FloatArray) {
-        migrateIndependentOutputsIfNeeded(values)
-        migrateMeasMuteStopbandIfNeeded(values)
-        migrateStageDelayReclaimIfNeeded(values)
         migrateMbcIfNeeded(values)
-        migrateDisableLegacyCompressorIfNeeded(values)
         migrateMasterLimiterIfNeeded(values)
-        migrateCrossoverTypeIfNeeded(values)
-        migrateMidUpperCrossoverIfNeeded(values)
-        migrateHighBandIfNeeded(values)
-        migrateHighBusLimiterIfNeeded(values)
         migrateVirtualIfNeeded(values)
-        migrateMidUpperXoTypeIfNeeded(values)
-    }
-
-    /** The retired slots (passthroughs, auto-pair) are held at 0 (nothing reads them). True if it changed anything. */
-    private fun retirePassthroughs(values: FloatArray): Boolean {
-        var changed = false
-        for (slot in RETIRED_PASSTHROUGH_SLOTS) {
-            if (values[slot] != 0f) {
-                values[slot] = 0f
-                changed = true
-            }
-        }
-        return changed
-    }
-
-    /**
-     * Stage alignment (141/142) no longer has a control -- the virtual centre does that job -- so
-     * it is held at 0 on every load, save and restore: a leftover value would otherwise keep
-     * shifting the image with nothing on screen to show or undo it. True if it changed anything.
-     */
-    private fun retireStageDelay(values: FloatArray): Boolean {
-        if (values[INDEX_STAGE_DELAY_L] == 0f && values[INDEX_STAGE_DELAY_R] == 0f) return false
-        values[INDEX_STAGE_DELAY_L] = 0f
-        values[INDEX_STAGE_DELAY_R] = 0f
-        return true
-    }
-
-    /**
-     * Seed Mid's upper (Mid/High) lowpass slope (indices 288..290, added in the 288 -> 291
-     * growth) from each Mid output's own FIELD_CROSSOVER_TYPE on configs saved before it existed.
-     * Until this growth native shaped the upper lowpass with Mid's own type, so copying it keeps
-     * every existing save's Mid band bit-identical until the user picks a separate slope. Must run
-     * after [migrateCrossoverTypeIfNeeded], which can rewrite that type. Runs once; the marker
-     * then stops it so a deliberate later choice is respected.
-     */
-    private fun migrateMidUpperXoTypeIfNeeded(values: FloatArray) {
-        if (values[INDEX_MID_UPPER_XO_TYPE_MIGRATED] == 1f) return
-        for (output in intArrayOf(OUTPUT_MID_LEFT, OUTPUT_MID_RIGHT)) {
-            values[midUpperXoTypeIndex(output)] = values[outputIndex(output, FIELD_CROSSOVER_TYPE)]
-        }
-        values[INDEX_MID_UPPER_XO_TYPE_MIGRATED] = 1f
-        Timber.i("BMW DSP seeded Mid upper slope from Mid type")
     }
 
     /**
@@ -575,79 +255,6 @@ object NativeBmwDspValues {
     }
 
     /**
-     * Seed the High-bus limiter disabled (indices 262..265, added in the 262 -> 266 growth) on
-     * configs saved before it existed. The index-keyed [NativeBmwDspStore] already backfills a
-     * missing index from [DEFAULTS] on load -- DEFAULTS already ships it disabled -- so this
-     * mostly just claims the marker at index 265, mirroring [migrateMbcIfNeeded]: it stays OFF
-     * for existing users even if a later build ever ships a different default. Runs once; the
-     * marker then stops it so a deliberate later enable is respected.
-     */
-    private fun migrateHighBusLimiterIfNeeded(values: FloatArray) {
-        if (values[INDEX_BUS_LIMITER_HIGH_MIGRATED] == 1f) return
-        values[INDEX_BUS_LIMITER_HIGH_ENABLED] = 0f
-        values[INDEX_BUS_LIMITER_HIGH_MIGRATED] = 1f
-        Timber.i("BMW DSP seeded High-bus limiter disabled")
-    }
-
-    /**
-     * Seed the whole High band (indices 210..261, added in the 210 -> 262 growth) silent on
-     * configs saved before it existed. Sets both `highXoPass` (true fully silences High) and the
-     * per-output mute field, so the band stays silent even if some future caller sets only one
-     * of the two. Same conservative opt-in launch as [migrateMbcIfNeeded]. The index-keyed
-     * [NativeBmwDspStore] already backfills a missing index from [DEFAULTS] on load -- DEFAULTS
-     * already ships this muted -- so this mostly just claims the marker at index 261,
-     * guaranteeing the band stays off for existing users even if a later build ever ships a
-     * different default. Runs once; the marker then stops it so a deliberate later enable is
-     * respected.
-     */
-    private fun migrateHighBandIfNeeded(values: FloatArray) {
-        if (values[INDEX_HIGH_BAND_MIGRATED] == 1f) return
-        values[INDEX_HIGH_XO_PASS] = 1f
-        values[highOutputIndex(OUTPUT_HIGH_LEFT, FIELD_MUTE)] = 1f
-        values[highOutputIndex(OUTPUT_HIGH_RIGHT, FIELD_MUTE)] = 1f
-        values[INDEX_HIGH_BAND_MIGRATED] = 1f
-        Timber.i("BMW DSP seeded High band muted")
-    }
-
-    /**
-     * Seed Mid's upper (Mid/High) bandpass corner disabled (indices 205..209, added in the
-     * 205 -> 210 growth) on configs saved before it existed. The index-keyed [NativeBmwDspStore]
-     * already backfills a missing index from [DEFAULTS] on load -- DEFAULTS already ships this
-     * disabled -- so this mostly just claims the marker at index 209, mirroring
-     * [migrateMbcIfNeeded]: it stays OFF for existing users even if a later build ever ships a
-     * different default. Runs once; the marker then stops it so a deliberate later enable is
-     * respected.
-     */
-    private fun migrateMidUpperCrossoverIfNeeded(values: FloatArray) {
-        if (values[INDEX_MID_UPPER_XO_MIGRATED] == 1f) return
-        values[midUpperXoIndex(OUTPUT_MID_LEFT, MID_UPPER_XO_FIELD_ENABLED)] = 0f
-        values[midUpperXoIndex(OUTPUT_MID_RIGHT, MID_UPPER_XO_FIELD_ENABLED)] = 0f
-        values[INDEX_MID_UPPER_XO_MIGRATED] = 1f
-        Timber.i("BMW DSP seeded Mid upper crossover corner disabled")
-    }
-
-    /**
-     * Seed all four outputs' FIELD_CROSSOVER_TYPE slot to LR4 on configs saved before slope
-     * selection existed. That slot (per-output index 1) was always present but never read
-     * natively -- configure() forced LR4 regardless of its stored value -- so an existing save's
-     * actual bytes there are meaningless leftovers (mixed 0/1 across outputs, see DEFAULTS'
-     * pre-migration history), not a real prior choice. Reading them for real without this
-     * migration would silently change some users' crossover topology to BW2/BW3 on update. Runs
-     * once; the reclaimed-from-Mono-Bass 42 marker then stops it so a deliberate later choice of
-     * BW2/BW3 is respected. The marker uses 2f rather than 1f: slot 42 was the legacy Mono Bass
-     * enable boolean, so an existing user who had that on already has a stored 1f there, and
-     * comparing against 1f would misread that as "already migrated" and skip the reseed.
-     */
-    private fun migrateCrossoverTypeIfNeeded(values: FloatArray) {
-        if (values[INDEX_CROSSOVER_TYPE_MIGRATED] == CROSSOVER_TYPE_MIGRATED_MARKER) return
-        listOf(OUTPUT_LOW_LEFT, OUTPUT_LOW_RIGHT, OUTPUT_MID_LEFT, OUTPUT_MID_RIGHT).forEach { output ->
-            values[outputIndex(output, FIELD_CROSSOVER_TYPE)] = CROSSOVER_TYPE_LR4
-        }
-        values[INDEX_CROSSOVER_TYPE_MIGRATED] = CROSSOVER_TYPE_MIGRATED_MARKER
-        Timber.i("BMW DSP seeded crossover type (LR4) for pre-selectable-slope installs")
-    }
-
-    /**
      * Seed the master-limiter enable + threshold (indices 189/190, reclaimed from the reserved
      * run) on configs saved before the control existed. Their slot 189 holds a leftover 0, which
      * reads as "limiter bypassed" -- silently removing the -1 dBFS safety ceiling every one of
@@ -662,11 +269,9 @@ object NativeBmwDspValues {
         Timber.i("BMW DSP seeded master limiter enable/threshold default")
     }
 
-    /** Persists [values], zeroing the retired stage delay and passthroughs in place first (see [retireStageDelay]). */
+    /** Persists [values]. */
     fun save(context: Context, values: FloatArray): Boolean {
         require(values.size == SIZE) { "Expected $SIZE BMW DSP values, got ${values.size}" }
-        retireStageDelay(values)
-        retirePassthroughs(values)
         return synchronized(storeLock) { store(context).save(values) }
     }
 
@@ -687,10 +292,8 @@ object NativeBmwDspValues {
     /**
      * [padToCurrentSize] plus every load()-time reclaimed-slot migration, run in the same order
      * [load] itself uses. Restoring an old backup does not go through [load] -- the array comes
-     * from the backup file, not disk -- so without this, a backup whose bytes predate a reclaim
-     * (e.g. the short-lived Mid-band LPF that once lived at 141/142, now the stage-centering
-     * delay) gets its leftover value silently reinterpreted as whatever that slot means today and
-     * applied straight to the running DSP. Use this instead of calling [padToCurrentSize] alone
+     * from the backup file, not disk -- so without this, a backup that predates a block would
+     * skip that block's one-time seeding. Use this instead of calling [padToCurrentSize] alone
      * on any array that did not come from [load] (backup restore, imported config, etc.); still
      * call [save] afterward to persist the final result, same as any other array this returns.
      */
@@ -701,119 +304,25 @@ object NativeBmwDspValues {
         // restore caller performs one checked save after preparation succeeds.
         padded[INDEX_ENABLED] = 1f
         runMigrations(padded)
-        retireStageDelay(padded)
-        retirePassthroughs(padded)
         return padded
     }
 
     private fun store(context: Context) = NativeBmwDspStore(context.noBackupFilesDir)
 
-    private fun migrateIndependentOutputsIfNeeded(values: FloatArray) {
-        if (values[INDEX_OUTPUT_SCHEMA_VERSION] >= OUTPUT_SCHEMA_VERSION) return
-
-        fun copyCompressor(output: Int, legacyBase: Int) {
-            values[outputIndex(output, FIELD_COMPRESSOR_ENABLED)] = values[legacyBase]
-            values[outputIndex(output, FIELD_COMPRESSOR_THRESHOLD)] = values[legacyBase + 1]
-            values[outputIndex(output, FIELD_COMPRESSOR_RATIO)] = values[legacyBase + 2]
-            values[outputIndex(output, FIELD_COMPRESSOR_KNEE)] = values[legacyBase + 3]
-            values[outputIndex(output, FIELD_COMPRESSOR_ATTACK)] = values[legacyBase + 4]
-            values[outputIndex(output, FIELD_COMPRESSOR_RELEASE)] = values[legacyBase + 5]
-            values[outputIndex(output, FIELD_COMPRESSOR_MAKEUP)] = values[legacyBase + 6]
-        }
-
-        // FIELD_CROSSOVER_TYPE here just carries over the legacy 2-value bool's raw bytes
-        // (0/1, meaning BW3/LR4 under the pre-removal encoding) -- not correct under the new
-        // 3-value encoding (0/1/2 = BW2/BW3/LR4), but harmless: this whole path only runs for
-        // installs old enough to predate the independent-output block, and
-        // migrateCrossoverTypeIfNeeded() unconditionally forces LR4 afterward for anyone not yet
-        // past that marker, which every such install is.
-        listOf(OUTPUT_LOW_LEFT, OUTPUT_LOW_RIGHT).forEach { output ->
-            values[outputIndex(output, FIELD_CROSSOVER_FREQ)] = values[INDEX_LOW_CROSSOVER_FREQ]
-            values[outputIndex(output, FIELD_CROSSOVER_TYPE)] = values[INDEX_LOW_LR4]
-            values[outputIndex(output, FIELD_SUBSONIC_ENABLED)] = values[INDEX_SUBSONIC_ENABLED]
-            values[outputIndex(output, FIELD_SUBSONIC_FREQ)] = values[INDEX_SUBSONIC_FREQ]
-            values[outputIndex(output, FIELD_MUTE)] = values[INDEX_LOW_MUTE]
-            values[outputIndex(output, FIELD_INVERT)] = values[INDEX_LOW_INVERT]
-            copyCompressor(output, INDEX_LOW_COMPRESSOR_ENABLED)
-        }
-        listOf(OUTPUT_MID_LEFT, OUTPUT_MID_RIGHT).forEach { output ->
-            values[outputIndex(output, FIELD_CROSSOVER_FREQ)] = values[INDEX_MID_CROSSOVER_FREQ]
-            values[outputIndex(output, FIELD_CROSSOVER_TYPE)] = 1f
-            values[outputIndex(output, FIELD_SUBSONIC_ENABLED)] = 0f
-            values[outputIndex(output, FIELD_SUBSONIC_FREQ)] = values[INDEX_SUBSONIC_FREQ]
-            values[outputIndex(output, FIELD_MUTE)] = values[INDEX_MID_MUTE]
-            values[outputIndex(output, FIELD_INVERT)] = values[INDEX_MID_INVERT]
-            copyCompressor(output, INDEX_MID_COMPRESSOR_ENABLED)
-        }
-
-        values[INDEX_OUTPUT_SCHEMA_VERSION] = OUTPUT_SCHEMA_VERSION
-        Timber.i("BMW DSP migrated independent four-output config")
-    }
-
     /**
-     * Seed the measurement-mute stopband offset (index 139, reclaimed from the removed Pultec
-     * stage) on configs saved before the control existed -- their slot 139 holds a leftover 0,
-     * which would silently mean "corner exactly on the crossover". Runs once, then the marker at
-     * index 140 (>= 1) stops it so a later deliberate 0 is respected.
-     */
-    private fun migrateMeasMuteStopbandIfNeeded(values: FloatArray) {
-        if (values[INDEX_MEAS_MUTE_STOPBAND_MIGRATED] >= 1f) return
-        values[INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES] = DEFAULT_MEAS_MUTE_STOPBAND_OCTAVES
-        values[INDEX_MEAS_MUTE_STOPBAND_MIGRATED] = 1f
-        Timber.i("BMW DSP seeded meas-mute stopband offset default")
-    }
-
-    /**
-     * Zero slots 141/142 once, when reclaiming them for the stage-centering L/R alignment delay.
-     * A config saved while the short-lived Mid-band LPF feature was live holds its enable flag /
-     * corner frequency there; read as ms of stage delay, a leftover corner (e.g. 2000) would
-     * clamp to the full [STAGE_DELAY_MAX_MS]. Advances the shared 139..142 marker at index 140 to
-     * 2; runs after [migrateMeasMuteStopbandIfNeeded] so the marker climbs 0 -> 1 -> 2.
-     */
-    private fun migrateStageDelayReclaimIfNeeded(values: FloatArray) {
-        if (values[INDEX_MEAS_MUTE_STOPBAND_MIGRATED] >= 2f) return
-        values[INDEX_STAGE_DELAY_L] = 0f
-        values[INDEX_STAGE_DELAY_R] = 0f
-        values[INDEX_MEAS_MUTE_STOPBAND_MIGRATED] = 2f
-        Timber.i("BMW DSP zeroed reclaimed slots 141/142 for stage delay")
-    }
-
-    /**
-     * Seed the multiband-compressor + per-bus-limiter block (indices 144..191, added in the
-     * 144 -> 192 growth) on configs saved before it existed. The index-keyed [NativeBmwDspStore]
-     * already backfills missing indices from [DEFAULTS] on load, so this mostly just claims the
-     * marker at index 181 -- but it also (re)seeds the whole block from [DEFAULTS] and
-     * force-clears every MBC/limiter enable, so the feature stays OFF for existing users even if
-     * a future build ships it enabled by default. Runs once, then the marker stops it. Mirrors
-     * [migrateMeasMuteStopbandIfNeeded].
+     * Seed the multiband-compressor block (indices 144..191, added in the 144 -> 192 growth) on
+     * configs saved before it existed. The index-keyed [NativeBmwDspStore] already backfills
+     * missing indices from [DEFAULTS] on load, so this mostly just claims the marker at index
+     * 181 -- but it also (re)seeds everything from there on from [DEFAULTS] and force-clears the
+     * MBC enable, so the feature stays OFF for existing users even if a future build ships it
+     * enabled by default. Runs once, then the marker stops it.
      */
     private fun migrateMbcIfNeeded(values: FloatArray) {
         if (values[INDEX_MBC_MIGRATED] == 1f) return
         DEFAULTS.copyInto(values, INDEX_MBC_ENABLED, INDEX_MBC_ENABLED, SIZE)
         values[INDEX_MBC_ENABLED] = 0f
-        values[INDEX_BUS_LIMITER_LOW_ENABLED] = 0f
-        values[INDEX_BUS_LIMITER_MID_ENABLED] = 0f
         values[INDEX_MBC_MIGRATED] = 1f
-        Timber.i("BMW DSP seeded multiband compressor + bus limiter block disabled")
-    }
-
-    /**
-     * Force the legacy per-output compressor off, once. It is superseded by the multiband
-     * compressor + per-bus limiters and its editing screens were retired, so an existing
-     * config that still has the Low bus compressor enabled (the historical default) would keep
-     * a hidden, now-uncontrollable dynamics stage running. Clears both the legacy scalar enable
-     * slots and every per-output FIELD_COMPRESSOR_ENABLED, then sets the marker at index 188.
-     * Mirrors [migrateMeasMuteStopbandIfNeeded].
-     */
-    private fun migrateDisableLegacyCompressorIfNeeded(values: FloatArray) {
-        if (values[INDEX_LEGACY_COMP_DISABLED_MIGRATED] == 1f) return
-        values[INDEX_LOW_COMPRESSOR_ENABLED] = 0f
-        values[INDEX_MID_COMPRESSOR_ENABLED] = 0f
-        for (output in 0 until OUTPUT_COUNT) {
-            values[outputIndex(output, FIELD_COMPRESSOR_ENABLED)] = 0f
-        }
-        values[INDEX_LEGACY_COMP_DISABLED_MIGRATED] = 1f
-        Timber.i("BMW DSP force-disabled legacy per-output compressor")
+        Timber.i("BMW DSP seeded multiband compressor disabled")
     }
 
     /** One-time pickup of the pre-[NativeBmwDspStore] SharedPreferences blob. */

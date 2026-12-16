@@ -16,37 +16,19 @@
 
 namespace nbschema {
 
-inline constexpr std::size_t kSize = 315;  // == NativeBmwDspValues.SIZE
+inline constexpr std::size_t kSize = 316;  // == NativeBmwDspValues.SIZE
 
 // --- Enabled, retired band passthroughs (1..2), channelMute, measurementMute
 inline constexpr int kEnabled = 0;
 inline constexpr int kChannelMute = 3;
-inline constexpr int kMeasurementMute = 4;
 // --- Headroom dB, low gain L/R, mid gain L/R, post gain L/R
 inline constexpr int kHeadroom = 5;
-inline constexpr int kLowGainL = 6;
-inline constexpr int kLowGainR = 7;
-inline constexpr int kMidGainL = 8;
-inline constexpr int kMidGainR = 9;
 inline constexpr int kPostGainL = 10;
 inline constexpr int kPostGainR = 11;
-// --- Mid delay L/R, low delay L/R (ms)
-inline constexpr int kMidDelayL = 21;
-inline constexpr int kMidDelayR = 22;
-inline constexpr int kLowDelayL = 23;
-inline constexpr int kLowDelayR = 24;
 // --- Tilt enabled, amount dB, pivot Hz
 inline constexpr int kTiltEnabled = 25;
 inline constexpr int kTiltAmount = 26;
 inline constexpr int kTiltFreq = 27;
-// --- Eight all-pass sections (2 per output x 4 outputs), each [enabled, order, freq Hz, Q] -- all disabled by default
-inline constexpr int kAllPassBase = 54;
-// --- Low Left output: XO Hz, crossoverType, subsonic on, subsonic Hz, mute, invert, compressor [enabled, threshold, ratio, knee, attack, release, makeup]
-inline constexpr int kOutputConfigBase = 87;
-// --- Meas-mute stopband octaves; meas-mute migration marker (1 = seeded); 141/142 unused (was a Mid-band LPF, since removed)
-inline constexpr int kMeasMuteStopbandOctaves = 139;
-inline constexpr int kStageDelayLeftMs = 141;
-inline constexpr int kStageDelayRightMs = 142;
 // --- Multiband compressor: enabled, mix %, crossover splits sub|warmth|body|air
 inline constexpr int kMbcEnabled = 144;
 inline constexpr int kMbcMix = 145;
@@ -55,13 +37,6 @@ inline constexpr int kMbcXo1 = 147;
 inline constexpr int kMbcXo2 = 148;
 // --- MBC bands 0..3, each [enabled, threshold dBFS, ratio, knee dB, attack ms, release ms, makeup dB, stereoLink]
 inline constexpr int kMbcBandsBase = 149;
-// --- Per-bus output limiter -- Low bus [enabled, threshold dBFS, release ms], then Mid bus
-inline constexpr int kBusLimLowEnabled = 182;
-inline constexpr int kBusLimLowThreshold = 183;
-inline constexpr int kBusLimLowRelease = 184;
-inline constexpr int kBusLimMidEnabled = 185;
-inline constexpr int kBusLimMidThreshold = 186;
-inline constexpr int kBusLimMidRelease = 187;
 // --- Master limiter enabled, threshold dBFS, migrated marker
 inline constexpr int kMasterLimiterEnabled = 189;
 inline constexpr int kMasterLimiterThreshold = 190;
@@ -80,25 +55,6 @@ inline constexpr int kMeasGenTimingRefMidStartHz = 201;
 inline constexpr int kMeasGenTimingRefMidEndHz = 202;
 inline constexpr int kMeasGenTimingRefLowStartHz = 203;
 inline constexpr int kMeasGenTimingRefLowEndHz = 204;
-// --- Mid's optional upper (Mid/High) bandpass corner -- freq/enabled per side, ships disabled. Only Mid has this field; Low/High don't.
-inline constexpr int kMidUpperXo = 205;
-inline constexpr int kMidUpperXoMigrated = 209;
-// --- High band -- a genuinely new third output. Ships MUTED (both highXoPass and the per-output mute field below).
-inline constexpr int kHighXoPass = 210;
-inline constexpr int kHighGainL = 211;
-inline constexpr int kHighGainR = 212;
-inline constexpr int kHighDelayL = 213;
-inline constexpr int kHighDelayR = 214;
-// --- High all-pass: 2 outputs x 2 sections x [enabled, order, freq, q], both disabled.
-inline constexpr int kHighAllPassBase = 219;
-// --- High output-config: 2 outputs x 13-wide, same layout as the Low/Mid block. XO Hz matches Mid's upper-corner default; sub fields retained for a uniform block but ignored by native (same as Mid); muted (1 = ships muted).
-inline constexpr int kHighOutputConfigBase = 235;
-inline constexpr int kHighBandMigrated = 261;
-// --- High-bus limiter [enabled, threshold dBFS, release ms], migration marker
-inline constexpr int kBusLimHighEnabled = 262;
-inline constexpr int kBusLimHighThreshold = 263;
-inline constexpr int kBusLimHighRelease = 264;
-inline constexpr int kBusLimHighMigrated = 265;
 // --- Virtual-source stage: the virtual centre and its per-side feeds (docs/NATIVE_BMW_VIRTUAL_CHANNELS.md)
 inline constexpr int kVirtualEnabled = 266;
 inline constexpr int kVirtualDetectHpf = 267;
@@ -108,10 +64,6 @@ inline constexpr int kVirtualRelease = 270;
 inline constexpr int kVirtualCentreLevel = 271;
 inline constexpr int kVirtualSideLevel = 272;
 inline constexpr int kVirtualMigrated = 287;
-// --- Mid's upper (Mid/High) lowpass slope, Left/Right, migration marker
-inline constexpr int kMidUpperXoTypeLeft = 288;
-inline constexpr int kMidUpperXoTypeRight = 289;
-inline constexpr int kMidUpperXoTypeMigrated = 290;
 // --- Master volume dB, mute
 inline constexpr int kMasterVolumeDb = 292;
 inline constexpr int kMasterMute = 293;
@@ -120,32 +72,19 @@ inline constexpr int kDeepBassEnabled = 294;
 inline constexpr int kDeepBassStrength = 295;
 // --- Automatic headroom (Kotlin computes the headroom and sends it in slot 5)
 inline constexpr int kHeadroomAuto = 296;
-// --- Mono Bass (added in the 297 -> 299 growth)
-inline constexpr int kMonoBassEnabled = 297;
-inline constexpr int kMonoBassFreq = 298;
-// --- Subsonic slope (added in the 304 -> 305 growth)
-inline constexpr int kSubsonicSlope = 304;
 // --- Convolver (added in the 307 -> 309 growth; the IR itself is loaded separately, see NativeBmwConvolver.h)
 inline constexpr int kConvolverEnabled = 307;
 inline constexpr int kConvolverGain = 308;
 // --- Crossover bypass and measurement neutral (added in the 309 -> 312 growth)
-inline constexpr int kCrossoverBypass = 309;
 inline constexpr int kMeasurementNeutral = 310;
 inline constexpr int kNeutralAllow = 311;
 // --- Deep bass Max boost (added in the 312 -> 313 growth)
 inline constexpr int kDeepBassMaxDb = 312;
+// --- Final output L/R swap (added in the 315 -> 316 growth)
+inline constexpr int kOutputSwap = 315;
 
 // --- structure: block widths, strides and field offsets
 inline constexpr int kStagePreEq = 0;  // stage bit: the full-range (Pre) PEQ bank and its preamp
-inline constexpr int kStageCrossover = 1;  // stage bit: the band split (crossovers, band chains, band sum)
-inline constexpr int kStageBandEq = 2;  // stage bit: the Low/Mid/High PEQ banks
-inline constexpr int kStageBandGain = 3;  // stage bit: per-band driver gains
-inline constexpr int kStageBandDelay = 4;  // stage bit: per-band alignment delays
-inline constexpr int kStagePolarity = 5;  // stage bit: per-output polarity inversion
-inline constexpr int kStageAllPass = 6;  // stage bit: per-output all-pass sections
-inline constexpr int kStageSubsonic = 7;  // stage bit: Low's subsonic high-pass
-inline constexpr int kStageBusLimiter = 9;  // stage bit: the per-band bus limiters
-inline constexpr int kStageMonoBass = 10;  // stage bit: Mono Bass
 inline constexpr int kStageVirtualCentre = 11;  // stage bit: the virtual-centre stage
 inline constexpr int kStageMbc = 13;  // stage bit: the multiband compressor
 inline constexpr int kStageTilt = 14;  // stage bit: tilt
@@ -155,20 +94,9 @@ inline constexpr int kStageDeepBass = 17;  // stage bit: Deep bass
 inline constexpr int kStageHeadroom = 18;  // stage bit: headroom (manual or automatic)
 inline constexpr int kStagePostGain = 19;  // stage bit: post gain L/R
 inline constexpr int kStageDcBlocker = 20;  // stage bit: the 3 Hz input DC blocker
-inline constexpr int kStageMeasurementMute = 21;  // stage bit: measurement mute (band isolation)
 inline constexpr int kStageNeutralCount = 22;  // bits 0..21 are the stages measurement neutral bypasses
 inline constexpr int kStageChannelMute = 22;  // stage bit (report only): channel mute
 inline constexpr int kStageSignalGenerator = 23;  // stage bit (report only): the built-in signal generator
-inline constexpr int kAllPassSectionWidth = 4;
-inline constexpr int kAllPassSectionsPerOutput = 2;
-inline constexpr int kOutputConfigWidth = 13;
-inline constexpr int kOutCrossoverFreq = 0;
-inline constexpr int kOutCrossoverType = 1;
-inline constexpr int kOutSubsonicEnabled = 2;
-inline constexpr int kOutSubsonicFreq = 3;
-inline constexpr int kOutMuted = 4;
-inline constexpr int kOutPolarityInverted = 5;
-inline constexpr int kOutCompressor = 6;  // start of the 7-value compressor tuple
 inline constexpr int kMbcBandWidth = 8;
 inline constexpr int kMbcBandCount = 4;
 inline constexpr int kMbcBandEnabled = 0;
@@ -179,9 +107,6 @@ inline constexpr int kMbcBandAttack = 4;
 inline constexpr int kMbcBandRelease = 5;
 inline constexpr int kMbcBandMakeup = 6;
 inline constexpr int kMbcBandStereoLink = 7;
-inline constexpr int kMidUpperXoWidth = 2;
-inline constexpr int kMidUpperXoFreq = 0;
-inline constexpr int kMidUpperXoEnabled = 1;
 inline constexpr int kVirtualFeedBase = 273;
 inline constexpr int kVirtualFeedWidth = 7;
 inline constexpr int kVirtualFeedGain = 0;
@@ -193,13 +118,10 @@ inline constexpr int kVirtualFeedApQ = 5;
 inline constexpr int kVirtualFeedApOrder = 6;
 
 // Whether configure() reads each slot (see the reader column of the schema).
-inline constexpr std::array<bool, kSize> kReadByNative{{true, false, false, true, true, true, true, true, true, true, true, true, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true, true, false, false, false, false, false, false, false, true, true, true, true, true, true, false, false, false, false, false, false, false, true, true, true, true, true, true, false, false, false, false, false, false, false, true, true, true, true, true, true, false, false, false, false, false, false, false, true, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true, true, false, true, true, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false, false, false, false, true, true, true, true, true, true, false, false, false, false, false, false, false, false, true, true, true, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, false, false, true, true, true, true, false, true, true, false, false, false, false, false, true, false, false, true, true, true, true, true, true, false, false}};
+inline constexpr std::array<bool, kSize> kReadByNative{{true, false, false, true, false, true, false, false, false, false, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false, false, false, false, false, true, true, false, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, false, false, false, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, true, true, false, true, true, true, false, false, true}};
 
 // Pinned to the processor's own copies, so a drift is a build break.
 static_assert(kSize == NativeBmwDspProcessor::kConfigSize);
-static_assert(kAllPassBase == NativeBmwDspProcessor::kAllPassBase);
-static_assert(kOutputConfigBase == NativeBmwDspProcessor::kOutputConfigBase);
-static_assert(kOutputConfigWidth == NativeBmwDspProcessor::kOutputConfigWidth);
 
 }  // namespace nbschema
 

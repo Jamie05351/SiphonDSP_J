@@ -2,11 +2,9 @@
 //
 // Renders a fixed set of scenarios through the public API (configure / configurePeq / process)
 // and prints one FNV-1a hash of the raw output bytes per scenario. The scenarios are picked to
-// hit every NEON-paired stage AND every scalar fallback next to it: uneven L/R PEQ band counts,
-// mixed crossover topologies (BW1/BW3 one-pole stages vs Svf2), subsonic on one side only,
-// all-pass sections enabled on one side / both sides / with mixed 1st/2nd order, tilt, the
-// 3-way Mid upper corner, every measurement-mute bus and the multiband compressor (linked,
-// unlinked and disabled bands), plus tiny (denormal-range), silent,
+// hit every NEON-paired stage AND every scalar fallback next to it: uneven L/R Pre EQ band counts,
+// tilt, the virtual centre, the multiband compressor (linked, unlinked and disabled bands), the
+// master limiter and both output-swap settings, plus tiny (denormal-range), silent,
 // NaN and over-full-scale input.
 //
 // Not part of native_tests: the value is comparing two BUILDS of the same scenarios, e.g. the
@@ -109,63 +107,6 @@ void band(Bands& b, double f, double g, double q, int type, int ch) {
     b.insert(b.end(), {f, g, q, static_cast<double>(type), static_cast<double>(ch)});
 }
 
-void setOutput(Config& c, int base, int slot, int field, float value) {
-    c[base + slot * nbschema::kOutputConfigWidth + field] = value;
-}
-void setAllPass(Config& c, int base, int slot, int section, bool on, int order, float f, float q) {
-    const int i = base + (slot * nbschema::kAllPassSectionsPerOutput + section) *
-                             nbschema::kAllPassSectionWidth;
-    c[i] = on ? 1.f : 0.f;
-    c[i + 1] = static_cast<float>(order);
-    c[i + 2] = f;
-    c[i + 3] = q;
-}
-
-void enableThreeWay(Config& c) {
-    c[nbschema::kHighXoPass] = 0;
-    c[nbschema::kMidUpperXo + nbschema::kMidUpperXoFreq] = 3000;
-    c[nbschema::kMidUpperXo + nbschema::kMidUpperXoEnabled] = 1;
-    c[nbschema::kMidUpperXo + nbschema::kMidUpperXoWidth + nbschema::kMidUpperXoFreq] = 3200;
-    c[nbschema::kMidUpperXo + nbschema::kMidUpperXoWidth + nbschema::kMidUpperXoEnabled] = 1;
-}
-
-// Mid's lowpass got its own slope in the 288 -> 291 growth (v[288] Mid Left, v[289] Mid Right);
-// before that it used Mid's own crossover type. Kotlin's migrateMidUpperXoTypeIfNeeded() seeds
-// the new slots from that type, so do the same here to keep a non-LR4 Mid scenario comparable
-// with an older BASELINE_REF build. Raw indices behind a size check, since an older build's
-// nbschema has no names for them (and its Config is too short to hold them).
-void matchMidUpperSlopes(Config& c) {
-    if (c.size() <= 289) {
-        return;
-    }
-    const int b = nbschema::kOutputConfigBase;
-    c[288] = c[b + 2 * nbschema::kOutputConfigWidth + nbschema::kOutCrossoverType];  // Mid Left
-    c[289] = c[b + 3 * nbschema::kOutputConfigWidth + nbschema::kOutCrossoverType];  // Mid Right
-}
-
-void mixedCrossovers(Config& c) {
-    const int b = nbschema::kOutputConfigBase;
-    setOutput(c, b, 0, nbschema::kOutCrossoverType, 1);  // LowLeft  BW3 (one-pole + Svf2)
-    setOutput(c, b, 1, nbschema::kOutCrossoverType, 2);  // LowRight LR4
-    setOutput(c, b, 2, nbschema::kOutCrossoverType, 3);  // MidLeft  BW1 (one-pole only)
-    setOutput(c, b, 3, nbschema::kOutCrossoverType, 4);  // MidRight BW4
-    setOutput(c, b, 0, nbschema::kOutSubsonicEnabled, 1);  // subsonic on LowLeft only
-    setOutput(c, nbschema::kHighOutputConfigBase, 0, nbschema::kOutCrossoverType, 0);  // BW2
-    setOutput(c, nbschema::kHighOutputConfigBase, 1, nbschema::kOutCrossoverType, 1);  // BW3
-    matchMidUpperSlopes(c);
-}
-
-void allPasses(Config& c) {
-    const int b = nbschema::kAllPassBase;
-    setAllPass(c, b, 0, 0, true, 2, 90, 0.7f);    // LowLeft s0: 2nd order
-    setAllPass(c, b, 1, 0, true, 1, 110, 0.7f);   // LowRight s0: 1st order -> mixed pair
-    setAllPass(c, b, 2, 1, true, 2, 700, 1.2f);   // MidLeft s1 only
-    setAllPass(c, b, 3, 0, true, 2, 500, 0.9f);   // MidRight s0 + s1
-    setAllPass(c, b, 3, 1, true, 2, 1500, 0.6f);
-    setAllPass(c, nbschema::kHighAllPassBase, 0, 0, true, 2, 6000, 0.7f);  // High pair
-    setAllPass(c, nbschema::kHighAllPassBase, 1, 0, true, 2, 6500, 0.8f);
-}
-
 // Multiband compressor on (it ships off): stereo-linked, unlinked and disabled bands, partial mix.
 void multiband(Config& c) {
     c[nbschema::kMbcEnabled] = 1;
@@ -190,34 +131,9 @@ void multiband(Config& c) {
     bandCfg(3, true, -30, 6, true);
 }
 
-// Every dynamics stage working: per-output compressors on (soft knee on some, hard on others),
-// all three bus limiters with low thresholds, master limiter clamped hard.
+// The master limiter clamped hard (the per-band compressors and bus limiters went with the band
+// split; the DTX480E has the crossovers now).
 void dynamics(Config& c) {
-    auto comp = [&c](int base, int slot, float thresh, float ratio, float knee) {
-        const int i = base + slot * nbschema::kOutputConfigWidth + nbschema::kOutCompressor;
-        c[i] = 1;             // enabled
-        c[i + 1] = thresh;    // threshold dB
-        c[i + 2] = ratio;     // ratio
-        c[i + 3] = knee;      // knee dB
-        c[i + 4] = 5;         // attack ms
-        c[i + 5] = 120;       // release ms
-        c[i + 6] = 2;         // makeup dB
-    };
-    comp(nbschema::kOutputConfigBase, 0, -18, 4, 6);
-    comp(nbschema::kOutputConfigBase, 1, -12, 2, 0);
-    comp(nbschema::kOutputConfigBase, 2, -20, 6, 3);
-    comp(nbschema::kOutputConfigBase, 3, -15, 3, 0);
-    comp(nbschema::kHighOutputConfigBase, 0, -22, 4, 6);
-    comp(nbschema::kHighOutputConfigBase, 1, -22, 4, 6);
-    c[nbschema::kBusLimLowEnabled] = 1;
-    c[nbschema::kBusLimLowThreshold] = -9;
-    c[nbschema::kBusLimLowRelease] = 80;
-    c[nbschema::kBusLimMidEnabled] = 1;
-    c[nbschema::kBusLimMidThreshold] = -12;
-    c[nbschema::kBusLimMidRelease] = 200;
-    c[nbschema::kBusLimHighEnabled] = 1;
-    c[nbschema::kBusLimHighThreshold] = -15;
-    c[nbschema::kBusLimHighRelease] = 120;
     c[nbschema::kMasterLimiterEnabled] = 1;
     c[nbschema::kMasterLimiterThreshold] = -6;
 }
@@ -230,7 +146,7 @@ void tilt(Config& c) {
 
 struct Peq {
     bool enabled = false;
-    Bands full, low, mid, high;
+    Bands full;
 };
 
 Peq unevenPeq() {
@@ -245,16 +161,21 @@ Peq unevenPeq() {
     band(p.full, 3000, -6, 3.0, 0, 1);  // left-only
     band(p.full, 500, 3, 1.5, 0, 2);    // right-only
     band(p.full, 700, 0, 1.0, 0, 0);    // 0 dB bell: skipped on both
-    band(p.low, 40, 5, 0.8, 0, 1);
-    band(p.low, 80, -4, 2.0, 0, 1);
-    band(p.low, 100, 2, 1.0, 1, 1);
-    for (double f : {300.0, 600.0, 1200.0, 2400.0}) {
-        band(p.mid, f, -2.5, 2.0, 0, 0);
-    }
-    band(p.mid, 900, 4, 6.0, 0, 2);
-    band(p.high, 5000, 3, 1.0, 0, 0);
-    band(p.high, 12000, -4, 0.7, 2, 0);
     return p;
+}
+
+// configurePeq() lost its Low / Mid / High banks with the band split (the DTX480E does them).
+// A BASELINE_REF build from before that has only the 10-argument form: give it empty banks, so
+// the same Pre EQ goes in either way. Overload resolution picks whichever form the engine has.
+template <typename P>
+auto applyPeq(P& proc, const Peq& peq, int)
+    -> decltype(proc.configurePeq(true, 0.f, static_cast<const double*>(nullptr), std::size_t{})) {
+    return proc.configurePeq(peq.enabled, -3.f, peq.full.data(), peq.full.size());
+}
+template <typename P>
+bool applyPeq(P& proc, const Peq& peq, long) {
+    return proc.configurePeq(peq.enabled, -3.f, peq.full.data(), peq.full.size(), nullptr, 0,
+                             nullptr, 0, nullptr, 0);
 }
 
 bool render(const char* name, const Config& cfg, const Peq& peq, const std::vector<float>& input) {
@@ -264,9 +185,7 @@ bool render(const char* name, const Config& cfg, const Peq& peq, const std::vect
         std::printf("%-22s CONFIGURE-FAILED\n", name);
         return false;
     }
-    if (!proc.configurePeq(peq.enabled, -3.f, peq.full.data(), peq.full.size(), peq.low.data(),
-                           peq.low.size(), peq.mid.data(), peq.mid.size(), peq.high.data(),
-                           peq.high.size())) {
+    if (!applyPeq(proc, peq, 0)) {
         std::printf("%-22s PEQ-FAILED\n", name);
         return false;
     }
@@ -302,20 +221,12 @@ int main(int argc, char** argv) {
     const Scenario scenarios[] = {
         {"default", [](Config&) {}, false},
         {"peq-uneven", [](Config&) {}, true},
-        {"crossovers-mixed", [](Config& c) { mixedCrossovers(c); enableThreeWay(c); }, false},
-        {"allpass-tilt", [](Config& c) { allPasses(c); tilt(c); enableThreeWay(c); }, false},
-        {"measmute-mid", [](Config& c) { enableThreeWay(c); c[nbschema::kMeasurementMute] = 1; },
-         false},
-        {"measmute-low", [](Config& c) { c[nbschema::kMeasurementMute] = 2; }, false},
-        {"measmute-high", [](Config& c) { enableThreeWay(c); c[nbschema::kMeasurementMute] = 3; },
-         false},
+        {"tilt", [](Config& c) { tilt(c); }, false},
         {"multiband", [](Config& c) { multiband(c); }, true},
-        {"dynamics", [](Config& c) { dynamics(c); enableThreeWay(c); }, true},
-        // The stages either side of where Virtual Bass ran (it was removed): Mono bass ahead of
-        // it, the Pre EQ and virtual centre after, Deep bass at the back, at a real volume.
+        {"dynamics", [](Config& c) { dynamics(c); }, true},
+        // The Pre EQ and virtual centre at the front, Deep bass at the back, at a real volume.
         {"front-stages",
          [](Config& c) {
-             c[nbschema::kMonoBassEnabled] = 1;
              c[nbschema::kVirtualEnabled] = 1;
              c[nbschema::kVirtualFeedBase + nbschema::kVirtualFeedDelay] = 0.6f;
              c[nbschema::kVirtualFeedBase + nbschema::kVirtualFeedApEnabled] = 1;
@@ -325,11 +236,14 @@ int main(int argc, char** argv) {
          true},
         {"everything",
          [](Config& c) {
-             mixedCrossovers(c);
-             setOutput(c, nbschema::kOutputConfigBase, 1, nbschema::kOutSubsonicEnabled, 1);
-             allPasses(c);
              tilt(c);
-             enableThreeWay(c);
+             multiband(c);
+             dynamics(c);
+             c[nbschema::kVirtualEnabled] = 1;
+             c[nbschema::kDeepBassEnabled] = 1;
+             if (c.size() > 315) {
+                 c[315] = 0;  // output swap off (USB into the DTX480E); raw index for old builds
+             }
          },
          true},
     };

@@ -83,7 +83,6 @@ import kotlin.math.roundToInt
 
 private const val MeterTickMs = 33L
 private val DefaultSliderAccent = Color(BmwDashboardSkin.SLIDER_DEFAULT_COLOR)
-private val LimiterAccent = Color(BmwDashboardSkin.SLIDER_LIMITER_COLOR)
 
 /** "80 Hz" / "1.5 kHz" / "4 kHz" -- compact frequency label for the band crossover subheadings. */
 private fun formatHz(hz: Float): String =
@@ -504,89 +503,7 @@ private fun PhoneCompressorBandPage(
     }
 }
 
-/**
- * Where one row of a bus column goes: [y] dp down the column (its head-unit position) and [h] tall.
- * The head unit places the row there; the phone stacks the rows and uses only [h].
- */
-private typealias BusRow = (y: Int, h: Int) -> Modifier
-
-/**
- * The bus limiters ("driver protection"), on the Gains & Delay pager: one matching column per bus
- * -- Low, Mid, High -- laid out the same way on both screens (Figma "SiphonDSP Front Panel (from
- * code)", Steppers page). Each column is the bus name in its band colour with its on/off switch,
- * then Threshold and Release (cyan, label above the value box and −/+) and the live
- * gain-reduction meter. The High bus only acts while 3-way is on, but stays editable so it can be
- * set before the tweeters are ever switched in.
- */
-@Composable
-fun CompressorDriverPage(modifier: Modifier = Modifier) {
-    val dsp = rememberBmwDspState()
-    val busMeter = rememberMeterPoll(NativeDsp.METER_BUS_LIMITER, BusMeterSize, holdAboveDb = LimitingDb)
-    val bus: @Composable (Int, BusRow) -> Unit = { i, row ->
-        BusLimiterColumn(dsp, BusColumns[i], { busMeter.value(i, 0f) }, row) { busMeter.lastAbove[i] }
-    }
-
-    BmwDspTheme {
-        if (LocalContext.current.isHeadUnitDisplay()) {
-            WorkspaceArtBox(modifier.fillMaxSize()) {
-                BusColumns.indices.forEach { i ->
-                    val x = BusX + i * (BusWidthHeadUnit + BusGapHeadUnit)
-                    bus(i) { y, h -> Modifier.artRect(artDp(x, BusTop + y, BusWidthHeadUnit, h)) }
-                }
-            }
-        } else {
-            PhoneBusLimiters(modifier, bus)
-        }
-    }
-}
-
-@Composable
-private fun BusLimiterColumn(dsp: BmwDspState, col: BusColumn, gainReductionDb: () -> Float, row: BusRow, lastLimitedMs: () -> Long) {
-    ArtGroupHeader(
-        title = col.title,
-        accent = Color(col.accent),
-        modifier = row(0, 40),
-        checked = dsp.isOn(col.enabled),
-        onCheckedChange = { dsp.commit(col.enabled, if (it) 1f else 0f) },
-    )
-    DspArtSlider(dsp, "Threshold", col.threshold, -24f..0f, 0.5f, "dB", LimiterAccent, row(56, 74), labelAbove = true)
-    DspArtSlider(dsp, "Release", col.release, 20f..800f, 5f, "ms", LimiterAccent, row(144, 74), labelAbove = true)
-    Column(row(232, 64), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ArtLabel("Gain reduction")
-        BmwGrMeter(gainReductionDb, Modifier.fillMaxWidth().height(36.dp), stage = MbcBandGrMeter.Stage.LIMITER)
-    }
-    LimiterActivityChip(lastLimitedMs, row(304, 30))
-}
-
-/** Phone: the three columns side by side, centred; a phone too narrow for them stacks them and
- *  scrolls. */
-@Composable
-private fun PhoneBusLimiters(modifier: Modifier, bus: @Composable (Int, BusRow) -> Unit) {
-    val stack: BusRow = { _, h -> Modifier.fillMaxWidth().height(h.dp) }
-    val column: @Composable (Int) -> Unit = { i ->
-        Column(Modifier.width(BusWidthPhone.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { bus(i, stack) }
-    }
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val sideBySide = maxWidth >= BusWidthPhone.dp * 3 + BusGapPhone * 2 + 24.dp
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (sideBySide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(BusGapPhone)) { BusColumns.indices.forEach { column(it) } }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) { BusColumns.indices.forEach { column(it) } }
-            }
-        }
-    }
-}
-
 private const val MbcMeterSize = 12
-private const val BusMeterSize = 3
 
 /**
  * One native meter, refreshed into a single reused array ~30 times a second while the page is
@@ -678,69 +595,3 @@ private const val MasterColumnWidth = ArtSideColumnWidth
 private const val MasterControlX = 1250 - MasterColumnWidth
 private const val MasterGraphX = 168
 private const val MasterGraphWidth = MasterControlX - 30 - MasterGraphX
-
-private class BusColumn(val title: String, val accent: Int, val enabled: Int, val threshold: Int, val release: Int)
-
-// Head-unit layout, in the 1280x480 editor's dp: three 220dp columns, 120dp apart, centred across
-// the content area (x 190..1230). The phone's columns are 200dp, 40dp apart.
-private const val BusWidthHeadUnit = 220
-private const val BusGapHeadUnit = 120
-private const val BusX = 260
-private const val BusTop = 104
-private const val BusWidthPhone = 200
-private val BusGapPhone = 40.dp
-
-private val BusColumns = listOf(
-    BusColumn(
-        "Low bus", BmwDashboardSkin.SLIDER_LOW_BAND_COLOR, NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_ENABLED,
-        NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_THRESHOLD, NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_RELEASE,
-    ),
-    BusColumn(
-        "Mid bus", BmwDashboardSkin.SLIDER_MID_BAND_COLOR, NativeBmwDspValues.INDEX_BUS_LIMITER_MID_ENABLED,
-        NativeBmwDspValues.INDEX_BUS_LIMITER_MID_THRESHOLD, NativeBmwDspValues.INDEX_BUS_LIMITER_MID_RELEASE,
-    ),
-    // Only acts while 3-way is on, but stays editable so it can be set before the tweeters are.
-    BusColumn(
-        "High bus", BmwDashboardSkin.SLIDER_HIGH_BAND_COLOR, NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED,
-        NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_THRESHOLD, NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_RELEASE,
-    ),
-)
-
-
-/** Below this much reduction a bus counts as not limiting. */
-private const val LimitingDb = 0.1f
-/** How long "limited N s ago" stays up after the last limiting. */
-private const val LimitedHoldMs = 10_000L
-
-/**
- * Whether the bus has been limiting lately: red "limiting now", amber "limited N s ago" for
- * [LimitedHoldMs], grey "not limiting" -- so a glance in the car still catches it after the meter
- * has dropped back.
- */
-@Composable
-private fun LimiterActivityChip(lastLimitedMs: () -> Long, modifier: Modifier) {
-    // The clock lives here so its 5 Hz tick recomposes only this chip, not the page's steppers.
-    var nowMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    WhileVisibleEffect {
-        while (true) {
-            kotlinx.coroutines.delay(200)
-            nowMs = SystemClock.uptimeMillis()
-        }
-    }
-    val last = lastLimitedMs()
-    val age = if (last == 0L) Long.MAX_VALUE else nowMs - last
-    val (text, color) = when {
-        age < 400 -> "limiting now" to DspColors.Comp
-        age < LimitedHoldMs -> "limited ${age / 1000 + 1} s ago" to Color(0xFFFFA24C)
-        else -> "not limiting" to Color(0xFF9AA1AB)
-    }
-    Row(
-        modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = .16f))
-            .border(1.dp, color.copy(alpha = .7f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
-        Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-    }
-}

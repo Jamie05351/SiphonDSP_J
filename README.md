@@ -40,38 +40,36 @@ NEON on arm64.
 stereo capture (L, R)
   → measurement generator (sweep / pink noise, when on)
   → DC blocker (3 Hz)
-  → Mono Bass
   → Pre EQ (full-range PEQ bank, L/R) + preamp → headroom (auto or manual)
   → multiband compressor (4 bands, full range; off by default)
   → virtual centre (off by default)
-  → per band (Low, Mid, and High in 3-way), L and R:
-        subsonic HPF (Low) + LR crossover
-      → band EQ (Low / Mid / High PEQ banks)
-      → all-pass → delay → driver gain
-      → per-band correction FIR (per-band convolver mode)
-      → bus limiter
-  → per-output polarity / mute → sum to L/R
-      (crossover bypass crossfades to the full-range path instead)
   → tilt → post gain → channel mute
-  → stereo FIR convolver (stereo convolver mode)
+  → stereo FIR convolver
   → A/B bypass (level-matched untuned input; off unless switched on)
   → master limiter
   → master volume → Deep bass
-  → deliberate L/R swap
+  → output L/R swap (switchable)
   → output guard (NaN / over-range check, fades, clamp)
+  → stereo out to the Clarion DTX480E (crossovers, per-channel EQ, delay, polarity, gain, amp)
 ```
 
-The final L/R swap is deliberate: the target car's speaker harness is wired reversed, and the swap
-cancels that out. Every Left/Right control in the app is correct because of it. **Do not "fix"
-it.** Details:
-[docs/NATIVE_BMW_OUTPUT_ARCHITECTURE.md](docs/NATIVE_BMW_OUTPUT_ARCHITECTURE.md) and
-[docs/NATIVE_BMW_3WAY_OUTPUT_CROSSOVER.md](docs/NATIVE_BMW_3WAY_OUTPUT_CROSSOVER.md).
+**The band split lives in the DTX480E.** The app once split the signal into Low / Mid / High itself
+(crossovers, band EQ, all-pass, per-driver delay and gain, bus limiters, Mono Bass, band
+convolution). The DTX480E does all of that per output channel, so this branch line (`dtx-master`,
+`dtx-head-unit`) removes it: the app sends one tuned stereo pair. The old band-split app is kept on
+`master` and `head-unit`. Retired settings stay in the config array as reserved slots, so old
+backups still load.
+
+**The output L/R swap is a switch** (Output page, and the Signal Generator's Routing tab; setting
+slot 315). On, it cancels the analogue aux cable's reversed L/R wiring; that is the default, so an
+existing install sounds the same. Off is for USB straight into the DTX480E, which keeps the
+channels the right way round. Every Left/Right control in the app means the left/right of the car
+either way. Details: [docs/NATIVE_BMW_OUTPUT_ARCHITECTURE.md](docs/NATIVE_BMW_OUTPUT_ARCHITECTURE.md).
 
 Safety is built into the engine:
 - **Clean edits:** changes are installed without clicks, and switches crossfade.
 - **Faults are contained:** a NaN or runaway sample silences the chunk, clears the chain and fades
   back in.
-- **Tweeter protection:** the High band never plays without its high-pass filter ahead of it.
 
 ## Workspaces
 
@@ -85,11 +83,11 @@ toolbar status strip, showing:
 
 | Workspace | What's in it |
 |---|---|
-| **PEQ** | Four banks: Pre EQ (full range), Low, Mid and High (after the crossover). Up to 16 filters per bank (peaking, low shelf, high shelf, notch), each on Left, Right or both. A response graph with the live spectrum, a house-curve overlay and your car's measured baseline. A filter inspector, undo/redo, copy or move a filter to another bank, presets, and import/export (including Equalizer APO text). See [docs/THREE_BANK_PEQ.md](docs/THREE_BANK_PEQ.md). |
-| **Align** | **Delay:** per-driver time alignment from a car map, aimed at the driver seat or both front seats, plus Mono Bass. **Phase (Band Align):** import REW measurements and it solves the Low delay and polarity that sum best through the crossover. **Centre:** the virtual centre for a both-seats tune. **All-pass:** up to two all-pass sections per output. |
-| **Xover** | 2-way or 3-way Low/Mid/High split shown over the modelled system response, with a measured Low/Mid overlay. Subsonic filter, tilt, and a crossover bypass for measuring. |
-| **Dynamics** | Overview, Bands and Limiters pages: the four-band compressor with its live transfer curve, and the per-band bus limiters. |
-| **Output** | Headroom (auto or manual), post gain, master limiter and master volume. Also the gain budget, the convolver (one stereo IR, or a correction IR per band; see [docs/NATIVE_BMW_CONVOLVER.md](docs/NATIVE_BMW_CONVOLVER.md) and [docs/BAND_CONVOLUTION.md](docs/BAND_CONVOLUTION.md)) and Deep bass, a volume-dependent bass boost after the master volume. |
+| **PEQ** | The Pre EQ: one full-range bank of up to 16 filters (peaking, low shelf, high shelf, notch), each on Left, Right or both. A response graph with the live spectrum, a house-curve overlay and your car's measured baseline. A filter inspector, undo/redo, presets, and import/export (including Equalizer APO text). |
+| **Align** | **Centre:** the virtual centre for a both-seats tune. (Delay, phase and polarity are set on the DTX480E.) |
+| **Xover** | **Tilt:** the tonality tilt over the modelled response. (The crossovers are the DTX480E's.) |
+| **Dynamics** | Overview and Bands pages: the four-band compressor with its live transfer curve. |
+| **Output** | Headroom (auto or manual), post gain, master limiter, master volume and the output L/R swap. Also the gain budget, the stereo convolver (see [docs/NATIVE_BMW_CONVOLVER.md](docs/NATIVE_BMW_CONVOLVER.md)) and Deep bass, a volume-dependent bass boost after the master volume. |
 
 ### Comparing
 
@@ -97,7 +95,7 @@ toolbar status strip, showing:
   It is matched continuously with ITU-R BS.1770, crossfaded over 50 ms, and still goes through the
   master limiter and volume. It is held off while measuring and switched off when the workspace
   closes.
-- **Tune A/B slots:** two complete tunes (every PEQ bank and the whole DSP array). One tap swaps
+- **Tune A/B slots:** two complete tunes (the Pre EQ and the whole DSP array). One tap swaps
   between them, so you can compare two ideas by ear.
 
 ### Measuring
@@ -144,8 +142,8 @@ Studio or `sdkmanager`).
 ```
 
 APKs land under `app/build/outputs/apk/<buildType>/`. CI builds the APKs on every pull request to
-`master`. The `head-unit` branch is `master` plus the head-unit-only launcher; CI keeps it in sync
-with `master`.
+`master` and `dtx-master`. The `head-unit` branch is `master` plus the head-unit-only launcher, and
+`dtx-head-unit` is the same over `dtx-master`; CI keeps each in sync with its base.
 
 ## Tests
 
@@ -155,8 +153,8 @@ with `master`.
 ```
 
 The native suite builds the real engine sources on the host, with no NDK or JNI. It covers:
-- every stage: PEQ, crossovers, Mono Bass, compressor, limiters, virtual centre, delays, both
-  convolver modes, Deep bass and the output guard
+- every stage: Pre EQ, tilt, compressor, master limiter, virtual centre, the convolver, Deep
+  bass, the output swap and the output guard
 - ramps, stream starts and retunes staying click-free, threading, and the A/B bypass
 - the default config and Kotlin↔C++ schema agreement
 

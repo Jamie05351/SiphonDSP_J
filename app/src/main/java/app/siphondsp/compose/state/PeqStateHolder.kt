@@ -5,7 +5,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -16,7 +15,6 @@ import app.siphondsp.fragment.CarBaselineStore
 import app.siphondsp.fragment.HouseCurveStore
 import app.siphondsp.fragment.PeqBandEditResult
 import app.siphondsp.fragment.PeqBandEditor
-import app.siphondsp.fragment.PeqScope
 import app.siphondsp.model.BmwPeqState
 import app.siphondsp.model.ParametricEqBand
 import app.siphondsp.model.ParametricEqBandList
@@ -27,7 +25,6 @@ import app.siphondsp.service.RootlessAudioProcessorService
 import app.siphondsp.utils.AppEvent
 import app.siphondsp.utils.AppEvents
 import app.siphondsp.utils.Constants
-import app.siphondsp.view.BmwDashboardSkin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -41,10 +38,9 @@ import java.util.UUID
 private const val MIN_ASSUMED_SAMPLE_RATE = 44_100f
 
 /**
- * Compose state layer for the three-bank Parametric EQ: the PEQ state and the `applyCandidate`
- * mutation funnel, with a bounded [PeqStateHistory] of committed states behind the toolbar's
- * Undo / Redo. The visible band list is derived from `peqState` + `selectedScope`, not explicitly
- * rebound.
+ * Compose state layer for the Pre EQ: the PEQ state and the `applyCandidate` mutation funnel,
+ * with a bounded [PeqStateHistory] of committed states behind the toolbar's Undo / Redo. The
+ * visible band list is derived from `peqState`, not explicitly rebound.
  */
 class PeqStateHolder internal constructor(private val appContext: Context) {
 
@@ -78,13 +74,7 @@ class PeqStateHolder internal constructor(private val appContext: Context) {
         syncHistoryFlags()
     }
 
-    var selectedScope: PeqScope by mutableStateOf(PeqScope.FULL)
-
-    private val selectedByScope = mutableStateMapOf<PeqScope, UUID?>()
-
-    var selectedUuid: UUID?
-        get() = selectedByScope[selectedScope]
-        set(value) { selectedByScope[selectedScope] = value }
+    var selectedUuid: UUID? by mutableStateOf(null)
 
     private val baselineStore = CarBaselineStore(appContext)
 
@@ -209,18 +199,13 @@ class PeqStateHolder internal constructor(private val appContext: Context) {
         }
     }
 
-    /** Bands for the current scope -- a live view into [peqState], recomputed on read. */
+    /** The Pre EQ's bands -- a live view into [peqState], recomputed on read. */
     val visibleBands: ParametricEqBandList
-        get() = PeqBandEditor.bandsFor(peqState, selectedScope)
+        get() = PeqBandEditor.bandsFor(peqState)
 
-    /** Per-scope cell accent (app-wide Pre EQ=white / Low=blue / Mid=yellow). */
+    /** The Pre EQ's cell accent (app-wide Pre EQ = white). */
     val scopeAccentArgb: Int
-        get() = when (selectedScope) {
-            PeqScope.FULL -> android.graphics.Color.WHITE
-            PeqScope.LOW -> BmwDashboardSkin.LIGHT_BLUE
-            PeqScope.MID -> BmwDashboardSkin.MID_BAND_YELLOW
-            PeqScope.HIGH -> BmwDashboardSkin.HIGH_BAND_PINK
-        }
+        get() = android.graphics.Color.WHITE
 
     /**
      * The single mutation funnel -- ported from `ParametricEqualizerFragment.applyCandidate`
@@ -232,7 +217,7 @@ class PeqStateHolder internal constructor(private val appContext: Context) {
         val candidate = rawCandidate.copy(enabled = true)
         val sampleRate = RootlessAudioProcessorService.nativeBmwPeqSampleRate() ?: MIN_ASSUMED_SAMPLE_RATE
         candidate.validate(sampleRate)?.let { validation ->
-            Timber.e("$source ${selectedScope.label} validation failed: $validation")
+            Timber.e("$source Pre EQ validation failed: $validation")
             toast("$validation; previous PEQ remains active")
             return false
         }
@@ -245,8 +230,7 @@ class PeqStateHolder internal constructor(private val appContext: Context) {
             candidate.persist(appContext)
         }
         Timber.d(
-            "$source scope=${selectedScope.label} full=${candidate.fullRangeBands.size} " +
-                "low=${candidate.lowBandBands.size} mid=${candidate.midBandBands.size} high=${candidate.highBandBands.size} " +
+            "$source full=${candidate.fullRangeBands.size} " +
                 "serviceAvailable=$serviceAvailable result=$result",
         )
         if (!result) {
@@ -298,27 +282,25 @@ class PeqStateHolder internal constructor(private val appContext: Context) {
         val band = ParametricEqBand(
             1000.0, 0.0, 1.41, ParametricEqFilterType.PEAKING, ParametricEqChannel.LEFT_RIGHT,
         )
-        PeqBandEditor.bandsFor(candidate, selectedScope).add(band)
+        PeqBandEditor.bandsFor(candidate).add(band)
         if (applyCandidate(candidate, "add")) selectedUuid = band.uuid
     }
 
-    /** Clear the current scope (Full also resets preamp to 0 dB). */
+    /** Clear the Pre EQ back to its default bands, preamp 0 dB. */
     fun resetScope() {
         val candidate = peqState.deepCopy()
-        val cleared = ParametricEqBandList()
-        if (selectedScope == PeqScope.FULL) cleared.deserialize(Constants.DEFAULT_PEQ)
-        PeqBandEditor.replaceScopeBands(candidate, selectedScope, cleared)
-        applyCandidate(
-            if (selectedScope == PeqScope.FULL) candidate.copy(preampDb = 0f) else candidate,
-            "reset",
-        )
+        PeqBandEditor.bandsFor(candidate).apply {
+            clear()
+            deserialize(Constants.DEFAULT_PEQ)
+        }
+        applyCandidate(candidate.copy(preampDb = 0f), "reset")
     }
 
-    /** Instant-commit a single-band edit in the active scope -- deep-copy, swap band [index] for
+    /** Instant-commit a single-band edit -- deep-copy, swap band [index] for
      *  [transform]'s result, select it, funnel through [applyCandidate]. */
     fun commitBandEdit(index: Int, source: String, transform: (ParametricEqBand) -> ParametricEqBand) {
         val candidate = peqState.deepCopy()
-        val list = PeqBandEditor.bandsFor(candidate, selectedScope)
+        val list = PeqBandEditor.bandsFor(candidate)
         if (index !in list.indices) return
         val updated = transform(list[index])
         list[index] = updated
@@ -335,7 +317,7 @@ class PeqStateHolder internal constructor(private val appContext: Context) {
         // The state before this run of previews: what a failed [commitPreview] goes back to.
         if (previewBase == null) previewBase = peqState
         val candidate = peqState.deepCopy()
-        val list = PeqBandEditor.bandsFor(candidate, selectedScope)
+        val list = PeqBandEditor.bandsFor(candidate)
         if (index !in list.indices) return
         val updated = transform(list[index])
         list[index] = updated
@@ -398,7 +380,7 @@ class PeqStateHolder internal constructor(private val appContext: Context) {
 
     fun deleteBand(index: Int) {
         val candidate = peqState.deepCopy()
-        val list = PeqBandEditor.bandsFor(candidate, selectedScope)
+        val list = PeqBandEditor.bandsFor(candidate)
         if (index !in list.indices) return
         list.removeAt(index)
         applyCandidate(candidate, "delete")

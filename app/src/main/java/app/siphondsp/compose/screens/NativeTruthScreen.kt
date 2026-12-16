@@ -45,9 +45,6 @@ import app.siphondsp.model.MeasurementNeutral
 import app.siphondsp.interop.NativeDsp
 import app.siphondsp.interop.NativeConfigRevisionStatus
 import app.siphondsp.model.debug.CpuFrequencies
-import app.siphondsp.model.debug.NativeBiquadStage
-import app.siphondsp.model.debug.NativeCrossoverSnapshot
-import app.siphondsp.model.debug.NativeDspOutput
 import app.siphondsp.model.debug.NativeDspTruthSnapshot
 import app.siphondsp.model.debug.NativePeqBand
 import app.siphondsp.model.debug.NativePeqBank
@@ -162,24 +159,9 @@ fun NativeTruthScreen(modifier: Modifier = Modifier) {
         item { RealtimeSection(pipeline?.realtime, cpu) }
         item { RevisionSection("DSP REVISION", revision?.let { RevisionRow.dsp(it) }) }
         item { RevisionSection("PEQ REVISION", revision?.let { RevisionRow.peq(it) }) }
-        truth?.crossovers?.let { crossovers ->
-            item { SectionHeader("CROSSOVERS") }
-            items(
-                listOf(
-                    NativeDspOutput.LOW_LEFT, NativeDspOutput.LOW_RIGHT,
-                    NativeDspOutput.MID_LEFT, NativeDspOutput.MID_RIGHT,
-                    NativeDspOutput.HIGH_LEFT, NativeDspOutput.HIGH_RIGHT,
-                ),
-            ) { output ->
-                crossovers[output]?.let { CrossoverCard(output, it) }
-            }
-        }
         truth?.peq?.let { peq ->
             item { SectionHeader("PEQ") }
-            item { PeqBankCard("Full-range", peq.full) }
-            item { PeqBankCard("Low band", peq.low) }
-            item { PeqBankCard("Mid band", peq.mid) }
-            item { PeqBankCard("High band", peq.high) }
+            item { PeqBankCard("Pre EQ", peq.full) }
         }
         item { SyncErrorsSection(revision) }
     }
@@ -343,14 +325,6 @@ private fun MeasurementSection() {
                     else -> "neutral off"
                 },
                 if (engine == null) BmwYellow else Color.White,
-            )
-            KeyValueRow(
-                "Crossover",
-                when (val ways = engine?.crossoverWays) {
-                    null -> "—"
-                    0 -> "off (one full-range path)"
-                    else -> "$ways-way"
-                },
             )
             KeyValueRow("Master volume (not bypassed)", engine?.let { "${fmt(it.masterVolumeDb.toDouble(), 1)} dB" } ?: "—")
             Spacer(Modifier.height(8.dp))
@@ -855,52 +829,6 @@ private fun RevisionSection(title: String, row: RevisionRow?) {
             KeyValueRow("Last apply result", row.lastApplySuccess?.toString() ?: "never attempted")
             row.lastFailure?.let { KeyValueRow("Last failure reason", it, BmwRed) }
         }
-    }
-}
-
-private fun NativeBiquadStage.describe(): String {
-    val topologyName = when (topology) {
-        NativeBiquadStage.TOPOLOGY_SVF2 -> if (isIdentity) "SVF2 (identity/bypassed)" else "SVF2"
-        NativeBiquadStage.TOPOLOGY_ONE_POLE_ALLPASS -> "1-pole allpass"
-        NativeBiquadStage.TOPOLOGY_ONE_POLE_LOWPASS -> "1-pole lowpass"
-        NativeBiquadStage.TOPOLOGY_ONE_POLE_HIGHPASS -> "1-pole highpass"
-        else -> "unknown ($topology)"
-    }
-    return topologyName
-}
-
-@Composable
-private fun CrossoverCard(output: NativeDspOutput, snapshot: NativeCrossoverSnapshot) {
-    DebugCard {
-        Text(
-            output.name.replace('_', ' '),
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-        )
-        KeyValueRow(
-            "Type",
-            "${snapshot.crossoverType.label} (${snapshot.crossoverType.dbPerOctave} dB/oct)",
-        )
-        KeyValueRow("Crossover freq", "${fmt(snapshot.crossoverFreqHz, 0)} Hz")
-        KeyValueRow(
-            "Subsonic HPF",
-            if (snapshot.subsonicEnabled) "${fmt(snapshot.subsonicFreqHz, 0)} Hz" else "off",
-        )
-        KeyValueRow("Mute", snapshot.muted.toString(), if (snapshot.muted) BmwYellow else Color.White)
-        KeyValueRow("Polarity inverted", snapshot.polarityInverted.toString())
-        KeyValueRow("Output gain", "${fmt(snapshot.gainDb)} dB")
-        KeyValueRow("Delay", "${fmt(snapshot.delayMs)} ms")
-        KeyValueRow("Active stage count", snapshot.activeStageCount.toString())
-        KeyValueRow("Stage 1", snapshot.stage1.describe())
-        KeyValueRow("Stage 2", snapshot.stage2.describe())
-        KeyValueRow("Stage 3", snapshot.stage3.describe())
-        KeyValueRow("Stage 4", snapshot.stage4.describe())
-        KeyValueRow(
-            "Topology fingerprint",
-            snapshot.topologyFingerprint(),
-            MaterialTheme.colorScheme.secondary,
-        )
     }
 }
 

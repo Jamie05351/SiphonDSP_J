@@ -24,33 +24,33 @@ slot 0   1           native   INDEX_ENABLED kEnabled enabled
 slot 1   0           reserved - - lpfPass (retired: replaced by the crossover bypass, slot 309)
 slot 2   0           reserved - - hpfPass (retired: replaced by the crossover bypass, slot 309)
 slot 3   0           native   INDEX_CHANNEL_MUTE kChannelMute channelMute
-slot 4   0           native   INDEX_MEASUREMENT_MUTE kMeasurementMute measurementMute
+slot 4   0           reserved - - measurementMute (retired: the DTX480E does the band split)
 
 section Headroom dB, low gain L/R, mid gain L/R, post gain L/R
 slot 5   -6          native   INDEX_HEADROOM kHeadroom headroom
-slot 6   0           native   INDEX_LOW_GAIN_L kLowGainL lowGainL
-slot 7   0           native   INDEX_LOW_GAIN_R kLowGainR lowGainR
-slot 8   -1          native   INDEX_MID_GAIN_L kMidGainL midGainL
-slot 9   -1          native   INDEX_MID_GAIN_R kMidGainR midGainR
+slot 6   0           reserved - - lowGainL (retired: the DTX480E does the band split)
+slot 7   0           reserved - - lowGainR (retired: the DTX480E does the band split)
+slot 8   -1          reserved - - midGainL (retired: the DTX480E does the band split)
+slot 9   -1          reserved - - midGainR (retired: the DTX480E does the band split)
 slot 10  0           native   INDEX_POST_GAIN_L kPostGainL postGainL
 slot 11  0           native   INDEX_POST_GAIN_R kPostGainR postGainR
 
 section Legacy shared-band settings, retained for migration -- the native engine reads the per-output block at 87..138 instead
-slot 12  1           kotlin   INDEX_SUBSONIC_ENABLED - subsonicEnabled (legacy)
-slot 13  32          kotlin   INDEX_SUBSONIC_FREQ - subsonicFreq (legacy)
-slot 14  0           kotlin   INDEX_LOW_MUTE - lowMute (legacy)
-slot 15  150         kotlin   INDEX_LOW_CROSSOVER_FREQ - lowCrossoverFreq (legacy)
-slot 16  0           kotlin   INDEX_LOW_LR4 - lowLr4 (legacy)
-slot 17  0           kotlin   INDEX_MID_MUTE - midMute (legacy)
-slot 18  150         kotlin   INDEX_MID_CROSSOVER_FREQ - midCrossoverFreq (legacy)
-slot 19  0           kotlin   INDEX_LOW_INVERT - lowInvert (legacy)
-slot 20  0           kotlin   INDEX_MID_INVERT - midInvert (legacy)
+slot 12  1           reserved - - subsonicEnabled (legacy) (retired: the DTX480E does the band split)
+slot 13  32          reserved - - subsonicFreq (legacy) (retired: the DTX480E does the band split)
+slot 14  0           reserved - - lowMute (legacy) (retired: the DTX480E does the band split)
+slot 15  150         reserved - - lowCrossoverFreq (legacy) (retired: the DTX480E does the band split)
+slot 16  0           reserved - - lowLr4 (legacy) (retired: the DTX480E does the band split)
+slot 17  0           reserved - - midMute (legacy) (retired: the DTX480E does the band split)
+slot 18  150         reserved - - midCrossoverFreq (legacy) (retired: the DTX480E does the band split)
+slot 19  0           reserved - - lowInvert (legacy) (retired: the DTX480E does the band split)
+slot 20  0           reserved - - midInvert (legacy) (retired: the DTX480E does the band split)
 
 section Mid delay L/R, low delay L/R (ms)
-slot 21  0           native   INDEX_MID_DELAY_L kMidDelayL midDelayL
-slot 22  0           native   INDEX_MID_DELAY_R kMidDelayR midDelayR
-slot 23  0           native   INDEX_LOW_DELAY_L kLowDelayL lowDelayL
-slot 24  0           native   INDEX_LOW_DELAY_R kLowDelayR lowDelayR
+slot 21  0           reserved - - midDelayL (retired: the DTX480E does the band split)
+slot 22  0           reserved - - midDelayR (retired: the DTX480E does the band split)
+slot 23  0           reserved - - lowDelayL (retired: the DTX480E does the band split)
+slot 24  0           reserved - - lowDelayR (retired: the DTX480E does the band split)
 
 section Tilt enabled, amount dB, pivot Hz
 slot 25  1           native   INDEX_TILT_ENABLED kTiltEnabled tiltEnabled
@@ -58,25 +58,25 @@ slot 26  3           native   INDEX_TILT_AMOUNT kTiltAmount tiltAmount
 slot 27  550         native   INDEX_TILT_FREQ kTiltFreq tiltFreq
 
 section Legacy low-band compressor 7-tuple (retired path, not read natively)
-slot 28  1           kotlin   INDEX_LOW_COMPRESSOR_ENABLED - enabled
-slot 29  -12         kotlin   INDEX_LOW_COMPRESSOR_THRESHOLD - threshold
-slot 30  2           kotlin   INDEX_LOW_COMPRESSOR_RATIO - ratio
-slot 31  8           kotlin   INDEX_LOW_COMPRESSOR_KNEE - knee
-slot 32  40          kotlin   INDEX_LOW_COMPRESSOR_ATTACK - attack
-slot 33  250         kotlin   INDEX_LOW_COMPRESSOR_RELEASE - release
-slot 34  1.5         kotlin   INDEX_LOW_COMPRESSOR_MAKEUP - makeup
+slot 28  1           reserved - - enabled (retired: the DTX480E does the band split)
+slot 29  -12         reserved - - threshold (retired: the DTX480E does the band split)
+slot 30  2           reserved - - ratio (retired: the DTX480E does the band split)
+slot 31  8           reserved - - knee (retired: the DTX480E does the band split)
+slot 32  40          reserved - - attack (retired: the DTX480E does the band split)
+slot 33  250         reserved - - release (retired: the DTX480E does the band split)
+slot 34  1.5         reserved - - makeup (retired: the DTX480E does the band split)
 
 section Legacy mid-band compressor 7-tuple
-slot 35  0           kotlin   INDEX_MID_COMPRESSOR_ENABLED - enabled
-slot 36  -10         kotlin   INDEX_MID_COMPRESSOR_THRESHOLD - threshold
-slot 37  1.5         kotlin   INDEX_MID_COMPRESSOR_RATIO - ratio
-slot 38  6           kotlin   INDEX_MID_COMPRESSOR_KNEE - knee
-slot 39  10          kotlin   INDEX_MID_COMPRESSOR_ATTACK - attack
-slot 40  180         kotlin   INDEX_MID_COMPRESSOR_RELEASE - release
-slot 41  0           kotlin   INDEX_MID_COMPRESSOR_MAKEUP - makeup
+slot 35  0           reserved - - enabled (retired: the DTX480E does the band split)
+slot 36  -10         reserved - - threshold (retired: the DTX480E does the band split)
+slot 37  1.5         reserved - - ratio (retired: the DTX480E does the band split)
+slot 38  6           reserved - - knee (retired: the DTX480E does the band split)
+slot 39  10          reserved - - attack (retired: the DTX480E does the band split)
+slot 40  180         reserved - - release (retired: the DTX480E does the band split)
+slot 41  0           reserved - - makeup (retired: the DTX480E does the band split)
 
 section Reclaimed from the removed Mono Bass feature (enabled, freq Hz, blend %, makeup dB). 42 is now crossoverTypeMigrated (Kotlin-only marker); 43..45 still unused/unread.
-slot 42  0           kotlin   INDEX_CROSSOVER_TYPE_MIGRATED - crossoverTypeMigrated (Kotlin-only; 0 = unmigrated)
+slot 42  0           reserved - - crossoverTypeMigrated (Kotlin-only; 0 = unmigrated) (retired: the DTX480E does the band split)
 slot 43  80          reserved - - unused (was monoBassFreq)
 slot 44  100         reserved - - unused (was monoBassBlend)
 slot 45  0           reserved - - unused (was monoBassMakeup)
@@ -92,110 +92,110 @@ slot 52  0           reserved - - MidR <- FrontL (retired routing coefficient)
 slot 53  1           reserved - - MidR <- FrontR (retired routing coefficient)
 
 section Eight all-pass sections (2 per output x 4 outputs), each [enabled, order, freq Hz, Q] -- all disabled by default
-slot 54  0           native   INDEX_ALL_PASS kAllPassBase LowL sec0 enabled
-slot 55  2           native   - - LowL sec0 order
-slot 56  150         native   - - LowL sec0 freq
-slot 57  0.70710677  native   - - LowL sec0 Q
-slot 58  0           native   - - LowL sec1 enabled
-slot 59  2           native   - - LowL sec1 order
-slot 60  150         native   - - LowL sec1 freq
-slot 61  0.70710677  native   - - LowL sec1 Q
-slot 62  0           native   - - LowR sec0 enabled
-slot 63  2           native   - - LowR sec0 order
-slot 64  150         native   - - LowR sec0 freq
-slot 65  0.70710677  native   - - LowR sec0 Q
-slot 66  0           native   - - LowR sec1 enabled
-slot 67  2           native   - - LowR sec1 order
-slot 68  150         native   - - LowR sec1 freq
-slot 69  0.70710677  native   - - LowR sec1 Q
-slot 70  0           native   - - MidL sec0 enabled
-slot 71  2           native   - - MidL sec0 order
-slot 72  150         native   - - MidL sec0 freq
-slot 73  0.70710677  native   - - MidL sec0 Q
-slot 74  0           native   - - MidL sec1 enabled
-slot 75  2           native   - - MidL sec1 order
-slot 76  150         native   - - MidL sec1 freq
-slot 77  0.70710677  native   - - MidL sec1 Q
-slot 78  0           native   - - MidR sec0 enabled
-slot 79  2           native   - - MidR sec0 order
-slot 80  150         native   - - MidR sec0 freq
-slot 81  0.70710677  native   - - MidR sec0 Q
-slot 82  0           native   - - MidR sec1 enabled
-slot 83  2           native   - - MidR sec1 order
-slot 84  150         native   - - MidR sec1 freq
-slot 85  0.70710677  native   - - MidR sec1 Q
+slot 54  0           reserved - - LowL sec0 enabled (retired: the DTX480E does the band split)
+slot 55  2           reserved - - LowL sec0 order (retired: the DTX480E does the band split)
+slot 56  150         reserved - - LowL sec0 freq (retired: the DTX480E does the band split)
+slot 57  0.70710677  reserved - - LowL sec0 Q (retired: the DTX480E does the band split)
+slot 58  0           reserved - - LowL sec1 enabled (retired: the DTX480E does the band split)
+slot 59  2           reserved - - LowL sec1 order (retired: the DTX480E does the band split)
+slot 60  150         reserved - - LowL sec1 freq (retired: the DTX480E does the band split)
+slot 61  0.70710677  reserved - - LowL sec1 Q (retired: the DTX480E does the band split)
+slot 62  0           reserved - - LowR sec0 enabled (retired: the DTX480E does the band split)
+slot 63  2           reserved - - LowR sec0 order (retired: the DTX480E does the band split)
+slot 64  150         reserved - - LowR sec0 freq (retired: the DTX480E does the band split)
+slot 65  0.70710677  reserved - - LowR sec0 Q (retired: the DTX480E does the band split)
+slot 66  0           reserved - - LowR sec1 enabled (retired: the DTX480E does the band split)
+slot 67  2           reserved - - LowR sec1 order (retired: the DTX480E does the band split)
+slot 68  150         reserved - - LowR sec1 freq (retired: the DTX480E does the band split)
+slot 69  0.70710677  reserved - - LowR sec1 Q (retired: the DTX480E does the band split)
+slot 70  0           reserved - - MidL sec0 enabled (retired: the DTX480E does the band split)
+slot 71  2           reserved - - MidL sec0 order (retired: the DTX480E does the band split)
+slot 72  150         reserved - - MidL sec0 freq (retired: the DTX480E does the band split)
+slot 73  0.70710677  reserved - - MidL sec0 Q (retired: the DTX480E does the band split)
+slot 74  0           reserved - - MidL sec1 enabled (retired: the DTX480E does the band split)
+slot 75  2           reserved - - MidL sec1 order (retired: the DTX480E does the band split)
+slot 76  150         reserved - - MidL sec1 freq (retired: the DTX480E does the band split)
+slot 77  0.70710677  reserved - - MidL sec1 Q (retired: the DTX480E does the band split)
+slot 78  0           reserved - - MidR sec0 enabled (retired: the DTX480E does the band split)
+slot 79  2           reserved - - MidR sec0 order (retired: the DTX480E does the band split)
+slot 80  150         reserved - - MidR sec0 freq (retired: the DTX480E does the band split)
+slot 81  0.70710677  reserved - - MidR sec0 Q (retired: the DTX480E does the band split)
+slot 82  0           reserved - - MidR sec1 enabled (retired: the DTX480E does the band split)
+slot 83  2           reserved - - MidR sec1 order (retired: the DTX480E does the band split)
+slot 84  150         reserved - - MidR sec1 freq (retired: the DTX480E does the band split)
+slot 85  0.70710677  reserved - - MidR sec1 Q (retired: the DTX480E does the band split)
 
 section Independent-output schema marker (0 = seed from legacy on next load)
-slot 86  0           kotlin   INDEX_OUTPUT_SCHEMA_VERSION - 
+slot 86  0           reserved - - INDEX_OUTPUT_SCHEMA_VERSION (retired: the DTX480E does the band split)
 
 section Low Left output: XO Hz, crossoverType, subsonic on, subsonic Hz, mute, invert, compressor [enabled, threshold, ratio, knee, attack, release, makeup]
-slot 87  150         native   INDEX_OUTPUT_CONFIG kOutputConfigBase crossoverFreq
-slot 88  2           native   - - crossoverType (0=BW2, 1=BW3, 2=LR4)
-slot 89  1           native   - - subsonicEnabled
-slot 90  32          native   - - subsonicFreq
-slot 91  0           native   - - muted
-slot 92  0           native   - - polarityInverted
-slot 93  1           kotlin   - - comp enabled
-slot 94  -12         kotlin   - - comp threshold
-slot 95  2           kotlin   - - comp ratio
-slot 96  8           kotlin   - - comp knee
-slot 97  40          kotlin   - - comp attack
-slot 98  250         kotlin   - - comp release
-slot 99  1.5         kotlin   - - comp makeup
+slot 87  150         reserved - - crossoverFreq (retired: the DTX480E does the band split)
+slot 88  2           reserved - - crossoverType (0=BW2, 1=BW3, 2=LR4) (retired: the DTX480E does the band split)
+slot 89  1           reserved - - subsonicEnabled (retired: the DTX480E does the band split)
+slot 90  32          reserved - - subsonicFreq (retired: the DTX480E does the band split)
+slot 91  0           reserved - - muted (retired: the DTX480E does the band split)
+slot 92  0           reserved - - polarityInverted (retired: the DTX480E does the band split)
+slot 93  1           reserved - - comp enabled (retired: the DTX480E does the band split)
+slot 94  -12         reserved - - comp threshold (retired: the DTX480E does the band split)
+slot 95  2           reserved - - comp ratio (retired: the DTX480E does the band split)
+slot 96  8           reserved - - comp knee (retired: the DTX480E does the band split)
+slot 97  40          reserved - - comp attack (retired: the DTX480E does the band split)
+slot 98  250         reserved - - comp release (retired: the DTX480E does the band split)
+slot 99  1.5         reserved - - comp makeup (retired: the DTX480E does the band split)
 
 section Low Right output
-slot 100 150         native   - - crossoverFreq
-slot 101 2           native   - - crossoverType
-slot 102 1           native   - - subsonicEnabled
-slot 103 32          native   - - subsonicFreq
-slot 104 0           native   - - muted
-slot 105 0           native   - - polarityInverted
-slot 106 1           kotlin   - - comp enabled
-slot 107 -12         kotlin   - - comp threshold
-slot 108 2           kotlin   - - comp ratio
-slot 109 8           kotlin   - - comp knee
-slot 110 40          kotlin   - - comp attack
-slot 111 250         kotlin   - - comp release
-slot 112 1.5         kotlin   - - comp makeup
+slot 100 150         reserved - - crossoverFreq (retired: the DTX480E does the band split)
+slot 101 2           reserved - - crossoverType (retired: the DTX480E does the band split)
+slot 102 1           reserved - - subsonicEnabled (retired: the DTX480E does the band split)
+slot 103 32          reserved - - subsonicFreq (retired: the DTX480E does the band split)
+slot 104 0           reserved - - muted (retired: the DTX480E does the band split)
+slot 105 0           reserved - - polarityInverted (retired: the DTX480E does the band split)
+slot 106 1           reserved - - comp enabled (retired: the DTX480E does the band split)
+slot 107 -12         reserved - - comp threshold (retired: the DTX480E does the band split)
+slot 108 2           reserved - - comp ratio (retired: the DTX480E does the band split)
+slot 109 8           reserved - - comp knee (retired: the DTX480E does the band split)
+slot 110 40          reserved - - comp attack (retired: the DTX480E does the band split)
+slot 111 250         reserved - - comp release (retired: the DTX480E does the band split)
+slot 112 1.5         reserved - - comp makeup (retired: the DTX480E does the band split)
 
 section Mid Left output (subsonic fields kept for a uniform block, ignored by native)
-slot 113 150         native   - - crossoverFreq
-slot 114 2           native   - - crossoverType
-slot 115 0           native   - - subsonicEnabled
-slot 116 32          native   - - subsonicFreq
-slot 117 0           native   - - muted
-slot 118 0           native   - - polarityInverted
-slot 119 0           kotlin   - - comp enabled
-slot 120 -10         kotlin   - - comp threshold
-slot 121 1.5         kotlin   - - comp ratio
-slot 122 6           kotlin   - - comp knee
-slot 123 10          kotlin   - - comp attack
-slot 124 180         kotlin   - - comp release
-slot 125 0           kotlin   - - comp makeup
+slot 113 150         reserved - - crossoverFreq (retired: the DTX480E does the band split)
+slot 114 2           reserved - - crossoverType (retired: the DTX480E does the band split)
+slot 115 0           reserved - - subsonicEnabled (retired: the DTX480E does the band split)
+slot 116 32          reserved - - subsonicFreq (retired: the DTX480E does the band split)
+slot 117 0           reserved - - muted (retired: the DTX480E does the band split)
+slot 118 0           reserved - - polarityInverted (retired: the DTX480E does the band split)
+slot 119 0           reserved - - comp enabled (retired: the DTX480E does the band split)
+slot 120 -10         reserved - - comp threshold (retired: the DTX480E does the band split)
+slot 121 1.5         reserved - - comp ratio (retired: the DTX480E does the band split)
+slot 122 6           reserved - - comp knee (retired: the DTX480E does the band split)
+slot 123 10          reserved - - comp attack (retired: the DTX480E does the band split)
+slot 124 180         reserved - - comp release (retired: the DTX480E does the band split)
+slot 125 0           reserved - - comp makeup (retired: the DTX480E does the band split)
 
 section Mid Right output
-slot 126 150         native   - - crossoverFreq
-slot 127 2           native   - - crossoverType
-slot 128 0           native   - - subsonicEnabled
-slot 129 32          native   - - subsonicFreq
-slot 130 0           native   - - muted
-slot 131 0           native   - - polarityInverted
-slot 132 0           kotlin   - - comp enabled
-slot 133 -10         kotlin   - - comp threshold
-slot 134 1.5         kotlin   - - comp ratio
-slot 135 6           kotlin   - - comp knee
-slot 136 10          kotlin   - - comp attack
-slot 137 180         kotlin   - - comp release
-slot 138 0           kotlin   - - comp makeup
+slot 126 150         reserved - - crossoverFreq (retired: the DTX480E does the band split)
+slot 127 2           reserved - - crossoverType (retired: the DTX480E does the band split)
+slot 128 0           reserved - - subsonicEnabled (retired: the DTX480E does the band split)
+slot 129 32          reserved - - subsonicFreq (retired: the DTX480E does the band split)
+slot 130 0           reserved - - muted (retired: the DTX480E does the band split)
+slot 131 0           reserved - - polarityInverted (retired: the DTX480E does the band split)
+slot 132 0           reserved - - comp enabled (retired: the DTX480E does the band split)
+slot 133 -10         reserved - - comp threshold (retired: the DTX480E does the band split)
+slot 134 1.5         reserved - - comp ratio (retired: the DTX480E does the band split)
+slot 135 6           reserved - - comp knee (retired: the DTX480E does the band split)
+slot 136 10          reserved - - comp attack (retired: the DTX480E does the band split)
+slot 137 180         reserved - - comp release (retired: the DTX480E does the band split)
+slot 138 0           reserved - - comp makeup (retired: the DTX480E does the band split)
 
 section Meas-mute stopband octaves; meas-mute migration marker (1 = seeded); 141/142 unused (was a Mid-band LPF, since removed)
-slot 139 1           native   INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES kMeasMuteStopbandOctaves measBusStopbandOctaves
-slot 140 2           kotlin   INDEX_MEAS_MUTE_STOPBAND_MIGRATED - 139..142 migration counter (Kotlin-only; 2 = fully migrated)
-slot 141 0           kotlin   INDEX_STAGE_DELAY_L kStageDelayLeftMs stageDelayL ms
-slot 142 0           kotlin   INDEX_STAGE_DELAY_R kStageDelayRightMs stageDelayR ms
+slot 139 1           reserved - - measBusStopbandOctaves (retired: the DTX480E does the band split)
+slot 140 2           reserved - - 139..142 migration counter (Kotlin-only; 2 = fully migrated) (retired: the DTX480E does the band split)
+slot 141 0           reserved - - stageDelayL ms (retired: the DTX480E does the band split)
+slot 142 0           reserved - - stageDelayR ms (retired: the DTX480E does the band split)
 
 section Link L/R delay toggle (UI-only, never read natively)
-slot 143 0           kotlin   INDEX_DELAY_LINKED - 
+slot 143 0           reserved - - INDEX_DELAY_LINKED (retired: the DTX480E does the band split)
 
 section Multiband compressor: enabled, mix %, crossover splits sub|warmth|body|air
 slot 144 0           native   INDEX_MBC_ENABLED kMbcEnabled mbcEnabled
@@ -242,15 +242,15 @@ section MBC/limiter migration marker (0 = seed the block on next load)
 slot 181 0           kotlin   INDEX_MBC_MIGRATED - 
 
 section Per-bus output limiter -- Low bus [enabled, threshold dBFS, release ms], then Mid bus
-slot 182 0           native   INDEX_BUS_LIMITER_LOW_ENABLED kBusLimLowEnabled busLimLow enabled
-slot 183 -3          native   INDEX_BUS_LIMITER_LOW_THRESHOLD kBusLimLowThreshold busLimLow threshold
-slot 184 120         native   INDEX_BUS_LIMITER_LOW_RELEASE kBusLimLowRelease busLimLow release
-slot 185 0           native   INDEX_BUS_LIMITER_MID_ENABLED kBusLimMidEnabled busLimMid enabled
-slot 186 -3          native   INDEX_BUS_LIMITER_MID_THRESHOLD kBusLimMidThreshold busLimMid threshold
-slot 187 120         native   INDEX_BUS_LIMITER_MID_RELEASE kBusLimMidRelease busLimMid release
+slot 182 0           reserved - - busLimLow enabled (retired: the DTX480E does the band split)
+slot 183 -3          reserved - - busLimLow threshold (retired: the DTX480E does the band split)
+slot 184 120         reserved - - busLimLow release (retired: the DTX480E does the band split)
+slot 185 0           reserved - - busLimMid enabled (retired: the DTX480E does the band split)
+slot 186 -3          reserved - - busLimMid threshold (retired: the DTX480E does the band split)
+slot 187 120         reserved - - busLimMid release (retired: the DTX480E does the band split)
 
 section Legacy per-output-compressor-disabled marker (0 = force off on next load)
-slot 188 0           kotlin   INDEX_LEGACY_COMP_DISABLED_MIGRATED - 
+slot 188 0           reserved - - INDEX_LEGACY_COMP_DISABLED_MIGRATED (retired: the DTX480E does the band split)
 
 section Master limiter enabled, threshold dBFS, migrated marker
 slot 189 1           native   INDEX_MASTER_LIMITER_ENABLED kMasterLimiterEnabled masterLimiterEnabled
@@ -275,18 +275,18 @@ slot 203 20          native   INDEX_MEAS_GEN_TIMING_REF_LOW_START_HZ kMeasGenTim
 slot 204 400         native   INDEX_MEAS_GEN_TIMING_REF_LOW_END_HZ kMeasGenTimingRefLowEndHz measGenTimingRefLowEndHz
 
 section Mid's optional upper (Mid/High) bandpass corner -- freq/enabled per side, ships disabled. Only Mid has this field; Low/High don't.
-slot 205 3000        native   INDEX_MID_UPPER_XO kMidUpperXo midUpperXoLeftFreq
-slot 206 0           native   - - midUpperXoLeftEnabled
-slot 207 3000        native   - - midUpperXoRightFreq
-slot 208 0           native   - - midUpperXoRightEnabled
-slot 209 0           kotlin   INDEX_MID_UPPER_XO_MIGRATED kMidUpperXoMigrated midUpperXoMigrated (0 = seed the block disabled on next load)
+slot 205 3000        reserved - - midUpperXoLeftFreq (retired: the DTX480E does the band split)
+slot 206 0           reserved - - midUpperXoLeftEnabled (retired: the DTX480E does the band split)
+slot 207 3000        reserved - - midUpperXoRightFreq (retired: the DTX480E does the band split)
+slot 208 0           reserved - - midUpperXoRightEnabled (retired: the DTX480E does the band split)
+slot 209 0           reserved - - midUpperXoMigrated (0 = seed the block disabled on next load) (retired: the DTX480E does the band split)
 
 section High band -- a genuinely new third output. Ships MUTED (both highXoPass and the per-output mute field below).
-slot 210 1           native   INDEX_HIGH_XO_PASS kHighXoPass highXoPass
-slot 211 0           native   INDEX_HIGH_GAIN_L kHighGainL highGainL
-slot 212 0           native   INDEX_HIGH_GAIN_R kHighGainR highGainR
-slot 213 0           native   INDEX_HIGH_DELAY_L kHighDelayL highDelayL
-slot 214 0           native   INDEX_HIGH_DELAY_R kHighDelayR highDelayR
+slot 210 1           reserved - - highXoPass (retired: the DTX480E does the band split)
+slot 211 0           reserved - - highGainL (retired: the DTX480E does the band split)
+slot 212 0           reserved - - highGainR (retired: the DTX480E does the band split)
+slot 213 0           reserved - - highDelayL (retired: the DTX480E does the band split)
+slot 214 0           reserved - - highDelayR (retired: the DTX480E does the band split)
 
 section Retired High routing ([High Left fromFrontL, fromFrontR], [High Right fromFrontL, fromFrontR]) -- removed with the Low/Mid matrix
 slot 215 1           reserved - - routeHighLeftFrontLeft (retired routing coefficient)
@@ -295,57 +295,57 @@ slot 217 0           reserved - - routeHighRightFrontLeft (retired routing coeff
 slot 218 1           reserved - - routeHighRightFrontRight (retired routing coefficient)
 
 section High all-pass: 2 outputs x 2 sections x [enabled, order, freq, q], both disabled.
-slot 219 0           native   INDEX_HIGH_ALL_PASS kHighAllPassBase highLeft section0 enabled
-slot 220 2           native   - - highLeft section0 order
-slot 221 150         native   - - highLeft section0 freq
-slot 222 0.70710677  native   - - highLeft section0 q
-slot 223 0           native   - - highLeft section1 enabled
-slot 224 2           native   - - highLeft section1 order
-slot 225 150         native   - - highLeft section1 freq
-slot 226 0.70710677  native   - - highLeft section1 q
-slot 227 0           native   - - highRight section0 enabled
-slot 228 2           native   - - highRight section0 order
-slot 229 150         native   - - highRight section0 freq
-slot 230 0.70710677  native   - - highRight section0 q
-slot 231 0           native   - - highRight section1 enabled
-slot 232 2           native   - - highRight section1 order
-slot 233 150         native   - - highRight section1 freq
-slot 234 0.70710677  native   - - highRight section1 q
+slot 219 0           reserved - - highLeft section0 enabled (retired: the DTX480E does the band split)
+slot 220 2           reserved - - highLeft section0 order (retired: the DTX480E does the band split)
+slot 221 150         reserved - - highLeft section0 freq (retired: the DTX480E does the band split)
+slot 222 0.70710677  reserved - - highLeft section0 q (retired: the DTX480E does the band split)
+slot 223 0           reserved - - highLeft section1 enabled (retired: the DTX480E does the band split)
+slot 224 2           reserved - - highLeft section1 order (retired: the DTX480E does the band split)
+slot 225 150         reserved - - highLeft section1 freq (retired: the DTX480E does the band split)
+slot 226 0.70710677  reserved - - highLeft section1 q (retired: the DTX480E does the band split)
+slot 227 0           reserved - - highRight section0 enabled (retired: the DTX480E does the band split)
+slot 228 2           reserved - - highRight section0 order (retired: the DTX480E does the band split)
+slot 229 150         reserved - - highRight section0 freq (retired: the DTX480E does the band split)
+slot 230 0.70710677  reserved - - highRight section0 q (retired: the DTX480E does the band split)
+slot 231 0           reserved - - highRight section1 enabled (retired: the DTX480E does the band split)
+slot 232 2           reserved - - highRight section1 order (retired: the DTX480E does the band split)
+slot 233 150         reserved - - highRight section1 freq (retired: the DTX480E does the band split)
+slot 234 0.70710677  reserved - - highRight section1 q (retired: the DTX480E does the band split)
 
 section High output-config: 2 outputs x 13-wide, same layout as the Low/Mid block. XO Hz matches Mid's upper-corner default; sub fields retained for a uniform block but ignored by native (same as Mid); muted (1 = ships muted).
-slot 235 3000        native   INDEX_HIGH_OUTPUT_CONFIG kHighOutputConfigBase highLeft crossoverFreq
-slot 236 2           native   - - highLeft crossoverType (LR4)
-slot 237 0           native   - - highLeft subsonicEnabled
-slot 238 32          native   - - highLeft subsonicFreq
-slot 239 1           native   - - highLeft muted
-slot 240 0           native   - - highLeft invert
-slot 241 0           kotlin   - - highLeft compressorEnabled
-slot 242 -10         kotlin   - - highLeft compressorThreshold
-slot 243 1.5         kotlin   - - highLeft compressorRatio
-slot 244 6           kotlin   - - highLeft compressorKnee
-slot 245 10          kotlin   - - highLeft compressorAttack
-slot 246 180         kotlin   - - highLeft compressorRelease
-slot 247 0           kotlin   - - highLeft compressorMakeup
-slot 248 3000        native   - - highRight crossoverFreq
-slot 249 2           native   - - highRight crossoverType (LR4)
-slot 250 0           native   - - highRight subsonicEnabled
-slot 251 32          native   - - highRight subsonicFreq
-slot 252 1           native   - - highRight muted
-slot 253 0           native   - - highRight invert
-slot 254 0           kotlin   - - highRight compressorEnabled
-slot 255 -10         kotlin   - - highRight compressorThreshold
-slot 256 1.5         kotlin   - - highRight compressorRatio
-slot 257 6           kotlin   - - highRight compressorKnee
-slot 258 10          kotlin   - - highRight compressorAttack
-slot 259 180         kotlin   - - highRight compressorRelease
-slot 260 0           kotlin   - - highRight compressorMakeup
-slot 261 0           kotlin   INDEX_HIGH_BAND_MIGRATED kHighBandMigrated highBandMigrated (0 = seed the block muted on next load)
+slot 235 3000        reserved - - highLeft crossoverFreq (retired: the DTX480E does the band split)
+slot 236 2           reserved - - highLeft crossoverType (LR4) (retired: the DTX480E does the band split)
+slot 237 0           reserved - - highLeft subsonicEnabled (retired: the DTX480E does the band split)
+slot 238 32          reserved - - highLeft subsonicFreq (retired: the DTX480E does the band split)
+slot 239 1           reserved - - highLeft muted (retired: the DTX480E does the band split)
+slot 240 0           reserved - - highLeft invert (retired: the DTX480E does the band split)
+slot 241 0           reserved - - highLeft compressorEnabled (retired: the DTX480E does the band split)
+slot 242 -10         reserved - - highLeft compressorThreshold (retired: the DTX480E does the band split)
+slot 243 1.5         reserved - - highLeft compressorRatio (retired: the DTX480E does the band split)
+slot 244 6           reserved - - highLeft compressorKnee (retired: the DTX480E does the band split)
+slot 245 10          reserved - - highLeft compressorAttack (retired: the DTX480E does the band split)
+slot 246 180         reserved - - highLeft compressorRelease (retired: the DTX480E does the band split)
+slot 247 0           reserved - - highLeft compressorMakeup (retired: the DTX480E does the band split)
+slot 248 3000        reserved - - highRight crossoverFreq (retired: the DTX480E does the band split)
+slot 249 2           reserved - - highRight crossoverType (LR4) (retired: the DTX480E does the band split)
+slot 250 0           reserved - - highRight subsonicEnabled (retired: the DTX480E does the band split)
+slot 251 32          reserved - - highRight subsonicFreq (retired: the DTX480E does the band split)
+slot 252 1           reserved - - highRight muted (retired: the DTX480E does the band split)
+slot 253 0           reserved - - highRight invert (retired: the DTX480E does the band split)
+slot 254 0           reserved - - highRight compressorEnabled (retired: the DTX480E does the band split)
+slot 255 -10         reserved - - highRight compressorThreshold (retired: the DTX480E does the band split)
+slot 256 1.5         reserved - - highRight compressorRatio (retired: the DTX480E does the band split)
+slot 257 6           reserved - - highRight compressorKnee (retired: the DTX480E does the band split)
+slot 258 10          reserved - - highRight compressorAttack (retired: the DTX480E does the band split)
+slot 259 180         reserved - - highRight compressorRelease (retired: the DTX480E does the band split)
+slot 260 0           reserved - - highRight compressorMakeup (retired: the DTX480E does the band split)
+slot 261 0           reserved - - highBandMigrated (0 = seed the block muted on next load) (retired: the DTX480E does the band split)
 
 section High-bus limiter [enabled, threshold dBFS, release ms], migration marker
-slot 262 0           native   INDEX_BUS_LIMITER_HIGH_ENABLED kBusLimHighEnabled busLimHigh enabled
-slot 263 -3          native   INDEX_BUS_LIMITER_HIGH_THRESHOLD kBusLimHighThreshold busLimHigh threshold
-slot 264 120         native   INDEX_BUS_LIMITER_HIGH_RELEASE kBusLimHighRelease busLimHigh release
-slot 265 0           kotlin   INDEX_BUS_LIMITER_HIGH_MIGRATED kBusLimHighMigrated busLimHighMigrated (0 = seed the limiter disabled on next load)
+slot 262 0           reserved - - busLimHigh enabled (retired: the DTX480E does the band split)
+slot 263 -3          reserved - - busLimHigh threshold (retired: the DTX480E does the band split)
+slot 264 120         reserved - - busLimHigh release (retired: the DTX480E does the band split)
+slot 265 0           reserved - - busLimHighMigrated (0 = seed the limiter disabled on next load) (retired: the DTX480E does the band split)
 
 section Virtual-source stage: the virtual centre and its per-side feeds (docs/NATIVE_BMW_VIRTUAL_CHANNELS.md)
 slot 266 0           native   INDEX_VIRTUAL_ENABLED kVirtualEnabled virtual stage enabled (ships off)
@@ -372,9 +372,9 @@ slot 286 2           native   - - centre feed Right all-pass order (2 = 2nd)
 slot 287 0           kotlin   INDEX_VIRTUAL_MIGRATED kVirtualMigrated virtualMigrated (0 = seed the stage off on next load)
 
 section Mid's upper (Mid/High) lowpass slope, Left/Right, migration marker
-slot 288 2           native   INDEX_MID_UPPER_XO_TYPE kMidUpperXoTypeLeft Mid Left upper (lowpass) slope (2 = LR4)
-slot 289 2           native   - kMidUpperXoTypeRight Mid Right upper (lowpass) slope (2 = LR4)
-slot 290 0           kotlin   INDEX_MID_UPPER_XO_TYPE_MIGRATED kMidUpperXoTypeMigrated midUpperXoTypeMigrated (0 = seed from Mid's own type on next load)
+slot 288 2           reserved - - Mid Left upper (lowpass) slope (2 = LR4) (retired: the DTX480E does the band split)
+slot 289 2           reserved - - Mid Right upper (lowpass) slope (2 = LR4) (retired: the DTX480E does the band split)
+slot 290 0           reserved - - midUpperXoTypeMigrated (0 = seed from Mid's own type on next load) (retired: the DTX480E does the band split)
 
 section Retired High crossover passthrough
 slot 291 0           reserved - - highPass (retired: replaced by the crossover bypass, slot 309)
@@ -391,8 +391,8 @@ section Automatic headroom (Kotlin computes the headroom and sends it in slot 5)
 slot 296 0           kotlin   INDEX_HEADROOM_AUTO kHeadroomAuto headroomAuto (0 = manual; Kotlin-only)
 
 section Mono Bass (added in the 297 -> 299 growth)
-slot 297 0           native   INDEX_MONO_BASS_ENABLED kMonoBassEnabled monoBassEnabled (off)
-slot 298 90          native   INDEX_MONO_BASS_FREQ kMonoBassFreq monoBassFreq (Hz, 60..120)
+slot 297 0           reserved - - monoBassEnabled (off) (retired: the DTX480E does the band split)
+slot 298 90          reserved - - monoBassFreq (Hz, 60..120) (retired: the DTX480E does the band split)
 
 section Retired: Virtual Bass (added in the 299 -> 303 growth; the feature was removed, read by nothing)
 slot 299 0           reserved - - virtualBassEnabled (off) (retired: Virtual Bass removed)
@@ -404,7 +404,7 @@ section Retired: Virtual Bass character (added in the 303 -> 304 growth)
 slot 303 50          reserved - - virtualBassCharacter (Warm 0 .. Punchy 100 %) (retired: Virtual Bass removed)
 
 section Subsonic slope (added in the 304 -> 305 growth)
-slot 304 0           native   INDEX_SUBSONIC_SLOPE kSubsonicSlope subsonicSlope (0 = LR4, 1 = BW2)
+slot 304 0           reserved - - subsonicSlope (0 = LR4, 1 = BW2) (retired: the DTX480E does the band split)
 
 section Retired: Virtual Bass range and response (added in the 305 -> 307 growth)
 slot 305 5           reserved - - virtualBassRange (harmonics kept up to x the reach, 3..8) (retired: Virtual Bass removed)
@@ -415,7 +415,7 @@ slot 307 0           native   INDEX_CONVOLVER_ENABLED kConvolverEnabled convolve
 slot 308 0           native   INDEX_CONVOLVER_GAIN kConvolverGain convolverGain (IR gain / headroom trim, dB, -30..+12)
 
 section Crossover bypass and measurement neutral (added in the 309 -> 312 growth)
-slot 309 0           native   INDEX_CROSSOVER_BYPASS kCrossoverBypass crossoverBypass (1 = band split removed: one full-range path, zero added latency)
+slot 309 0           reserved - - crossoverBypass (1 = band split removed: one full-range path, zero added latency) (retired: the DTX480E does the band split)
 slot 310 0           native   INDEX_MEASUREMENT_NEUTRAL kMeasurementNeutral measurementNeutral (1 = every stage in the neutral set bypassed by native; saved settings untouched)
 slot 311 0           native   INDEX_NEUTRAL_ALLOW kNeutralAllow neutralAllow (bitmask of kStage* bits kept running while measurementNeutral is on)
 
@@ -426,18 +426,13 @@ section Retired crossover auto-pair (313..314) -- removed: crossovers always run
 slot 313 0           reserved - - lowMidAutoPair (retired: BW2/BW4 Low/Mid crossover auto-pair, removed)
 slot 314 0           reserved - - midHighAutoPair (retired: BW2/BW4 Mid/High crossover auto-pair, removed)
 
+section Final output L/R swap (added in the 315 -> 316 growth)
+slot 315 1           native   INDEX_OUTPUT_SWAP kOutputSwap outputSwap (1 = L/R swapped at the output, for the car's reversed aux harness; 0 = straight, e.g. USB into the DTX480E)
+
 section Structure
 const kStagePreEq 0 stage bit: the full-range (Pre) PEQ bank and its preamp
-const kStageCrossover 1 stage bit: the band split (crossovers, band chains, band sum)
-const kStageBandEq 2 stage bit: the Low/Mid/High PEQ banks
-const kStageBandGain 3 stage bit: per-band driver gains
-const kStageBandDelay 4 stage bit: per-band alignment delays
-const kStagePolarity 5 stage bit: per-output polarity inversion
-const kStageAllPass 6 stage bit: per-output all-pass sections
-const kStageSubsonic 7 stage bit: Low's subsonic high-pass
+# bits 1..7, 9, 10 and 21 are retired (the band split, moved to the DTX480E); never reported, never reused
 # bit 8 is retired (it was the routing matrix); never reported, never reused
-const kStageBusLimiter 9 stage bit: the per-band bus limiters
-const kStageMonoBass 10 stage bit: Mono Bass
 const kStageVirtualCentre 11 stage bit: the virtual-centre stage
 # bit 12 is retired (it was Virtual Bass, removed); never reported, never reused
 const kStageMbc 13 stage bit: the multiband compressor
@@ -448,20 +443,9 @@ const kStageDeepBass 17 stage bit: Deep bass
 const kStageHeadroom 18 stage bit: headroom (manual or automatic)
 const kStagePostGain 19 stage bit: post gain L/R
 const kStageDcBlocker 20 stage bit: the 3 Hz input DC blocker
-const kStageMeasurementMute 21 stage bit: measurement mute (band isolation)
 const kStageNeutralCount 22 bits 0..21 are the stages measurement neutral bypasses
 const kStageChannelMute 22 stage bit (report only): channel mute
 const kStageSignalGenerator 23 stage bit (report only): the built-in signal generator
-const kAllPassSectionWidth 4
-const kAllPassSectionsPerOutput 2
-const kOutputConfigWidth 13
-const kOutCrossoverFreq 0
-const kOutCrossoverType 1
-const kOutSubsonicEnabled 2
-const kOutSubsonicFreq 3
-const kOutMuted 4
-const kOutPolarityInverted 5
-const kOutCompressor 6 start of the 7-value compressor tuple
 const kMbcBandWidth 8
 const kMbcBandCount 4
 const kMbcBandEnabled 0
@@ -472,9 +456,6 @@ const kMbcBandAttack 4
 const kMbcBandRelease 5
 const kMbcBandMakeup 6
 const kMbcBandStereoLink 7
-const kMidUpperXoWidth 2
-const kMidUpperXoFreq 0
-const kMidUpperXoEnabled 1
 const kVirtualFeedBase 273
 const kVirtualFeedWidth 7
 const kVirtualFeedGain 0

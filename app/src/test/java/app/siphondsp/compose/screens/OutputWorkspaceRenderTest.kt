@@ -67,7 +67,7 @@ class OutputWorkspaceRenderTest {
         compose.onAllNodesWithText("Post gain R")[0].assertExists()
         saveRender("$prefix-output")
         next("CONVOLVER", headUnit)
-        compose.onAllNodesWithText("STEREO")[0].assertExists()
+        compose.onAllNodesWithText("IMPULSE RESPONSE")[0].assertExists()
         saveRender("$prefix-convolver")
         next("DEEP BASS", headUnit)
         compose.onAllNodesWithText("Strength")[0].assertExists()

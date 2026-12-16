@@ -59,8 +59,7 @@ import kotlin.math.pow
  * The convolver on your car, as group delay: the car baseline's (from the measurement's phase,
  * dashed grey), the running IR's own (cyan; its bulk latency is already taken out by the engine)
  * and the two together (white). Each is smoothed to 1/6 octave and moved so its 1–5 kHz median
- * sits at 0 ms, so a constant delay doesn't hide the shape. Per-band mode draws the three band
- * FIRs in their band colours. Magnitude lives on the PEQ graph. With the convolver off the engine
+ * sits at 0 ms, so a constant delay doesn't hide the shape. Magnitude lives on the PEQ graph. With the convolver off the engine
  * bypasses it (the IR stays loaded), so the IR is drawn faded and dashed as "not applied" and the
  * result is the car as it is.
  */
@@ -106,17 +105,10 @@ internal fun ConvolverOnCarGraph(enabled: Boolean, modifier: Modifier = Modifier
         val shown = curves
         if (shown != null) GroupDelayPlot(shown, enabled, Modifier.fillMaxWidth().weight(1f)) else Box(Modifier.fillMaxWidth().weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (response.bands != null) {
-                Text("— Low", color = LowColor, fontSize = 10.sp)
-                Text("— Mid", color = MidColor, fontSize = 10.sp)
-                if (response.bands.size > 2) Text("— High", color = HighColor, fontSize = 10.sp)
-                if (shown?.car != null) Text("- - car baseline", color = Muted, fontSize = 10.sp)
-            } else {
-                Text(if (enabled) "— IR" else "- - IR (off)", color = DspColors.Output, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                if (shown?.car != null) {
-                    Text("- - car baseline", color = Muted, fontSize = 10.sp)
-                    Text("— result", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
+            Text(if (enabled) "— IR" else "- - IR (off)", color = DspColors.Output, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            if (shown?.car != null) {
+                Text("- - car baseline", color = Muted, fontSize = 10.sp)
+                Text("— result", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
             Box(Modifier.weight(1f))
             Text(
@@ -135,7 +127,7 @@ internal fun ConvolverOnCarGraph(enabled: Boolean, modifier: Modifier = Modifier
 }
 
 /** Smoothed group delay in ms on [DelayGrid], each normalised to 0 ms over 1–5 kHz; NaN where there's nothing to show. */
-internal class DelayCurves(val ir: DoubleArray?, val bands: List<DoubleArray>?, val car: DoubleArray?, val result: DoubleArray?)
+internal class DelayCurves(val ir: DoubleArray?, val car: DoubleArray?, val result: DoubleArray?)
 
 /** [response]'s and [baseline]'s group delay for [side], and their sum. Off the main thread: the baseline can be 30k points. */
 internal fun delayCurves(response: ConvolverResponse, baseline: CarBaseline?, side: Int): DelayCurves {
@@ -150,13 +142,9 @@ internal fun delayCurves(response: ConvolverResponse, baseline: CarBaseline?, si
         val phase = m.phaseDeg ?: return@let null
         GroupDelay.smooth(GroupDelay.fromPhase(m.frequencies, DoubleArray(phase.size) { Math.toRadians(phase[it]) }, m.db), DelayGrid)
     }
-    val bands = response.bands
-    if (bands != null) {
-        return DelayCurves(null, bands.map { GroupDelay.normalise(DelayGrid, irDelay(it)) }, car?.let { GroupDelay.normalise(DelayGrid, it) }, null)
-    }
     val ir = irDelay(response)
     val result = car?.let { c -> GroupDelay.normalise(DelayGrid, DoubleArray(DelayGrid.size) { ir[it] + c[it] }) }
-    return DelayCurves(GroupDelay.normalise(DelayGrid, ir), null, car?.let { GroupDelay.normalise(DelayGrid, it) }, result)
+    return DelayCurves(GroupDelay.normalise(DelayGrid, ir), car?.let { GroupDelay.normalise(DelayGrid, it) }, result)
 }
 
 /** The group delay axes and [curves]. */
@@ -200,7 +188,7 @@ private fun DrawScope.drawGroupDelay(curves: DelayCurves, enabled: Boolean, meas
     val bottom = size.height - 16.dp.toPx()
     // Off, the engine bypasses the IR: what you hear is the car as it is.
     val result = if (enabled) curves.result else curves.car
-    val plotted = listOfNotNull(curves.ir, curves.car, result) + curves.bands.orEmpty()
+    val plotted = listOfNotNull(curves.ir, curves.car, result)
     val (lo, hi) = delayRange(plotted)
     fun x(f: Double) = left + (log10(f / DelayGrid.first()) / log10(DelayGrid.last() / DelayGrid.first())).toFloat() * (size.width - left)
     fun y(ms: Double) = ((hi - ms.coerceIn(lo, hi)) / (hi - lo)).toFloat() * bottom
@@ -238,13 +226,6 @@ private fun DrawScope.drawGroupDelay(curves: DelayCurves, enabled: Boolean, meas
         drawPath(path, color, style = Stroke(width, pathEffect = if (dash) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())) else null))
     }
     curves.car?.let { curve(it, Muted, 1.5.dp.toPx(), dash = true) }
-    val bands = curves.bands
-    if (bands != null) {
-        listOf(LowColor, MidColor, HighColor).forEachIndexed { i, c ->
-            bands.getOrNull(i)?.let { curve(it, if (enabled) c else c.copy(alpha = .35f), 2.dp.toPx(), dash = !enabled) }
-        }
-        return
-    }
     curves.ir?.let { curve(it, if (enabled) DspColors.Output else DspColors.Output.copy(alpha = .35f), 2.dp.toPx(), dash = !enabled) }
     result?.let { curve(it, Color.White, 2.5.dp.toPx()) }
 }
@@ -259,6 +240,3 @@ private const val DelayTrim = 0.03
 private const val DelayPadMs = 1.0
 private const val MinSpanMs = 4.0
 private val Muted = Color(0xFF9AA1AB)
-private val LowColor = Color(BmwDashboardSkin.LIGHT_BLUE)
-private val MidColor = Color(BmwDashboardSkin.MID_BAND_YELLOW)
-private val HighColor = Color(BmwDashboardSkin.HIGH_BAND_PINK)

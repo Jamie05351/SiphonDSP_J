@@ -4,20 +4,14 @@ import app.siphondsp.model.NativeBmwDspValues
 import app.siphondsp.model.ParametricEqBand
 import app.siphondsp.model.ParametricEqChannel
 
-/** Which of the four independently-editable PEQ banks a band or graph node belongs to. */
-enum class BmwPeqBank { FULL, LOW, MID, HIGH }
-
 /**
  * The physically-perceived output channel, as heard through the car's speakers.
  *
- * **Two swaps, not one:** native's `processFrame` ends with `l = oR; r = oL;` -- a
- * deliberate, required correction for this vehicle's factory-reversed speaker wiring
- * harness (see the comment on that line in `NativeBmwDspProcessor.cpp`). Because the
- * code-level swap and the physical wiring fault cancel each other out, the internal
- * "left"/"right" processing chain (`LowLeft`/`MidLeft` vs `LowRight`/`MidRight`,
- * addressed via [NativeBmwDspValues.outputIndex]) already corresponds directly to what
- * the user hears on that same physical side -- no additional swap is needed anywhere
- * downstream, including here.
+ * The engine's output swap ([NativeBmwDspValues.INDEX_OUTPUT_SWAP]) matches the wiring: on
+ * for the car's reversed aux harness (the swap and the harness cancel out), off for USB into
+ * the DTX480E (no harness, nothing to undo). Set to match, the internal "left"/"right"
+ * processing chain is what the user hears on that same physical side -- no additional swap is
+ * needed anywhere downstream, including here.
  *
  * Every consumer of this package speaks in [BmwOutputChannel] terms so "Left" always
  * means what the user hears on the left, which is also the internal "left" chain.
@@ -28,7 +22,7 @@ enum class BmwPeqBank { FULL, LOW, MID, HIGH }
 enum class BmwOutputChannel { LEFT, RIGHT }
 
 /**
- * BMW multi-band DSP signal chain abstraction and helpers.
+ * Signal chain helpers.
  *
  * This singleton provides:
  * - Configuration contract size verification ([VALUE_COUNT])
@@ -53,25 +47,6 @@ object BmwSignalChain {
      * Must stay in sync with native NativeBmwDspProcessor::kConfigSize.
      * Keep every graph and response-model entry point on the same canonical
      * configuration contract as the engine and UI.
-     *
-     * History:
-     * - Original: 35 values (pre-dual-band compressor)
-     * - Extended: 46 values (added routing matrix)
-     * - Extended: 139 values (extended routing, all-pass, compressor per output)
-     * - Extended: 143 values (added the Pultec-style bass boost/cut stage)
-     * - Extended: 144 values (added the UI-only Link L/R Delay toggle)
-     * - Current: 192 values (added the pre-crossover multiband compressor + per-bus output
-     *   limiter block at 144..187; 188 legacy-compressor-disabled marker; 189..191 master limiter
-     *   enable/threshold/marker)
-     * - The Pultec stage was removed as unused; the count did not shrink back down. All 4 of its
-     *   slots were since reclaimed in place: 139 = meas-mute stopband octaves, 140 = its migration
-     *   marker, 141 = Mid-band independent LPF enable, 142 = Mid-band independent LPF corner Hz.
-     *
-     * The dual-band compressor extension grew this array from 35 to 42+ values.
-     * Leaving the response model at 35 caused setSystemState() and BMW update
-     * broadcasts to reject otherwise valid configurations, leaving the PEQ graph
-     * on its empty, flat 0 dB state. Always verify this is updated when native
-     * config changes.
      *
      * @see NativeBmwDspValues.SIZE
      */

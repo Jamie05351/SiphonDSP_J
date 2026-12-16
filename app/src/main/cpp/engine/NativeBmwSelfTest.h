@@ -14,8 +14,8 @@
 // is measured at the volume it really runs at).
 //
 // An impulse goes into Left, then (after a stream start) into Right, each through kSelfTestSeconds
-// of the chain. Left in is compared with the car's Left speaker, which is the hardware output's
-// right channel (see the deliberate swap in processFrameBack()). Over 20 Hz .. 20 kHz (or 0.45 x
+// of the chain. Left in is compared with the car's Left speaker: the hardware output's right
+// channel while the output swap is on (see processBackStages()), its left channel while it is off. Over 20 Hz .. 20 kHz (or 0.45 x
 // the rate, if lower) the test reports the worst magnitude deviation in dB, the worst phase
 // deviation in degrees (bulk latency taken out first, and reported on its own), and the worst
 // crosstalk. It passes ("verified") when the magnitude is within kSelfTestMagnitudeTolDb, the
@@ -23,8 +23,7 @@
 // kSelfTestCrosstalkDb.
 //
 // When it doesn't pass, every active stage is tried alone: the config with measurement neutral on
-// and only that stage allowed (a band's own stages together with the crossover, and compared with
-// the crossover alone). A stage that then alters the signal by more than the tolerances is listed
+// and only that stage allowed. A stage that then alters the signal by more than the tolerances is listed
 // in alteringStages. An impulse is a linear, low-level probe: the compressors, limiters and the
 // virtual stages may be running without touching it, so they are listed in levelDependentStages
 // whenever active. Allocates; never call it on the audio thread.

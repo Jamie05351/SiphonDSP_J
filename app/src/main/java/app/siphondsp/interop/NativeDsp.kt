@@ -33,10 +33,7 @@ object NativeDsp {
         self: NativeDspHandle,
         enabled: Boolean,
         preampDb: Float,
-        fullRangeBands: DoubleArray,
-        lowBandBands: DoubleArray,
-        midBandBands: DoubleArray,
-        highBandBands: DoubleArray,
+        bands: DoubleArray,
         revision: Long,
     ): Long
     // Same contract as getNativeBmwDspActiveRevision.
@@ -46,11 +43,9 @@ object NativeDsp {
     // untouched when the handle is gone or [out] is too short. [kind]:
     //   METER_MBC          12 floats: 4 MBC bands x [inputDb, outputDb, gainReductionDb];
     //                      all-idle (-60/-60/0) while the multiband compressor is disabled.
-    //   METER_BUS_LIMITER  3 floats: [lowGrDb, midGrDb, highGrDb]; 0 for a disabled bus.
     //   METER_COMPARE      COMPARE_METER_SIZE floats, indexed by COMPARE_*: the A/B bypass.
     external fun readNativeBmwMeter(self: NativeDspHandle, kind: Int, out: FloatArray): Boolean
     const val METER_MBC = 1
-    const val METER_BUS_LIMITER = 2
     const val METER_COMPARE = 3
 
     // The level-matched A/B bypass (NativeBmwCompare.h): on plays the untuned input at the tuned
@@ -102,8 +97,7 @@ object NativeDsp {
     external fun getNativeBmwVirtualMeter(self: NativeDspHandle): FloatArray?
     // Whole-state read-only snapshot for the native-truth debug screen. Null when the native
     // handle is gone. See NativeBmwDspProcessor::captureTruthSnapshot()'s comment for the exact
-    // array layout (sample rate + PEQ enable/preamp, the per-output crossover blocks, then the
-    // variable-length PEQ bank blocks).
+    // array layout (sample rate + PEQ enable/preamp, the Pre EQ bank, then the engine status).
     external fun getNativeTruthSnapshot(self: NativeDspHandle): DoubleArray?
     // What the engine is actually running, from its installed state: EngineStatus.SIZE floats
     // (see NativeBmwDspProcessor::readEngineStatus() and EngineStatus.parse()). Lock-free; null for
@@ -138,15 +132,6 @@ object NativeDsp {
     // crossfades to it. Null on success, else why it was rejected (the previous IR keeps running).
     external fun loadConvolverIr(self: NativeDspHandle, path: String): String?
     external fun clearConvolverIr(self: NativeDspHandle)
-    // band: 0 Low, 1 Mid, 2 High. Existing crossover filters remain in place.
-    external fun loadBandConvolverIr(self: NativeDspHandle, band: Int, path: String): String?
-    external fun clearBandConvolverIr(self: NativeDspHandle, band: Int)
-    external fun getBandConvolverInfo(self: NativeDspHandle, band: Int): DoubleArray?
-    external fun getBandConvolverError(self: NativeDspHandle, band: Int): String?
-    external fun setConvolverMode(self: NativeDspHandle, mode: Int): String?
-    external fun getConvolverMode(self: NativeDspHandle): Int
-    /** The mode the audio runs: stereo while per-band is selected but the crossovers are bypassed. */
-    external fun getActiveConvolverMode(self: NativeDspHandle): Int
 
     // CONVOLVER_COUNT doubles indexed by CONVOLVER_*; null for a gone handle.
     external fun getConvolverInfo(self: NativeDspHandle): DoubleArray?
@@ -159,7 +144,6 @@ object NativeDsp {
     // An O(1) snapshot of the running IR (0 with none): take it under the handle lock, evaluate it
     // with getConvolverSnapshotResponse() after releasing the lock, then freeConvolverSnapshot().
     external fun takeConvolverSnapshot(self: NativeDspHandle): Long
-    external fun takeBandConvolverSnapshot(self: NativeDspHandle, band: Int): Long
     external fun freeConvolverSnapshot(snapshot: Long)
     // The snapshot IR's complex response at [frequencies] (Hz), bulk latency taken out:
     // CONVOLVER_RESPONSE_HEADER doubles, then left re/im per frequency, then right re/im. Needs no

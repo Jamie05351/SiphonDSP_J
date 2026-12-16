@@ -34,128 +34,16 @@ class NativeBmwDspValuesTest {
         }
     }
 
+    /** DEFAULTS after load()'s three marker-gated migrations, in load()'s order. */
     private fun migratedDefaults() = NativeBmwDspValues.DEFAULTS.copyOf().also { values ->
-        seedIndependentOutputs(values)
-        seedMbc(values)
-        seedLegacyCompDisabled(values)
-        seedCrossoverTypeMigrated(values)
-        seedMidUpperCrossoverMigrated(values)
-        seedHighBandMigrated(values)
-        seedHighBusLimiterMigrated(values)
-        seedVirtualMigrated(values)
-        seedMidUpperXoTypeMigrated(values)
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateMidUpperXoTypeIfNeeded]: each Mid upper slope copied
-     *  from that output's own type, marker claimed. Runs last, matching load()'s real call order. */
-    private fun seedMidUpperXoTypeMigrated(values: FloatArray) {
-        for (output in intArrayOf(NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.OUTPUT_MID_RIGHT)) {
-            values[NativeBmwDspValues.midUpperXoTypeIndex(output)] =
-                values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)]
-        }
-        values[NativeBmwDspValues.INDEX_MID_UPPER_XO_TYPE_MIGRATED] = 1f
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateVirtualIfNeeded]: marker claimed. DEFAULTS already
-     *  ships the virtual stage disabled, so this only flips the marker. Runs last, matching
-     *  load()'s real call order. */
-    private fun seedVirtualMigrated(values: FloatArray) {
-        values[NativeBmwDspValues.INDEX_VIRTUAL_MIGRATED] = 1f
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateHighBusLimiterIfNeeded]: marker claimed. DEFAULTS
-     *  already ships the limiter disabled, so this only flips the marker. Must run last, matching
-     *  load()'s real call order. */
-    private fun seedHighBusLimiterMigrated(values: FloatArray) {
-        values[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_MIGRATED] = 1f
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateMidUpperCrossoverIfNeeded]: marker claimed. DEFAULTS
-     *  already ships the block disabled, so this only flips the marker. Must run last, matching
-     *  load()'s real call order. */
-    private fun seedMidUpperCrossoverMigrated(values: FloatArray) {
-        values[NativeBmwDspValues.INDEX_MID_UPPER_XO_MIGRATED] = 1f
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateHighBandIfNeeded]: marker claimed. DEFAULTS already
-     *  ships the block muted, so this only flips the marker. Must run last, matching load()'s
-     *  real call order. */
-    private fun seedHighBandMigrated(values: FloatArray) {
-        values[NativeBmwDspValues.INDEX_HIGH_BAND_MIGRATED] = 1f
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateCrossoverTypeIfNeeded]: all 4 outputs forced to LR4,
-     *  marker claimed. Must run after [seedIndependentOutputs] in [migratedDefaults], matching
-     *  load()'s real call order (it overwrites whatever that legacy-copy step wrote). */
-    private fun seedCrossoverTypeMigrated(values: FloatArray) {
-        for (output in 0 until NativeBmwDspValues.OUTPUT_COUNT) {
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] =
-                NativeBmwDspValues.CROSSOVER_TYPE_LR4
-        }
-        values[NativeBmwDspValues.INDEX_CROSSOVER_TYPE_MIGRATED] = NativeBmwDspValues.CROSSOVER_TYPE_MIGRATED_MARKER
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateDisableLegacyCompressorIfNeeded]. */
-    private fun seedLegacyCompDisabled(values: FloatArray) {
-        values[NativeBmwDspValues.INDEX_LOW_COMPRESSOR_ENABLED] = 0f
-        values[NativeBmwDspValues.INDEX_MID_COMPRESSOR_ENABLED] = 0f
-        for (output in 0 until NativeBmwDspValues.OUTPUT_COUNT) {
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_ENABLED)] = 0f
-        }
-        values[NativeBmwDspValues.INDEX_LEGACY_COMP_DISABLED_MIGRATED] = 1f
-    }
-
-    /** Mirrors [NativeBmwDspValues.migrateMbcIfNeeded]: block reseeded from DEFAULTS, enables
-     *  forced off, marker claimed. DEFAULTS already ships the block disabled, so on a fresh
-     *  config this only flips the marker. */
-    private fun seedMbc(values: FloatArray) {
-        NativeBmwDspValues.DEFAULTS.copyInto(
-            values, NativeBmwDspValues.INDEX_MBC_ENABLED,
-            NativeBmwDspValues.INDEX_MBC_ENABLED, NativeBmwDspValues.SIZE,
-        )
-        values[NativeBmwDspValues.INDEX_MBC_ENABLED] = 0f
-        values[NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_ENABLED] = 0f
-        values[NativeBmwDspValues.INDEX_BUS_LIMITER_MID_ENABLED] = 0f
-        values[NativeBmwDspValues.INDEX_MBC_MIGRATED] = 1f
-    }
-
-    private fun seedIndependentOutputs(values: FloatArray) {
-        fun copyCompressor(output: Int, legacyBase: Int) {
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_ENABLED)] = values[legacyBase]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_THRESHOLD)] = values[legacyBase + 1]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_RATIO)] = values[legacyBase + 2]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_KNEE)] = values[legacyBase + 3]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_ATTACK)] = values[legacyBase + 4]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_RELEASE)] = values[legacyBase + 5]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_MAKEUP)] = values[legacyBase + 6]
-        }
-
-        listOf(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.OUTPUT_LOW_RIGHT).forEach { output ->
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = values[NativeBmwDspValues.INDEX_LOW_CROSSOVER_FREQ]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] = values[NativeBmwDspValues.INDEX_LOW_LR4]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_SUBSONIC_ENABLED)] = values[NativeBmwDspValues.INDEX_SUBSONIC_ENABLED]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_SUBSONIC_FREQ)] = values[NativeBmwDspValues.INDEX_SUBSONIC_FREQ]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_MUTE)] = values[NativeBmwDspValues.INDEX_LOW_MUTE]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_INVERT)] = values[NativeBmwDspValues.INDEX_LOW_INVERT]
-            copyCompressor(output, NativeBmwDspValues.INDEX_LOW_COMPRESSOR_ENABLED)
-        }
-        listOf(NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.OUTPUT_MID_RIGHT).forEach { output ->
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = values[NativeBmwDspValues.INDEX_MID_CROSSOVER_FREQ]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] = 1f
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_SUBSONIC_ENABLED)] = 0f
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_SUBSONIC_FREQ)] = values[NativeBmwDspValues.INDEX_SUBSONIC_FREQ]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_MUTE)] = values[NativeBmwDspValues.INDEX_MID_MUTE]
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_INVERT)] = values[NativeBmwDspValues.INDEX_MID_INVERT]
-            copyCompressor(output, NativeBmwDspValues.INDEX_MID_COMPRESSOR_ENABLED)
-        }
-        values[NativeBmwDspValues.INDEX_OUTPUT_SCHEMA_VERSION] = NativeBmwDspValues.OUTPUT_SCHEMA_VERSION
         values[NativeBmwDspValues.INDEX_ENABLED] = 1f
-    }
-
-    @Test
-    fun loadFallsBackToMigratedDefaultsWhenNothingSaved() {
-        val loaded = NativeBmwDspValues.load(context)
-        assertArrayEquals(migratedDefaults(), loaded, 0f)
+        values[NativeBmwDspValues.INDEX_MBC_ENABLED] = 0f
+        values[NativeBmwDspValues.INDEX_MBC_MIGRATED] = 1f
+        values[NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED] = 1f
+        values[NativeBmwDspValues.INDEX_MASTER_LIMITER_THRESHOLD] = NativeBmwDspValues.DEFAULT_MASTER_LIMITER_THRESHOLD_DB
+        values[NativeBmwDspValues.INDEX_MASTER_LIMITER_MIGRATED] = 1f
+        values[NativeBmwDspValues.INDEX_VIRTUAL_ENABLED] = 0f
+        values[NativeBmwDspValues.INDEX_VIRTUAL_MIGRATED] = 1f
     }
 
     @Test
@@ -165,40 +53,28 @@ class NativeBmwDspValuesTest {
 
         val loaded = NativeBmwDspValues.load(context)
 
-        // Slots 1 and 2 are the retired passthroughs, held at 0 on load.
-        val expected = NativeBmwDspValues.DEFAULTS.copyOf().also {
-            it[0] = 1f; it[1] = 0f; it[2] = 0f; it[3] = 1f
-            seedIndependentOutputs(it)
-            seedMbc(it)
-            seedLegacyCompDisabled(it)
-            seedCrossoverTypeMigrated(it)
-            seedMidUpperCrossoverMigrated(it)
-            seedHighBandMigrated(it)
-            seedHighBusLimiterMigrated(it)
-            seedVirtualMigrated(it)
-            seedMidUpperXoTypeMigrated(it)
-        }
+        val expected = migratedDefaults().also { it[1] = 2f; it[2] = 3f; it[3] = 1f }
         assertArrayEquals(expected, loaded, 0f)
         assertArrayEquals(expected, NativeBmwDspValues.load(context), 0f)
     }
 
     @Test
-    fun retiredPassthroughSlotsAreHeldAtZeroOnLoadAndSave() {
-        // A save from before the crossover bypass with a passthrough flag left on must not carry
-        // it: nothing reads those slots any more, and they stay 0 whatever writes them.
-        val values = migratedDefaults()
-        values[1] = 1f
-        values[2] = 1f
-        values[291] = 1f
-        // ...and the removed BW2/BW4 crossover auto-pair switches (313/314) the same way.
-        values[313] = 1f
-        values[314] = 1f
-        assertTrue(NativeBmwDspValues.save(context, values))
-        assertEquals(0f, values[1], 0f)
-        assertEquals(0f, values[313], 0f)
+    fun saveLoadRoundTripsCurrentSchema() {
+        val values = migratedDefaults().also {
+            it[NativeBmwDspValues.INDEX_TILT_FREQ] = 777f
+            it[NativeBmwDspValues.INDEX_HEADROOM] = -3.5f
+            it[NativeBmwDspValues.INDEX_OUTPUT_SWAP] = 0f
+        }
+
+        NativeBmwDspValues.save(context, values)
+
+        assertArrayEquals(values, NativeBmwDspValues.load(context), 0f)
+    }
+
+    @Test
+    fun loadFallsBackToMigratedDefaultsWhenNothingSaved() {
         val loaded = NativeBmwDspValues.load(context)
-        for (slot in intArrayOf(1, 2, 291, 313, 314)) assertEquals(0f, loaded[slot], 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_CROSSOVER_BYPASS], 0f)
+        assertArrayEquals(migratedDefaults(), loaded, 0f)
     }
 
     @Test
@@ -226,115 +102,6 @@ class NativeBmwDspValuesTest {
         NativeBmwDspValues.load(context)
         NativeBmwDspStore(context.noBackupFilesDir).save(NativeBmwDspValues.DEFAULTS.copyOf())
         assertArrayEquals(migratedDefaults(), NativeBmwDspValues.load(context), 0f)
-    }
-
-    @Test
-    fun saveLoadRoundTripsCurrentSchema() {
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_TILT_FREQ] = 777f
-            it[NativeBmwDspValues.INDEX_HEADROOM] = -3.5f
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 143f
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_RIGHT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 151f
-        }
-
-        NativeBmwDspValues.save(context, values)
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertArrayEquals(values, loaded, 0f)
-    }
-
-    @Test
-    fun migrationSeedsIndependentOutputsFromLinkedLegacySettings() {
-        val values = NativeBmwDspValues.DEFAULTS.copyOf().also {
-            it[NativeBmwDspValues.INDEX_LOW_CROSSOVER_FREQ] = 147f
-            it[NativeBmwDspValues.INDEX_MID_CROSSOVER_FREQ] = 131f
-            it[NativeBmwDspValues.INDEX_LOW_INVERT] = 1f
-            it[NativeBmwDspValues.INDEX_MID_COMPRESSOR_THRESHOLD] = -7f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(147f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)], 0f)
-        assertEquals(147f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_RIGHT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)], 0f)
-        assertEquals(131f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)], 0f)
-        assertEquals(131f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)], 0f)
-        assertEquals(1f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_INVERT)], 0f)
-        assertEquals(1f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_RIGHT, NativeBmwDspValues.FIELD_INVERT)], 0f)
-        assertEquals(-7f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.FIELD_COMPRESSOR_THRESHOLD)], 0f)
-        assertEquals(-7f, loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT, NativeBmwDspValues.FIELD_COMPRESSOR_THRESHOLD)], 0f)
-    }
-
-    @Test
-    fun loadSeedsMeasMuteStopbandOffsetOnConfigsSavedBeforeTheControlExisted() {
-        // A pre-control config: slot 139 still holds the leftover Pultec 0, marker at 140 unset.
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES] = 0f
-            it[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED] = 0f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(
-            NativeBmwDspValues.DEFAULT_MEAS_MUTE_STOPBAND_OCTAVES,
-            loaded[NativeBmwDspValues.INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES],
-            0f,
-        )
-        // The shared 139..142 marker climbs 0 -> 1 (meas-mute seeded) -> 2 (stage-delay reclaim).
-        assertEquals(2f, loaded[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED], 0f)
-    }
-
-    @Test
-    fun loadLeavesADeliberateZeroStopbandOffsetAloneOnceMigrated() {
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES] = 0f
-            it[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED] = 1f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES], 0f)
-    }
-
-    @Test
-    fun loadZeroesLeftoverMidLpfValuesWhenReclaimingStageDelaySlots() {
-        // A config saved while the short-lived Mid-band LPF lived at 141/142: enable flag +
-        // corner Hz. Read as stage delay ms, the corner would clamp to STAGE_DELAY_MAX_MS.
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_STAGE_DELAY_L] = 1f
-            it[NativeBmwDspValues.INDEX_STAGE_DELAY_R] = 2000f
-            it[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED] = 1f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_STAGE_DELAY_L], 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_STAGE_DELAY_R], 0f)
-        assertEquals(2f, loaded[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED], 0f)
-    }
-
-    @Test
-    fun stageDelayIsHeldAtZeroNowItHasNoControl() {
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_STAGE_DELAY_L] = 3.5f
-            it[NativeBmwDspValues.INDEX_STAGE_DELAY_R] = 1.2f
-            it[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED] = 2f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        // Zeroed in the caller's array (what gets broadcast) and on disk.
-        assertEquals(0f, values[NativeBmwDspValues.INDEX_STAGE_DELAY_L], 0f)
-        val loaded = NativeBmwDspValues.load(context)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_STAGE_DELAY_L], 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_STAGE_DELAY_R], 0f)
-
-        val restored = NativeBmwDspValues.migrateRestoredValues(
-            context, migratedDefaults().also { it[NativeBmwDspValues.INDEX_STAGE_DELAY_R] = 4f },
-        )
-        assertEquals(0f, restored[NativeBmwDspValues.INDEX_STAGE_DELAY_R], 0f)
     }
 
     @Test
@@ -370,295 +137,6 @@ class NativeBmwDspValuesTest {
         val loaded = NativeBmwDspValues.load(context)
 
         assertEquals(0f, loaded[NativeBmwDspValues.INDEX_MASTER_LIMITER_ENABLED], 0f)
-    }
-
-    @Test
-    fun loadSeedsCrossoverTypeLr4WhenTheMigrationMarkerIsUnset() {
-        // Slot 42 was the legacy Mono Bass enable boolean (0/1), so an old install could easily
-        // have a stored 1f there -- the marker must be a value that boolean never took on its
-        // own (CROSSOVER_TYPE_MIGRATED_MARKER = 2f), not 1f, or a real "already migrated" config
-        // would be misread as still-unmigrated forever. 1f here must still trigger the reseed.
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] =
-                NativeBmwDspValues.CROSSOVER_TYPE_BW2
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] =
-                NativeBmwDspValues.CROSSOVER_TYPE_BW3
-            it[NativeBmwDspValues.INDEX_CROSSOVER_TYPE_MIGRATED] = 1f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        for (output in 0 until NativeBmwDspValues.OUTPUT_COUNT) {
-            assertEquals(
-                NativeBmwDspValues.CROSSOVER_TYPE_LR4,
-                loaded[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)],
-                0f,
-            )
-        }
-        assertEquals(
-            NativeBmwDspValues.CROSSOVER_TYPE_MIGRATED_MARKER,
-            loaded[NativeBmwDspValues.INDEX_CROSSOVER_TYPE_MIGRATED],
-            0f,
-        )
-    }
-
-    @Test
-    fun loadLeavesADeliberatelySelectedCrossoverTypeAloneOnceMigrated() {
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] =
-                NativeBmwDspValues.CROSSOVER_TYPE_BW2
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] =
-                NativeBmwDspValues.CROSSOVER_TYPE_BW3
-            it[NativeBmwDspValues.INDEX_CROSSOVER_TYPE_MIGRATED] = NativeBmwDspValues.CROSSOVER_TYPE_MIGRATED_MARKER
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(
-            NativeBmwDspValues.CROSSOVER_TYPE_BW2,
-            loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)],
-            0f,
-        )
-        assertEquals(
-            NativeBmwDspValues.CROSSOVER_TYPE_BW3,
-            loaded[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)],
-            0f,
-        )
-    }
-
-    @Test
-    fun bw4CrossoverSurvivesSaveAndReload() {
-        val values = migratedDefaults()
-        for (output in 0..3) {
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] =
-                NativeBmwDspValues.CROSSOVER_TYPE_BW4
-        }
-        NativeBmwDspValues.save(context, values)
-        val loaded = NativeBmwDspValues.load(context)
-        for (output in 0..3) {
-            assertEquals(4f, loaded[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)], 0f)
-        }
-    }
-
-    @Test
-    fun firstOrderCrossoverSurvivesSaveAndReload() {
-        val values = migratedDefaults()
-        for (output in 0..3) {
-            values[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)] =
-                NativeBmwDspValues.CROSSOVER_TYPE_BW1
-        }
-        NativeBmwDspValues.save(context, values)
-        val loaded = NativeBmwDspValues.load(context)
-        for (output in 0..3) {
-            assertEquals(3f, loaded[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_CROSSOVER_TYPE)], 0f)
-        }
-    }
-
-    @Test
-    fun loadSeedsMidUpperCrossoverDisabledOnConfigsSavedBeforeItExisted() {
-        // A pre-feature config: the block sits at leftover/uninitialized values and the marker
-        // is unset. Even if a stray "enabled" made it into the array, load() must bring the
-        // upper corner back OFF and claim the marker.
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.midUpperXoIndex(
-                NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.MID_UPPER_XO_FIELD_ENABLED,
-            )] = 1f
-            it[NativeBmwDspValues.INDEX_MID_UPPER_XO_MIGRATED] = 0f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(
-            0f,
-            loaded[NativeBmwDspValues.midUpperXoIndex(
-                NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.MID_UPPER_XO_FIELD_ENABLED,
-            )],
-            0f,
-        )
-        assertEquals(1f, loaded[NativeBmwDspValues.INDEX_MID_UPPER_XO_MIGRATED], 0f)
-    }
-
-    @Test
-    fun loadLeavesADeliberatelyEnabledMidUpperCrossoverAloneOnceMigrated() {
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.midUpperXoIndex(
-                NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.MID_UPPER_XO_FIELD_ENABLED,
-            )] = 1f
-            it[NativeBmwDspValues.midUpperXoIndex(
-                NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.MID_UPPER_XO_FIELD_FREQ,
-            )] = 3500f
-            it[NativeBmwDspValues.INDEX_MID_UPPER_XO_MIGRATED] = 1f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(
-            1f,
-            loaded[NativeBmwDspValues.midUpperXoIndex(
-                NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.MID_UPPER_XO_FIELD_ENABLED,
-            )],
-            0f,
-        )
-        assertEquals(
-            3500f,
-            loaded[NativeBmwDspValues.midUpperXoIndex(
-                NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.MID_UPPER_XO_FIELD_FREQ,
-            )],
-            0f,
-        )
-    }
-
-    @Test
-    fun loadSeedsMidUpperSlopeFromMidTypeOnConfigsSavedBeforeItExisted() {
-        // A pre-feature save whose Mid band uses BW2: its lowpass was shaped by that BW2, so the
-        // new slope fields must come up BW2 too, not the LR4 default.
-        val midLeftType = NativeBmwDspValues.outputIndex(
-            NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE,
-        )
-        val midRightType = NativeBmwDspValues.outputIndex(
-            NativeBmwDspValues.OUTPUT_MID_RIGHT, NativeBmwDspValues.FIELD_CROSSOVER_TYPE,
-        )
-        val values = migratedDefaults().also {
-            it[midLeftType] = 0f
-            it[midRightType] = 0f
-            it[NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_LEFT)] = 2f
-            it[NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT)] = 2f
-            it[NativeBmwDspValues.INDEX_MID_UPPER_XO_TYPE_MIGRATED] = 0f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(0f, loaded[NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_LEFT)], 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT)], 0f)
-        assertEquals(1f, loaded[NativeBmwDspValues.INDEX_MID_UPPER_XO_TYPE_MIGRATED], 0f)
-
-        // Once migrated, a deliberately different lowpass slope survives the next load.
-        loaded[NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_LEFT)] = 4f
-        NativeBmwDspValues.save(context, loaded)
-        assertEquals(
-            4f,
-            NativeBmwDspValues.load(context)[NativeBmwDspValues.midUpperXoTypeIndex(NativeBmwDspValues.OUTPUT_MID_LEFT)],
-            0f,
-        )
-    }
-
-    @Test
-    fun migrateRestoredValuesSeedsMidUpperCrossoverDisabledLikeLoadDoes() {
-        // A pre-feature private-backup-shaped array (205 values, predates the 205 -> 210 growth).
-        val legacy = FloatArray(205) { index -> NativeBmwDspValues.DEFAULTS[index] }
-
-        val restored = NativeBmwDspValues.migrateRestoredValues(context, legacy)
-
-        assertEquals(NativeBmwDspValues.SIZE, restored.size)
-        assertEquals(
-            0f,
-            restored[NativeBmwDspValues.midUpperXoIndex(
-                NativeBmwDspValues.OUTPUT_MID_LEFT, NativeBmwDspValues.MID_UPPER_XO_FIELD_ENABLED,
-            )],
-            0f,
-        )
-        assertEquals(1f, restored[NativeBmwDspValues.INDEX_MID_UPPER_XO_MIGRATED], 0f)
-    }
-
-    @Test
-    fun loadSeedsHighBandMutedOnConfigsSavedBeforeItExisted() {
-        // A pre-feature config: the block sits at leftover/uninitialized values and the marker
-        // is unset. Even if a stray "enabled" made it into the array, load() must bring High
-        // back muted/bypassed and claim the marker.
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_HIGH_XO_PASS] = 0f
-            it[NativeBmwDspValues.highOutputIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, NativeBmwDspValues.FIELD_MUTE)] = 0f
-            it[NativeBmwDspValues.INDEX_HIGH_BAND_MIGRATED] = 0f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(1f, loaded[NativeBmwDspValues.INDEX_HIGH_XO_PASS], 0f)
-        assertEquals(
-            1f,
-            loaded[NativeBmwDspValues.highOutputIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, NativeBmwDspValues.FIELD_MUTE)],
-            0f,
-        )
-        assertEquals(1f, loaded[NativeBmwDspValues.INDEX_HIGH_BAND_MIGRATED], 0f)
-    }
-
-    @Test
-    fun loadLeavesADeliberatelyEnabledHighBandAloneOnceMigrated() {
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_HIGH_XO_PASS] = 0f
-            it[NativeBmwDspValues.highOutputIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, NativeBmwDspValues.FIELD_MUTE)] = 0f
-            it[NativeBmwDspValues.highOutputIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)] = 4000f
-            it[NativeBmwDspValues.INDEX_HIGH_BAND_MIGRATED] = 1f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_HIGH_XO_PASS], 0f)
-        assertEquals(
-            0f,
-            loaded[NativeBmwDspValues.highOutputIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, NativeBmwDspValues.FIELD_MUTE)],
-            0f,
-        )
-        assertEquals(
-            4000f,
-            loaded[NativeBmwDspValues.highOutputIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, NativeBmwDspValues.FIELD_CROSSOVER_FREQ)],
-            0f,
-        )
-    }
-
-    @Test
-    fun migrateRestoredValuesSeedsHighBandMutedLikeLoadDoes() {
-        // A pre-High private-backup-shaped array (210 values, predates the 210 -> 262 growth).
-        val legacy = FloatArray(210) { index -> NativeBmwDspValues.DEFAULTS[index] }
-
-        val restored = NativeBmwDspValues.migrateRestoredValues(context, legacy)
-
-        assertEquals(NativeBmwDspValues.SIZE, restored.size)
-        assertEquals(1f, restored[NativeBmwDspValues.INDEX_HIGH_XO_PASS], 0f)
-        assertEquals(
-            1f,
-            restored[NativeBmwDspValues.highOutputIndex(NativeBmwDspValues.OUTPUT_HIGH_LEFT, NativeBmwDspValues.FIELD_MUTE)],
-            0f,
-        )
-        assertEquals(1f, restored[NativeBmwDspValues.INDEX_HIGH_BAND_MIGRATED], 0f)
-    }
-
-    @Test
-    fun migrateRestoredValuesSeedsHighBusLimiterDisabledLikeLoadDoes() {
-        // A pre-High-bus-limiter backup-shaped array (262 values, predates the 262 -> 266 growth).
-        val legacy = FloatArray(262) { index -> NativeBmwDspValues.DEFAULTS[index] }
-
-        val restored = NativeBmwDspValues.migrateRestoredValues(context, legacy)
-
-        assertEquals(NativeBmwDspValues.SIZE, restored.size)
-        assertEquals(0f, restored[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED], 0f)
-        assertEquals(-3f, restored[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_THRESHOLD], 0f)
-        assertEquals(120f, restored[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_RELEASE], 0f)
-        assertEquals(1f, restored[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_MIGRATED], 0f)
-    }
-
-    @Test
-    fun loadForceDisablesHighBusLimiterOnceThenRespectsALaterEnable() {
-        val unmigrated = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED] = 1f
-            it[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_MIGRATED] = 0f
-        }
-        NativeBmwDspValues.save(context, unmigrated)
-
-        val first = NativeBmwDspValues.load(context)
-        assertEquals(0f, first[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED], 0f)
-        assertEquals(1f, first[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_MIGRATED], 0f)
-
-        NativeBmwDspValues.save(context, first.also { it[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED] = 1f })
-        val second = NativeBmwDspValues.load(context)
-        assertEquals(1f, second[NativeBmwDspValues.INDEX_BUS_LIMITER_HIGH_ENABLED], 0f)
     }
 
     @Test
@@ -711,7 +189,6 @@ class NativeBmwDspValuesTest {
         // claim the marker.
         val values = migratedDefaults().also {
             it[NativeBmwDspValues.INDEX_MBC_ENABLED] = 1f
-            it[NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_ENABLED] = 1f
             it[NativeBmwDspValues.INDEX_MBC_MIGRATED] = 0f
         }
         NativeBmwDspValues.save(context, values)
@@ -719,8 +196,6 @@ class NativeBmwDspValuesTest {
         val loaded = NativeBmwDspValues.load(context)
 
         assertEquals(0f, loaded[NativeBmwDspValues.INDEX_MBC_ENABLED], 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_ENABLED], 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_BUS_LIMITER_MID_ENABLED], 0f)
         assertEquals(1f, loaded[NativeBmwDspValues.INDEX_MBC_MIGRATED], 0f)
         // Crossover splits + band layout come back at their shipped defaults.
         assertEquals(80f, loaded[NativeBmwDspValues.INDEX_MBC_XO_0], 0f)
@@ -739,7 +214,6 @@ class NativeBmwDspValuesTest {
             it[NativeBmwDspValues.INDEX_MBC_ENABLED] = 1f
             it[NativeBmwDspValues.INDEX_MBC_MIX] = 60f
             it[NativeBmwDspValues.mbcBandIndex(2, NativeBmwDspValues.MBC_FIELD_THRESHOLD)] = -14f
-            it[NativeBmwDspValues.INDEX_BUS_LIMITER_MID_ENABLED] = 1f
             it[NativeBmwDspValues.INDEX_MBC_MIGRATED] = 1f
         }
         NativeBmwDspValues.save(context, values)
@@ -753,45 +227,6 @@ class NativeBmwDspValuesTest {
             loaded[NativeBmwDspValues.mbcBandIndex(2, NativeBmwDspValues.MBC_FIELD_THRESHOLD)],
             0f,
         )
-        assertEquals(1f, loaded[NativeBmwDspValues.INDEX_BUS_LIMITER_MID_ENABLED], 0f)
-    }
-
-    @Test
-    fun loadForceDisablesTheLegacyPerOutputCompressorOnce() {
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_LOW_COMPRESSOR_ENABLED] = 1f
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_LOW_LEFT, NativeBmwDspValues.FIELD_COMPRESSOR_ENABLED)] = 1f
-            it[NativeBmwDspValues.outputIndex(NativeBmwDspValues.OUTPUT_MID_RIGHT, NativeBmwDspValues.FIELD_COMPRESSOR_ENABLED)] = 1f
-            it[NativeBmwDspValues.INDEX_LEGACY_COMP_DISABLED_MIGRATED] = 0f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_LOW_COMPRESSOR_ENABLED], 0f)
-        assertEquals(0f, loaded[NativeBmwDspValues.INDEX_MID_COMPRESSOR_ENABLED], 0f)
-        for (output in 0 until NativeBmwDspValues.OUTPUT_COUNT) {
-            assertEquals(
-                0f,
-                loaded[NativeBmwDspValues.outputIndex(output, NativeBmwDspValues.FIELD_COMPRESSOR_ENABLED)],
-                0f,
-            )
-        }
-        assertEquals(1f, loaded[NativeBmwDspValues.INDEX_LEGACY_COMP_DISABLED_MIGRATED], 0f)
-    }
-
-    @Test
-    fun loadLeavesLegacyCompressorAloneOnceItsMarkerIsSet() {
-        // Marker already set: a later deliberate re-enable (whatever sets it) must survive.
-        val values = migratedDefaults().also {
-            it[NativeBmwDspValues.INDEX_LOW_COMPRESSOR_ENABLED] = 1f
-            it[NativeBmwDspValues.INDEX_LEGACY_COMP_DISABLED_MIGRATED] = 1f
-        }
-        NativeBmwDspValues.save(context, values)
-
-        val loaded = NativeBmwDspValues.load(context)
-
-        assertEquals(1f, loaded[NativeBmwDspValues.INDEX_LOW_COMPRESSOR_ENABLED], 0f)
     }
 
     @Test
@@ -801,34 +236,11 @@ class NativeBmwDspValuesTest {
             it[NativeBmwDspValues.INDEX_MBC_XO_1] = 550f
             it[NativeBmwDspValues.mbcBandIndex(1, NativeBmwDspValues.MBC_FIELD_RATIO)] = 3.5f
             it[NativeBmwDspValues.mbcBandIndex(3, NativeBmwDspValues.MBC_FIELD_STEREO_LINK)] = 0f
-            it[NativeBmwDspValues.INDEX_BUS_LIMITER_LOW_THRESHOLD] = -1.5f
         }
 
         NativeBmwDspValues.save(context, values)
 
         assertArrayEquals(values, NativeBmwDspValues.load(context), 0f)
-    }
-
-    @Test
-    fun migrateRestoredValuesReclaimsStageDelaySlotsLikeLoadDoes() {
-        // A v2 private-backup-shaped array: 192 values (predates the 192 -> 205
-        // measurement-generator growth), captured while the short-lived Mid-band LPF still lived
-        // at 141/142 (enable flag, corner Hz) and before the stage-delay reclaim migration
-        // existed (marker at 140 is 0). Without migrateRestoredValues(), padToCurrentSize() alone
-        // would leave these bytes exactly where they are, and the restore path (ParametricEqScreen
-        // applyBackupRestore) would save+broadcast the leftover corner Hz straight to the running
-        // DSP as a stage delay (clamped to STAGE_DELAY_MAX_MS).
-        val legacy = FloatArray(192) { index -> NativeBmwDspValues.DEFAULTS[index] }
-        legacy[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED] = 0f
-        legacy[NativeBmwDspValues.INDEX_STAGE_DELAY_L] = 1f       // leftover Mid-LPF "enabled"
-        legacy[NativeBmwDspValues.INDEX_STAGE_DELAY_R] = 2000f    // leftover Mid-LPF "corner Hz"
-
-        val restored = NativeBmwDspValues.migrateRestoredValues(context, legacy)
-
-        assertEquals(NativeBmwDspValues.SIZE, restored.size)
-        assertEquals(0f, restored[NativeBmwDspValues.INDEX_STAGE_DELAY_L], 0f)
-        assertEquals(0f, restored[NativeBmwDspValues.INDEX_STAGE_DELAY_R], 0f)
-        assertEquals(2f, restored[NativeBmwDspValues.INDEX_MEAS_MUTE_STOPBAND_MIGRATED], 0f)
     }
 
     @Test
@@ -860,32 +272,16 @@ class NativeBmwDspValuesTest {
     fun padToCurrentSizeFillsNewTrailingIndicesFromDefaults() {
         val legacy = FloatArray(144) { index -> NativeBmwDspValues.DEFAULTS[index] }
         legacy[NativeBmwDspValues.INDEX_HEADROOM] = -4.5f
-        legacy[NativeBmwDspValues.INDEX_DELAY_LINKED] = 1f
+        legacy[NativeBmwDspValues.INDEX_TILT_FREQ] = 777f
 
         val padded = NativeBmwDspValues.padToCurrentSize(legacy)
 
         assertEquals(NativeBmwDspValues.SIZE, padded.size)
         assertEquals(-4.5f, padded[NativeBmwDspValues.INDEX_HEADROOM], 0f)
-        assertEquals(1f, padded[NativeBmwDspValues.INDEX_DELAY_LINKED], 0f)
+        assertEquals(777f, padded[NativeBmwDspValues.INDEX_TILT_FREQ], 0f)
         assertEquals(0f, padded[NativeBmwDspValues.INDEX_MBC_ENABLED], 0f)
         assertEquals(80f, padded[NativeBmwDspValues.INDEX_MBC_XO_0], 0f)
         assertEquals(100f, padded[NativeBmwDspValues.INDEX_MBC_MIX], 0f)
-    }
-
-    @Test
-    fun monoBassShipsOffAndItsSplitStaysInRange() {
-        val values = NativeBmwDspValues.DEFAULTS.copyOf()
-        assertEquals(0f, values[NativeBmwDspValues.INDEX_MONO_BASS_ENABLED], 0f)
-        assertEquals(90f, values[NativeBmwDspValues.INDEX_MONO_BASS_FREQ], 0f)
-        assertEquals(0.0, NativeBmwDspValues.monoBassSplitHz(values), 0.0)
-        values[NativeBmwDspValues.INDEX_MONO_BASS_ENABLED] = 1f
-        assertEquals(90.0, NativeBmwDspValues.monoBassSplitHz(values), 0.0)
-        values[NativeBmwDspValues.INDEX_MONO_BASS_FREQ] = 400f
-        assertEquals(120.0, NativeBmwDspValues.monoBassSplitHz(values), 0.0)
-        values[NativeBmwDspValues.INDEX_MONO_BASS_FREQ] = Float.NaN
-        assertEquals(90.0, NativeBmwDspValues.monoBassSplitHz(values), 0.0)
-        // A save from before the 297 -> 299 growth has neither slot: off.
-        assertEquals(0.0, NativeBmwDspValues.monoBassSplitHz(values.copyOf(297)), 0.0)
     }
 
     @Test
@@ -931,17 +327,17 @@ class NativeBmwDspValuesTest {
     }
 
     @Test
-    fun crossoverBypassAndMeasurementNeutralShipOff() {
-        // A save from before the 309 -> 312 growth loads these defaults: the split runs, neutral off.
-        assertTrue(NativeBmwDspValues.SIZE > NativeBmwDspValues.INDEX_NEUTRAL_ALLOW)
-        assertEquals(0f, NativeBmwDspValues.DEFAULTS[NativeBmwDspValues.INDEX_CROSSOVER_BYPASS], 0f)
+    fun measurementNeutralShipsOffAndTheOutputSwapShipsOn() {
         assertEquals(0f, NativeBmwDspValues.DEFAULTS[NativeBmwDspValues.INDEX_MEASUREMENT_NEUTRAL], 0f)
         assertEquals(0f, NativeBmwDspValues.DEFAULTS[NativeBmwDspValues.INDEX_NEUTRAL_ALLOW], 0f)
-        // The retired per-band passthrough slots read 0 and nothing native reads them.
-        for (slot in intArrayOf(1, 2, 291)) {
-            assertEquals(0f, NativeBmwDspValues.DEFAULTS[slot], 0f)
-            assertFalse(NativeBmwDspSchema.READ_BY_NATIVE[slot])
-        }
+        // Swapped by default: an existing (aux-cable) install keeps its channels where they were.
+        assertEquals(1f, NativeBmwDspValues.DEFAULTS[NativeBmwDspValues.INDEX_OUTPUT_SWAP], 0f)
+        assertTrue(NativeBmwDspSchema.READ_BY_NATIVE[NativeBmwDspValues.INDEX_OUTPUT_SWAP])
     }
 
+    @Test
+    fun theBandSplitSlotsAreRetiredAndNativeNoLongerReadsThem() {
+        // 1, 2 and 291 were the per-band passthroughs; 313/314 the crossover auto-pair switches.
+        for (slot in intArrayOf(1, 2, 291, 313, 314)) assertFalse(NativeBmwDspSchema.READ_BY_NATIVE[slot])
+    }
 }

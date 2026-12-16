@@ -161,14 +161,14 @@ class CarBaselineTest {
         val curves = BmwResponseCurves(64)
         calculator.configureAxis(48_000.0, 20.0, 20_000.0)
         calculator.compute(FloatArray(BmwSignalChain.VALUE_COUNT), app.siphondsp.model.BmwPeqState.empty(), curves)
-        val before = arrayOf(curves.sumDb, curves.preSplitDb, curves.lowBranchDb, curves.midBranchDb, curves.highBranchDb)
+        val before = arrayOf(curves.sumDb, curves.preEqDb)
             .map { pair -> Array(2) { pair[it].copyOf() } }
         val phaseBefore = curves.sumPhase[0].copyOf()
 
         val baseline = CarBaseline(sweep { f -> 85.0 + if (f < 100.0) 6.0 else 0.0 }, sweep { 82.0 })
         baseline.applyTo(curves)
 
-        val after = arrayOf(curves.sumDb, curves.preSplitDb, curves.lowBranchDb, curves.midBranchDb, curves.highBranchDb)
+        val after = arrayOf(curves.sumDb, curves.preEqDb)
         for ((k, arr) in after.withIndex()) {
             for (ch in 0..1) {
                 val offset = baseline.offsetsFor(ch, curves.frequencies)

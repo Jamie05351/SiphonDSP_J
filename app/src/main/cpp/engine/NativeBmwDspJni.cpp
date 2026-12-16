@@ -191,44 +191,20 @@ Java_app_siphondsp_interop_NativeDsp_getNativeBmwDspActiveRevision(JNIEnv*, jobj
 extern "C" JNIEXPORT jlong JNICALL
 Java_app_siphondsp_interop_NativeDsp_configureNativeBmwPeq(JNIEnv* env, jobject, jlong self,
                                                                  jboolean enabled, jfloat preampDb,
-                                                                 jdoubleArray fullObj,
-                                                                 jdoubleArray lowObj,
-                                                                 jdoubleArray midObj,
-                                                                 jdoubleArray highObj,
+                                                                 jdoubleArray bandsObj,
                                                                  jlong revision) {
-    if (env == nullptr || self == 0 || fullObj == nullptr || lowObj == nullptr ||
-        midObj == nullptr || highObj == nullptr || revision <= 0) {
+    if (env == nullptr || self == 0 || bandsObj == nullptr || revision <= 0) {
         return kRevisionRejected;
     }
     auto* engine = fromHandle(self);
     auto* processor = &engine->processor;
-    const jsize fullCount = env->GetArrayLength(fullObj), lowCount = env->GetArrayLength(lowObj),
-                midCount = env->GetArrayLength(midObj), highCount = env->GetArrayLength(highObj);
-    jdouble* full = env->GetDoubleArrayElements(fullObj, nullptr);
-    jdouble* low = env->GetDoubleArrayElements(lowObj, nullptr);
-    jdouble* mid = env->GetDoubleArrayElements(midObj, nullptr);
-    jdouble* high = env->GetDoubleArrayElements(highObj, nullptr);
-    if (full == nullptr || low == nullptr || mid == nullptr || high == nullptr) {
-        if (full) {
-            env->ReleaseDoubleArrayElements(fullObj, full, JNI_ABORT);
-        }
-        if (low) {
-            env->ReleaseDoubleArrayElements(lowObj, low, JNI_ABORT);
-        }
-        if (mid) {
-            env->ReleaseDoubleArrayElements(midObj, mid, JNI_ABORT);
-        }
-        if (high) {
-            env->ReleaseDoubleArrayElements(highObj, high, JNI_ABORT);
-        }
+    const jsize count = env->GetArrayLength(bandsObj);
+    jdouble* bands = env->GetDoubleArrayElements(bandsObj, nullptr);
+    if (bands == nullptr) {
         return kRevisionRejected;
     }
-    const bool result = processor->configurePeq(enabled == JNI_TRUE, preampDb, full, fullCount, low,
-                                                lowCount, mid, midCount, high, highCount);
-    env->ReleaseDoubleArrayElements(fullObj, full, JNI_ABORT);
-    env->ReleaseDoubleArrayElements(lowObj, low, JNI_ABORT);
-    env->ReleaseDoubleArrayElements(midObj, mid, JNI_ABORT);
-    env->ReleaseDoubleArrayElements(highObj, high, JNI_ABORT);
+    const bool result = processor->configurePeq(enabled == JNI_TRUE, preampDb, bands, count);
+    env->ReleaseDoubleArrayElements(bandsObj, bands, JNI_ABORT);
     if (!result) {
         return kRevisionRejected;
     }
@@ -258,8 +234,8 @@ Java_app_siphondsp_interop_NativeDsp_setSampleRate(JNIEnv* env, jobject,
 
 // Fills [out] with one meter's current values instead of returning a new array, so a UI poll
 // running ~30 times a second allocates nothing. kind (NativeDsp.METER_*): 1 = MBC
-// (12 floats: 4 bands x [inputDb, outputDb, gainReductionDb]), 2 = bus limiters (3 floats:
-// [lowGrDb, midGrDb, highGrDb]). False, with [out] untouched, for an unknown kind, a short
+// (12 floats: 4 bands x [inputDb, outputDb, gainReductionDb]), 3 = the A/B bypass (kind 2 was the
+// retired bus limiters). False, with [out] untouched, for an unknown kind, a short
 // array or a gone handle. The readers only load atomics, so no lock is taken.
 extern "C" JNIEXPORT jboolean JNICALL
 Java_app_siphondsp_interop_NativeDsp_readNativeBmwMeter(JNIEnv* env, jobject, jlong self,
@@ -274,10 +250,6 @@ Java_app_siphondsp_interop_NativeDsp_readNativeBmwMeter(JNIEnv* env, jobject, jl
         case 1:
             count = 12;
             processor->readMbcMeter(values, 12);
-            break;
-        case 2:
-            count = 3;
-            processor->readBusLimiterMeter(values, 3);
             break;
         case 3:
             count = static_cast<jsize>(NativeBmwDsp::CompareStage::kMeterSize);
@@ -728,72 +700,4 @@ Java_app_siphondsp_interop_NativeDsp_getStageProfile(JNIEnv* env, jobject, jlong
         env->SetDoubleArrayRegion(result, 0, kSize, values);
     }
     return result;
-}
-
-extern "C" JNIEXPORT jstring JNICALL
-Java_app_siphondsp_interop_NativeDsp_loadBandConvolverIr(JNIEnv* env, jobject, jlong self,
-                                                       jint band, jstring pathObj) {
-    if (!self || !pathObj) return toJava(env, "Engine or path unavailable");
-    const char* path = env->GetStringUTFChars(pathObj, nullptr);
-    if (!path) return toJava(env, "Bad path");
-    std::string error;
-    bool ok = false;
-    try { ok = fromHandle(self)->processor.loadBandConvolverIr(band, path, error); }
-    catch (const std::bad_alloc&) { error = "Out of memory loading band IR"; }
-    env->ReleaseStringUTFChars(pathObj, path);
-    return ok ? nullptr : toJava(env, error);
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_app_siphondsp_interop_NativeDsp_clearBandConvolverIr(JNIEnv*, jobject, jlong self, jint band) {
-    if (self) fromHandle(self)->processor.clearBandConvolverIr(band);
-}
-
-extern "C" JNIEXPORT jstring JNICALL
-Java_app_siphondsp_interop_NativeDsp_setConvolverMode(JNIEnv* env, jobject, jlong self, jint mode) {
-    if (!self) return toJava(env, "Engine unavailable");
-    std::string error;
-    return fromHandle(self)->processor.setConvolverMode(mode, error) ? nullptr : toJava(env, error);
-}
-
-extern "C" JNIEXPORT jint JNICALL
-Java_app_siphondsp_interop_NativeDsp_getConvolverMode(JNIEnv*, jobject, jlong self) {
-    return self ? fromHandle(self)->processor.convolverMode() : 0;
-}
-
-extern "C" JNIEXPORT jint JNICALL
-Java_app_siphondsp_interop_NativeDsp_getActiveConvolverMode(JNIEnv*, jobject, jlong self) {
-    return self ? fromHandle(self)->processor.activeConvolverMode() : 0;
-}
-
-extern "C" JNIEXPORT jdoubleArray JNICALL
-Java_app_siphondsp_interop_NativeDsp_getBandConvolverInfo(JNIEnv* env, jobject, jlong self, jint band) {
-    if (!self || band < 0 || band >= 3) return nullptr;
-    auto& p = fromHandle(self)->processor;
-    const auto info = p.bandConvolverInfo(band);
-    const jdouble values[] = { info.loaded ? 1.0 : 0.0, static_cast<double>(info.channels),
-        info.sourceRate, static_cast<double>(info.sourceFrames), info.streamRate,
-        static_cast<double>(info.streamFrames), static_cast<double>(info.partitions), info.peakGainDb,
-        p.bandConvolverKernelActive(band) ? 1.0 : 0.0,
-        static_cast<double>(info.latencyFrames), info.latencyMs };
-    jdoubleArray result = env->NewDoubleArray(11);
-    if (result) env->SetDoubleArrayRegion(result, 0, 11, values);
-    return result;
-}
-
-extern "C" JNIEXPORT jstring JNICALL
-Java_app_siphondsp_interop_NativeDsp_getBandConvolverError(JNIEnv* env, jobject, jlong self, jint band) {
-    if (!self) return toJava(env, "Engine unavailable");
-    const auto info = fromHandle(self)->processor.bandConvolverInfo(band);
-    return info.error.empty() ? nullptr : toJava(env, info.error);
-}
-
-extern "C" JNIEXPORT jlong JNICALL
-Java_app_siphondsp_interop_NativeDsp_takeBandConvolverSnapshot(JNIEnv*, jobject, jlong self, jint band) {
-    if (!self || band < 0 || band >= 3) return 0;
-    try {
-        auto s = std::make_unique<NativeBmwDspProcessor::ConvolverSnapshot>(
-            fromHandle(self)->processor.bandConvolverSnapshot(band));
-        return reinterpret_cast<jlong>(s.release());
-    } catch (const std::bad_alloc&) { return 0; }
 }

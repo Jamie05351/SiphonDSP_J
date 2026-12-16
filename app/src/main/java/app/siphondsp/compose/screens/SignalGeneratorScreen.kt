@@ -37,7 +37,6 @@ import app.siphondsp.compose.controls.BmwSegmentedControl
 import app.siphondsp.compose.state.BmwDspState
 import app.siphondsp.compose.state.rememberBmwDspState
 import app.siphondsp.compose.theme.BmwTheme
-import app.siphondsp.model.BandMutes
 import app.siphondsp.model.NativeBmwDspValues
 import app.siphondsp.view.isHeadUnitDisplay
 
@@ -64,9 +63,9 @@ import app.siphondsp.view.isHeadUnitDisplay
  * generator type itself, its enable toggle uses `preview()` not `commit()` for the same
  * don't-persist-a-surprise-on-restart reason.
  *
- * Band isolation reuses `INDEX_MEASUREMENT_MUTE` directly. The old "Measurements / routing" card
- * on the main DSP dashboard has been retired and its rows merged in here (Band isolation and
- * Routing); no second place in the app controls these values.
+ * Routing mutes one channel (for measuring one side) and shows the final L/R output swap (also on
+ * the Output page). Band isolation and the per-band mutes went with the band split: the DTX480E
+ * mutes its own outputs.
  *
  * Neutral accent colour throughout ([BmwTheme.colors.sliderDefault]) rather than the band
  * colours -- this screen isn't band-specific in that sense.
@@ -92,7 +91,7 @@ fun SignalGeneratorScreen(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BmwSegmentedControl(
-                options = listOf("SIGNAL", "TIMING REF", "ISOLATION & ROUTING"),
+                options = listOf("SIGNAL", "TIMING REF", "ROUTING"),
                 selectedIndex = tab,
                 onSelect = { tab = it },
                 optionAccents = List(3) { accent },
@@ -129,8 +128,8 @@ fun SignalGeneratorScreen(modifier: Modifier = Modifier) {
                 right = { TimingBandsColumn(dsp, accent, enabled = type == 1 && dsp.isOn(NativeBmwDspValues.INDEX_MEAS_GEN_TIMING_REF_ENABLED)) }
             }
             else -> {
-                left = { IsolationColumn(dsp, accent) }
-                right = { RoutingColumn(dsp, accent) }
+                left = { RoutingColumn(dsp, accent) }
+                right = { OutputSwapColumn(dsp, accent) }
             }
         }
         TwoColumns(if (headUnit) 94.dp else 61.dp, left, right, Modifier.weight(1f))
@@ -217,37 +216,8 @@ private fun TimingBandsColumn(dsp: BmwDspState, accent: Color, enabled: Boolean)
 }
 
 @Composable
-private fun IsolationColumn(dsp: BmwDspState, accent: Color) {
-    // INDEX_MEASUREMENT_MUTE's native values are 0=off, 1=isolate Mid (historically "mute Low"),
-    // 2=isolate Low ("mute Mid"), 3=isolate High -- see NativeBmwDspProcessor::rebuildMeasBus().
-    // The control is ordered OFF/LOW/MID/HIGH, so 1 and 2 are swapped at this boundary in both
-    // directions via swapLowMid(), which is its own inverse.
-    val band = swapLowMid(dsp.get(NativeBmwDspValues.INDEX_MEASUREMENT_MUTE).toInt().coerceIn(0, 3))
-    ArtGroupHeader(stringResource(R.string.signal_generator_band_isolation), accent, Modifier.fillMaxWidth().height(40.dp))
-    BmwSegmentedControl(
-        options = listOf("OFF", "LOW", "MID", "HIGH"),
-        selectedIndex = band,
-        onSelect = { dsp.commit(NativeBmwDspValues.INDEX_MEASUREMENT_MUTE, swapLowMid(it).toFloat()) },
-        optionAccents = List(4) { accent },
-        modifier = Modifier.fillMaxWidth(),
-        segmentHeight = 36.dp,
-        segmentGap = 4.dp,
-    )
-    GenStepper(dsp, "Stopband", NativeBmwDspValues.INDEX_MEASUREMENT_MUTE_STOPBAND_OCTAVES, 0f..4f, 0.1f, "oct", accent, band != 0)
-    // HIGH only isolates anything audible while the Crossovers page's 3-way switch is on --
-    // otherwise High is silent and the bus carries nothing.
-    Note("HIGH only isolates anything while the 3-way crossover is on.")
-}
-
-@Composable
 private fun RoutingColumn(dsp: BmwDspState, accent: Color) {
     ArtGroupHeader(stringResource(R.string.signal_generator_section_routing), accent, Modifier.fillMaxWidth().height(40.dp))
-    // Each band can be muted on one side only (per-output mute), so a band can be soloed on the
-    // measured side while the other side keeps every band playing -- e.g. for a REW timing
-    // reference. No measurement-bus filter is added, unlike band isolation.
-    BandMuteRow(dsp, stringResource(R.string.signal_generator_band_mute_low), BandMutes.Band.LOW, accent)
-    BandMuteRow(dsp, stringResource(R.string.signal_generator_band_mute_mid), BandMutes.Band.MID, accent)
-    BandMuteRow(dsp, stringResource(R.string.signal_generator_band_mute_high), BandMutes.Band.HIGH, accent)
     Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         ArtLabel("Channels", Modifier.width(110.dp))
         BmwSegmentedControl(
@@ -260,24 +230,20 @@ private fun RoutingColumn(dsp: BmwDspState, accent: Color) {
             segmentGap = 4.dp,
         )
     }
-    Note(stringResource(R.string.signal_generator_band_mute_note))
+    Note(stringResource(R.string.signal_generator_channel_mute_note))
 }
 
 @Composable
-private fun BandMuteRow(dsp: BmwDspState, label: String, band: BandMutes.Band, accent: Color) {
-    val side = BandMutes.side(band) { dsp.get(it) }
-    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        ArtLabel(label, Modifier.width(110.dp))
-        BmwSegmentedControl(
-            options = BandMutes.Side.entries.map { it.label },
-            selectedIndex = side.ordinal,
-            onSelect = { dsp.commitAll(BandMutes.updates(band, BandMutes.Side.entries[it])) },
-            optionAccents = List(BandMutes.Side.entries.size) { accent },
-            modifier = Modifier.weight(1f),
-            segmentHeight = 36.dp,
-            segmentGap = 4.dp,
-        )
-    }
+private fun OutputSwapColumn(dsp: BmwDspState, accent: Color) {
+    ArtGroupHeader(stringResource(R.string.output_swap_title), accent, Modifier.fillMaxWidth().height(40.dp))
+    ArtSwitchRow(
+        label = stringResource(R.string.output_swap_label),
+        checked = dsp.isOn(NativeBmwDspValues.INDEX_OUTPUT_SWAP),
+        onCheckedChange = { dsp.commit(NativeBmwDspValues.INDEX_OUTPUT_SWAP, if (it) 1f else 0f) },
+        labelWidth = SwitchLabelWidth,
+        modifier = Modifier.fillMaxWidth().height(40.dp),
+    )
+    Note(stringResource(R.string.output_swap_note))
 }
 
 /** A label + value box + −/+ row; [boxWidth] widens the box for values up to 24000 Hz, taking
@@ -308,15 +274,6 @@ private fun Note(text: String) = Text(
     fontSize = 13.sp,
     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
 )
-
-/** Swaps 1<->2, leaves 0 (off) and 3 (High) alone. Its own inverse -- see [IsolationColumn] for
- *  why this boundary needs it in both directions. */
-private fun swapLowMid(value: Int): Int = when (value) {
-    1 -> 2
-    2 -> 1
-    3 -> 3
-    else -> 0
-}
 
 private val ColumnWidth = 333.dp
 private val TabsWidth = 520.dp

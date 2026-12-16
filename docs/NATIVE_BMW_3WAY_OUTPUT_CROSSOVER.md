@@ -1,5 +1,10 @@
 # Native BMW output architecture: 2-way → 3-way crossover (Low/Mid/High)
 
+> **Historical on `dtx-master` / `dtx-head-unit`.** This describes the band-split engine on `master`.
+> On this branch line the Clarion DTX480E does the band split, and the app outputs one tuned stereo
+> pair: Pre EQ, MBC, virtual centre, tilt, post gain, the stereo convolver, master limiter, volume,
+> Deep bass, then the switchable output L/R swap (slot 315 `outputSwap`). See the README.
+
 Extends the four-output-channel architecture in `docs/NATIVE_BMW_OUTPUT_ARCHITECTURE.md` with a
 third band (High), and turns Mid from HPF-only into a true bandpass. Landed as a sequence of
 small, independently verified PRs directly against `master`, each behind the "byte-identical
