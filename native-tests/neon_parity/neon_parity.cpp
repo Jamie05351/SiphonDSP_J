@@ -164,6 +164,20 @@ Peq unevenPeq() {
     return p;
 }
 
+// configurePeq() lost its Low / Mid / High banks with the band split (the DTX480E does them).
+// A BASELINE_REF build from before that has only the 10-argument form: give it empty banks, so
+// the same Pre EQ goes in either way. Overload resolution picks whichever form the engine has.
+template <typename P>
+auto applyPeq(P& proc, const Peq& peq, int)
+    -> decltype(proc.configurePeq(true, 0.f, static_cast<const double*>(nullptr), std::size_t{})) {
+    return proc.configurePeq(peq.enabled, -3.f, peq.full.data(), peq.full.size());
+}
+template <typename P>
+bool applyPeq(P& proc, const Peq& peq, long) {
+    return proc.configurePeq(peq.enabled, -3.f, peq.full.data(), peq.full.size(), nullptr, 0,
+                             nullptr, 0, nullptr, 0);
+}
+
 bool render(const char* name, const Config& cfg, const Peq& peq, const std::vector<float>& input) {
     NativeBmwDspProcessor proc;
     proc.setSampleRate(kSampleRate);
@@ -171,7 +185,7 @@ bool render(const char* name, const Config& cfg, const Peq& peq, const std::vect
         std::printf("%-22s CONFIGURE-FAILED\n", name);
         return false;
     }
-    if (!proc.configurePeq(peq.enabled, -3.f, peq.full.data(), peq.full.size())) {
+    if (!applyPeq(proc, peq, 0)) {
         std::printf("%-22s PEQ-FAILED\n", name);
         return false;
     }
