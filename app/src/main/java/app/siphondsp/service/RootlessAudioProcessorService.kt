@@ -3,6 +3,7 @@ package app.siphondsp.service
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -276,7 +277,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         )
 
-        sessionManager = RootlessSessionManager(this)
+        sessionManager = RootlessSessionManager(this, ComponentName(this, NotificationListenerService::class.java))
         sessionManager.sessionDatabase.setOnSessionLossListener(onSessionLossListener)
         sessionManager.sessionDatabase.setOnAppProblemListener(onAppProblemListener)
         sessionManager.sessionDatabase.registerOnSessionChangeListener(onSessionChangeListener)

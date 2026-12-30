@@ -19,7 +19,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 
-class RootlessSessionManager(context: Context) : BaseSessionManager(context)
+class RootlessSessionManager(context: Context, notificationListener: ComponentName) :
+    BaseSessionManager(context, notificationListener)
 {
     // Session database
     val sessionDatabase: RootlessSessionDatabase = RootlessSessionDatabase(context)
