@@ -97,7 +97,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
     private var activeRecorder: AudioRecord? = null
 
     @Volatile
-    private var activeTrack: AudioTrack? = null
+    private var activeSink: AudioSink? = null
 
     private lateinit var engine: DspEngine
     private val workerAlive: Boolean
@@ -788,7 +788,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         if (unblock) {
             expectingReadInterruption = true
             safeStop(activeRecorder)
-            safeStop(activeTrack)
+            activeSink?.stop()
         }
     }
 
@@ -857,8 +857,8 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         val now = SystemClock.elapsedRealtime()
         val recorderState = activeRecorder?.state
         val recordingState = activeRecorder?.recordingState
-        val trackState = activeTrack?.state
-        val playState = activeTrack?.playState
+        val trackState = activeSink?.state
+        val playState = activeSink?.playState
         val snapshot = AudioPipelineHealth.Snapshot(
             now, workerAlive, isProcessorDisposing || isServiceDisposing,
             recorderState == AudioRecord.STATE_INITIALIZED,
@@ -871,8 +871,8 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             recreateRecorderRequested, recreationInProgress, recreationSince,
         )
         val health = AudioPipelineHealth.evaluate(snapshot)
-        activeTrack?.let { track ->
-            try { audioStats.sampleUnderruns(track.underrunCount, now) } catch (_: Exception) {}
+        activeSink?.underrunCount?.let { underruns ->
+            try { audioStats.sampleUnderruns(underruns, now) } catch (_: Exception) {}
         }
         if (health != lastHealth) {
             fun age(time: Long) = if (time < 0) -1 else now - time
@@ -1026,17 +1026,17 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         audioStats.reset()
 
         var recorder: AudioRecord? = null
-        var track: AudioTrack? = null
+        var sink: AudioSink? = null
         var diagnostics = startupDiagnostics
 
         try {
             recorder = buildAudioRecord(encodingFormat, sampleRate, bufferSizeBytes * RECORD_BUFFER_BLOCKS)
             diagnostics?.recordRecorderCreated(recorder.state, recorder.recordingState, recorder.sampleRate)
-            track = buildAudioTrack(encodingFormat, sampleRate, bufferSizeBytes * TRACK_BUFFER_BLOCKS)
-            diagnostics?.recordTrackCreated(track.state, track.playState, track.sampleRate)
+            sink = AudioTrackSink.create(encodingFormat, sampleRate, bufferSizeBytes * TRACK_BUFFER_BLOCKS)
+            diagnostics?.recordTrackCreated(sink.state, sink.playState, sink.sampleRate)
             synchronized(recorderLifecycleLock) {
                 activeRecorder = recorder
-                activeTrack = track
+                activeSink = sink
             }
 
             ServiceNotificationHelper.pushServiceNotification(applicationContext, arrayOf())
@@ -1079,15 +1079,15 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         startReason = "rebuild: $recreationReason"
                         streamStartAnnounced = false
                         safeStop(recorder)
-                        safeStop(track)
-                        track?.flush()
-                        retireTrackUnderruns(track)
+                        sink?.stop()
+                        sink?.flush()
+                        retireSinkUnderruns(sink)
                         safeRelease(recorder)
-                        safeRelease(track)
+                        sink?.release()
                         activeRecorder = null
-                        activeTrack = null
+                        activeSink = null
                         recorder = null
-                        track = null
+                        sink = null
                         expectingReadInterruption = false
                     }
 
@@ -1106,11 +1106,11 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                     )
                     recorder = buildAudioRecord(encodingFormat, sampleRate, bufferSizeBytes * RECORD_BUFFER_BLOCKS)
                     diagnostics.recordRecorderCreated(recorder.state, recorder.recordingState, recorder.sampleRate)
-                    track = buildAudioTrack(encodingFormat, sampleRate, bufferSizeBytes * TRACK_BUFFER_BLOCKS)
-                    diagnostics.recordTrackCreated(track.state, track.playState, track.sampleRate)
+                    sink = AudioTrackSink.create(encodingFormat, sampleRate, bufferSizeBytes * TRACK_BUFFER_BLOCKS)
+                    diagnostics.recordTrackCreated(sink.state, sink.playState, sink.sampleRate)
                     synchronized(recorderLifecycleLock) {
                         activeRecorder = recorder
-                        activeTrack = track
+                        activeSink = sink
                         recreationInProgress = false
                         // Only this worker resets its telemetry; old buffers cannot certify a
                         // replacement pipeline as healthy. A request arriving during build is
@@ -1127,7 +1127,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                 }
 
                 val currentRecorder = recorder ?: break
-                val currentTrack = track ?: break
+                val currentSink = sink ?: break
 
                 if(isProcessorIdle && suspendOnIdle && !measGenActive &&
                     idleSinceMillis != 0L && SystemClock.elapsedRealtime() - idleSinceMillis >= IDLE_SUSPEND_DEBOUNCE_MS) {
@@ -1140,9 +1140,9 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         recorderSuspended = true
                         startReason = "resume after idle"
                         safeStop(currentRecorder)
-                        safeStop(currentTrack)
+                        currentSink.stop()
                     }
-                    currentTrack.flush()
+                    currentSink.flush()
                     try {
                         Thread.sleep(50)
                     }
@@ -1165,7 +1165,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         currentRecorder.startRecording()
                     diagnostics?.recordRecorderStarted(currentRecorder.recordingState)
                     // Not played yet: the track starts once the first block is ready (see below).
-                    primeTrack = currentTrack.playState != AudioTrack.PLAYSTATE_PLAYING
+                    primeTrack = !currentSink.isPlaying
                 }
                 if (primeTrack && !streamStartAnnounced) {
                     streamStartAnnounced = true
@@ -1312,10 +1312,10 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                     if (spectrum) SpectrumEngine.publishWet(audioFloats, sampleRate)
                 }
                 if (primeTrack) {
-                    startPrimedTrack(currentTrack, silence, bufferSizeBytes, bytesPerSample, diagnostics)
+                    startPrimedSink(currentSink, silence, bufferSizeBytes, bytesPerSample, diagnostics)
                     streamStartAnnounced = false
                 }
-                writeFully(currentTrack, audio, processCount * bytesPerSample, bytesPerSample, diagnostics)
+                writeFully(currentSink, audio, processCount * bytesPerSample, bytesPerSample, diagnostics)
             }
         }
         catch (e: IOException) {
@@ -1342,14 +1342,14 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             // release() below — the two can never run concurrently on the same object.
             synchronized(recorderLifecycleLock) {
                 activeRecorder = null
-                activeTrack = null
+                activeSink = null
                 recreationInProgress = false
             }
             safeStop(recorder)
-            safeStop(track)
-            retireTrackUnderruns(track)
+            sink?.stop()
+            retireSinkUnderruns(sink)
             safeRelease(recorder)
-            safeRelease(track)
+            sink?.release()
 
             val closeEngine = synchronized(recorderLifecycleLock) {
                 if(recorderThread === Thread.currentThread())
@@ -1374,18 +1374,18 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
      * before play() so the track never starts empty; one block fits even a stopped track, so the
      * write doesn't block.
      */
-    private fun startPrimedTrack(
-        track: AudioTrack,
+    private fun startPrimedSink(
+        sink: AudioSink,
         silence: ByteBuffer,
         blockBytes: Int,
         bytesPerSample: Int,
         diagnostics: StartupAudioDiagnostics?,
     ) {
-        writeFully(track, silence, blockBytes, bytesPerSample, diagnostics)
+        writeFully(sink, silence, blockBytes, bytesPerSample, diagnostics)
         synchronized(recorderLifecycleLock) {
             if (isProcessorDisposing || isServiceDisposing || recreateRecorderRequested) return
-            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
-            diagnostics?.recordTrackStarted(track.playState)
+            if (!sink.isPlaying) sink.play()
+            diagnostics?.recordTrackStarted(sink.playState)
         }
     }
 
@@ -1395,7 +1395,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
      * goes; it's left cleared for the next block.
      */
     private fun writeFully(
-        track: AudioTrack,
+        sink: AudioSink,
         buffer: ByteBuffer,
         lengthBytes: Int,
         bytesPerSample: Int,
@@ -1406,7 +1406,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         Trace.beginSection("SiphonDSP write")
         try {
             while(buffer.hasRemaining() && !isProcessorDisposing && !isServiceDisposing && !recreateRecorderRequested) {
-                val written = track.write(buffer, buffer.remaining(), AudioTrack.WRITE_BLOCKING)
+                val written = sink.write(buffer, buffer.remaining())
                 val writtenSamples = if (written > 0) written / bytesPerSample else written
                 diagnostics?.recordWrite(writtenSamples)
                 recordWriteResult(written)
@@ -1448,7 +1448,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             // Done under the same lock the recreate-recorder path uses to release(), so this
             // stop() can never race that release() on the same AudioRecord.
             safeStop(activeRecorder)
-            safeStop(activeTrack)
+            activeSink?.stop()
         }
         worker.interrupt()
 
@@ -1498,36 +1498,6 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             recreateRecorderRequested = false
             startRecording()
         }
-    }
-
-    private fun buildAudioTrack(encoding: Int, sampleRate: Int, bufferSizeBytes: Int): AudioTrack {
-        val attributesBuilder = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_UNKNOWN)
-            .setContentType(AudioAttributes.CONTENT_TYPE_UNKNOWN)
-            .setFlags(0)
-
-        sdkAbove(Build.VERSION_CODES.Q) {
-            attributesBuilder.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)
-        }
-
-        val format = AudioFormat.Builder()
-            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-            .setEncoding(encoding)
-            .setSampleRate(sampleRate)
-            .build()
-
-        return AudioTrack.Builder()
-            .setAudioFormat(format)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setAudioAttributes(attributesBuilder.build())
-            .setBufferSizeInBytes(bufferSizeBytes)
-            .build()
-            .also {
-                check(it.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack failed to initialize" }
-                check(it.sampleRate == sampleRate) {
-                    "AudioTrack sample rate ${it.sampleRate} does not match requested $sampleRate"
-                }
-            }
     }
 
     @SuppressLint("MissingPermission")
@@ -1585,18 +1555,6 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         }
     }
 
-    private fun safeStop(track: AudioTrack?) {
-        if(track == null)
-            return
-        try {
-            if(track.state == AudioTrack.STATE_INITIALIZED &&
-                track.playState != AudioTrack.PLAYSTATE_STOPPED)
-                track.stop()
-        }
-        catch(_: IllegalStateException) {
-        }
-    }
-
     private fun safeRelease(recorder: AudioRecord?) {
         try {
             recorder?.release()
@@ -1605,18 +1563,10 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         }
     }
 
-    // Counts the track's last underruns before it's released (see AudioThreadStats.retireTrack).
-    private fun retireTrackUnderruns(track: AudioTrack?) {
-        val underruns = try { track?.underrunCount } catch (_: Exception) { null } ?: return
+    // Counts the sink's last underruns before it's released (see AudioThreadStats.retireTrack).
+    private fun retireSinkUnderruns(sink: AudioSink?) {
+        val underruns = sink?.underrunCount ?: return
         audioStats.retireTrack(underruns)
-    }
-
-    private fun safeRelease(track: AudioTrack?) {
-        try {
-            track?.release()
-        }
-        catch(_: Exception) {
-        }
     }
 
     private fun alignUp(value: Int, alignment: Int): Int {
@@ -1765,7 +1715,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         fun pipelineRuntimeSnapshot(): RootlessPipelineRuntimeSnapshot? {
             val service = activeInstance ?: return null
             // Recorder recreation and stopRecording() both stop()/release() activeRecorder/
-            // activeTrack under recorderLifecycleLock (see requestRecreationLocked()/
+            // activeSink under recorderLifecycleLock (see requestRecreationLocked()/
             // stopRecording()'s own comments on why). Without that same lock here, the objects
             // read below could be released between this function copying the references and its
             // state/recordingState/playState getters running on them -- querying a retired
@@ -1773,12 +1723,12 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             // checkPipelineHealthLocked() takes this lock to avoid.
             val snapshot = synchronized(service.recorderLifecycleLock) {
                 val recorder = service.activeRecorder
-                val track = service.activeTrack
+                val sink = service.activeSink
                 RootlessPipelineRuntimeSnapshot(
                     recorderStateInitialized = recorder?.state == AudioRecord.STATE_INITIALIZED,
                     recorderRecording = recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING,
-                    trackStateInitialized = track?.state == AudioTrack.STATE_INITIALIZED,
-                    trackPlaying = track?.playState == AudioTrack.PLAYSTATE_PLAYING,
+                    trackStateInitialized = sink?.isInitialized == true,
+                    trackPlaying = sink?.isPlaying == true,
                     recreateRequested = service.recreateRecorderRequested,
                     recreationInProgress = service.recreationInProgress,
                     measurementGeneratorActive = service.measGenActive,
@@ -1786,7 +1736,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                     serviceDisposing = service.isServiceDisposing,
                     pipelineHealthState = service.lastHealth?.state?.name,
                     pipelineHealthReason = service.lastHealth?.reason,
-                    underrunCount = try { track?.underrunCount ?: 0 } catch (_: Exception) { 0 },
+                    underrunCount = sink?.underrunCount ?: 0,
                     recoveriesThisSession = service.totalRecoveries,
                     pipelineRecreations = service.pipelineRecreations,
                     lastRecreationReason = service.lastRecreationReason,
