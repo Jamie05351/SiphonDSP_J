@@ -53,7 +53,10 @@ data class UsbAudioOutput(
     /** Packets per (micro)frame interval exponent, as bInterval. */
     val interval: Int,
     val sync: Sync,
-    /** The device's feedback endpoint (an IN endpoint in the same setting), for [Sync.ASYNC]. */
+    /**
+     * The device's feedback endpoint (an IN endpoint in the same setting), for [Sync.ASYNC]: marked
+     * as feedback on UAC2, named by the data endpoint's bSynchAddress on UAC1.
+     */
     val feedbackEndpoint: Int?,
     /** The UAC2 clock behind this stream (via its terminal), if found. */
     val clockId: Int?,
@@ -102,6 +105,7 @@ object UsbAudioDescriptors {
         var range: IntRange? = null
         var dataEndpoint: IntArray? = null // address, maxPacket, attributes, interval
         var feedback: Int? = null
+        var synchAddress: Int? = null // UAC1: the data endpoint's bSynchAddress
 
         fun flush() {
             val ep = dataEndpoint
@@ -119,12 +123,12 @@ object UsbAudioDescriptors {
                     maxPacketBytes = ep[1],
                     interval = ep[3],
                     sync = UsbAudioOutput.Sync.entries[(ep[2] shr 2) and 3],
-                    feedbackEndpoint = feedback,
+                    feedbackEndpoint = feedback ?: synchAddress,
                     clockId = null,
                 )
             }
             terminalLink = 0; channels = 0; subslot = 0; bits = 0
-            rates = emptyList(); range = null; dataEndpoint = null; feedback = null
+            rates = emptyList(); range = null; dataEndpoint = null; feedback = null; synchAddress = null
         }
 
         var i = 0
@@ -196,6 +200,8 @@ object UsbAudioDescriptors {
                         feedback = address
                     } else if (isochronous && address and 0x80 == 0) {
                         dataEndpoint = intArrayOf(address, raw.u16(i + 4) and 0x7FF, attributes, raw.u8(i + 6))
+                        // UAC1 marks no endpoint as feedback: the 9-byte data endpoint names it.
+                        if (len >= 9 && raw.u8(i + 8) and 0x80 != 0) synchAddress = raw.u8(i + 8)
                     }
                 }
             }

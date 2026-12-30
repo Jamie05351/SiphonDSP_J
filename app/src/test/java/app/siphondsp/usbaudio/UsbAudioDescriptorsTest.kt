@@ -23,6 +23,19 @@ class UsbAudioDescriptorsTest {
         9, 5, 0x01, 0x09, 0xC8, 0x00, 1, 0, 0, // iso OUT, adaptive (0b1001), 200 bytes
     )
 
+    /** A UAC1 async DAC: its data endpoint names the feedback endpoint in bSynchAddress (0x82). */
+    private val uac1Async = device + bytes(
+        9, 2, 0, 0, 2, 1, 0, 0x80, 50,
+        9, 4, 0, 0, 0, 1, 1, 0, 0,
+        9, 0x24, 1, 0x00, 0x01, 30, 0, 1, 1,
+        9, 4, 1, 0, 0, 1, 2, 0, 0,
+        9, 4, 1, 1, 2, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 1, 0,
+        11, 0x24, 2, 1, 2, 3, 24, 1, 0x80, 0xBB, 0x00, // type I: 2 ch, 3 bytes, 24 bit, 48000
+        9, 5, 0x01, 0x05, 0x26, 0x01, 1, 0, 0x82, // iso OUT, async, bSynchAddress 0x82
+        9, 5, 0x82, 0x01, 3, 0, 1, 5, 0, // iso IN synch endpoint (UAC1: usage bits 0)
+    )
+
     /** A UAC2 DAC: 24-in-32 stereo, internal programmable clock, async with a feedback endpoint. */
     private val uac2 = device + bytes(
         9, 2, 0, 0, 2, 1, 0, 0x80, 50,
@@ -56,6 +69,15 @@ class UsbAudioDescriptorsTest {
         assertEquals(UsbAudioOutput.Sync.ADAPTIVE, o.sync)
         assertEquals(200, o.maxPacketBytes)
         assertNull(o.feedbackEndpoint)
+    }
+
+    @Test
+    fun readsUac1FeedbackFromSynchAddress() {
+        val o = UsbAudioDescriptors.parse(uac1Async)!!.outputs.single()
+        assertEquals(UsbAudioOutput.Sync.ASYNC, o.sync)
+        assertEquals(0x82, o.feedbackEndpoint)
+        assertEquals(listOf(48000), o.rates)
+        assertEquals(24, o.bitResolution)
     }
 
     @Test
