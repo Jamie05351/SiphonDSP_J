@@ -133,16 +133,9 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
     private var recreationInProgress = false
     private var recreationReason = ""
     private var closeEngineOnWorkerExit = false
-    private var lastHealth: AudioPipelineHealth.Result? = null
-    private val recoveryTimes = ArrayDeque<Long>()
-    @Volatile private var lastSuccessfulRead = -1L
-    @Volatile private var lastSuccessfulProcess = -1L
-    @Volatile private var lastSuccessfulWrite = -1L
-    @Volatile private var consecutiveReadFailures = 0
-    @Volatile private var consecutiveWriteFailures = 0
+    private val healthMonitor = PipelineHealthMonitor()
     @Volatile private var recorderSuspended = false
     @Volatile private var startupDiagnostics: StartupAudioDiagnostics? = null
-    @Volatile private var totalRecoveries = 0
     // Pipeline rebuilds actually performed (every cause), for the Native DSP Truth screen.
     @Volatile private var pipelineRecreations = 0
     @Volatile private var lastRecreationReason: String? = null
@@ -865,8 +858,8 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             recordingState == AudioRecord.RECORDSTATE_RECORDING,
             trackState == AudioTrack.STATE_INITIALIZED, playState == AudioTrack.PLAYSTATE_PLAYING,
             pipelineStartedAt, flowExpectedSince,
-            lastSuccessfulRead, lastSuccessfulProcess, lastSuccessfulWrite,
-            consecutiveReadFailures, consecutiveWriteFailures,
+            healthMonitor.lastRead, healthMonitor.lastProcess, healthMonitor.lastWrite,
+            healthMonitor.consecutiveReadFailures, healthMonitor.consecutiveWriteFailures,
             isProcessorIdle, recorderSuspended, measGenActive,
             recreateRecorderRequested, recreationInProgress, recreationSince,
         )
@@ -874,6 +867,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
         activeSink?.underrunCount?.let { underruns ->
             try { audioStats.sampleUnderruns(underruns, now) } catch (_: Exception) {}
         }
+        val lastHealth = healthMonitor.lastHealth
         if (health != lastHealth) {
             fun age(time: Long) = if (time < 0) -1 else now - time
             Timber.i(
@@ -890,20 +884,15 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                 Timber.i("Audio pipeline recovery succeeded: %s", recreationReason)
                 recreationSince = -1
             }
-            lastHealth = health
+            healthMonitor.lastHealth = health
         }
         when (health.state) {
             AudioPipelineHealth.State.STALLED -> {
-                while (recoveryTimes.isNotEmpty() && now - recoveryTimes.first() >= AudioPipelineHealth.RECOVERY_WINDOW_MS)
-                    recoveryTimes.removeFirst()
-                if (recoveryTimes.size >= AudioPipelineHealth.MAX_RECOVERIES_PER_WINDOW) {
-                    lastHealth = AudioPipelineHealth.Result(AudioPipelineHealth.State.FAILED, "recovery budget exhausted")
+                if (!healthMonitor.claimRecovery(now)) {
                     Timber.e("Audio pipeline recovery failed: retry budget exhausted (%s)", health.reason)
                     stopServiceSafely("recovery budget exhausted (${health.reason})")
                 } else {
-                    recoveryTimes.addLast(now)
-                    totalRecoveries++
-                    AudioHealthLog.record(this, "RECOVERY #$totalRecoveries: ${health.reason}")
+                    AudioHealthLog.record(this, "RECOVERY #${healthMonitor.totalRecoveries}: ${health.reason}")
                     requestRecreationLocked(health.reason, unblock = true)
                 }
             }
@@ -935,15 +924,11 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
             recreationInProgress = false
             recreationSince = -1
             expectingReadInterruption = false
-            lastSuccessfulRead = -1
-            lastSuccessfulProcess = -1
-            lastSuccessfulWrite = -1
-            consecutiveReadFailures = 0
-            consecutiveWriteFailures = 0
+            healthMonitor.resetFlow()
             recorderSuspended = false
             pipelineStartedAt = SystemClock.elapsedRealtime()
             flowExpectedSince = pipelineStartedAt
-            lastHealth = null
+            healthMonitor.lastHealth = null
 
             val encoding = AudioEncoding.fromInt(
                 preferences.get<String>(R.string.key_audioformat_encoding).toIntOrNull() ?: 1
@@ -1115,11 +1100,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         // Only this worker resets its telemetry; old buffers cannot certify a
                         // replacement pipeline as healthy. A request arriving during build is
                         // retained for the next iteration.
-                        lastSuccessfulRead = -1
-                        lastSuccessfulProcess = -1
-                        lastSuccessfulWrite = -1
-                        consecutiveReadFailures = 0
-                        consecutiveWriteFailures = 0
+                        healthMonitor.resetFlow()
                         pipelineStartedAt = SystemClock.elapsedRealtime()
                     }
                     Timber.i("Audio pipeline recreated; awaiting successful flow")
@@ -1220,9 +1201,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         expectingReadInterruption = false
                         continue
                     }
-                    consecutiveReadFailures = (consecutiveReadFailures + 1)
-                        .coerceAtMost(AudioPipelineHealth.MAX_CONSECUTIVE_FAILURES)
-                    if (consecutiveReadFailures == 1)
+                    if (healthMonitor.readFailed() == 1)
                         Timber.w("AudioRecord.read failed with error %s", readCount)
                     Thread.sleep(AudioPipelineHealth.IO_RETRY_DELAY_MS)
                     continue
@@ -1237,8 +1216,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                     continue
 
                 if (!generatedInput) {
-                    lastSuccessfulRead = SystemClock.elapsedRealtime()
-                    consecutiveReadFailures = 0
+                    healthMonitor.readSucceeded()
                     audioStats.recordRead(readCount, bufferSamples)
                 }
                 if (recreateRecorderRequested || isProcessorDisposing || isServiceDisposing) continue
@@ -1277,7 +1255,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                 tuning.reportWork(processNanos)
                 if (processed || bypass) {
                     audioStats.recordProcess(processNanos, processCount / CHANNEL_COUNT, sampleRate)
-                    lastSuccessfulProcess = SystemClock.elapsedRealtime()
+                    healthMonitor.processed()
                     diagnostics?.recordDspSuccess(processCount)
                     if (processed) {
                         val run = refusedGuard.onProcessed()
@@ -1419,14 +1397,11 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
 
     private fun recordWriteResult(written: Int): Boolean {
         if (written > 0) {
-            lastSuccessfulWrite = SystemClock.elapsedRealtime()
-            consecutiveWriteFailures = 0
+            healthMonitor.writeSucceeded()
             return true
         }
         if (isProcessorDisposing || isServiceDisposing || recreateRecorderRequested) return false
-        consecutiveWriteFailures = (consecutiveWriteFailures + 1)
-            .coerceAtMost(AudioPipelineHealth.MAX_CONSECUTIVE_FAILURES)
-        if (consecutiveWriteFailures == 1)
+        if (healthMonitor.writeFailed() == 1)
             Timber.w("AudioTrack.write made no progress: %s", written)
         Thread.sleep(AudioPipelineHealth.IO_RETRY_DELAY_MS)
         return false
@@ -1734,10 +1709,10 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                     measurementGeneratorActive = service.measGenActive,
                     processorDisposing = service.isProcessorDisposing,
                     serviceDisposing = service.isServiceDisposing,
-                    pipelineHealthState = service.lastHealth?.state?.name,
-                    pipelineHealthReason = service.lastHealth?.reason,
+                    pipelineHealthState = service.healthMonitor.lastHealth?.state?.name,
+                    pipelineHealthReason = service.healthMonitor.lastHealth?.reason,
                     underrunCount = sink?.underrunCount ?: 0,
-                    recoveriesThisSession = service.totalRecoveries,
+                    recoveriesThisSession = service.healthMonitor.totalRecoveries,
                     pipelineRecreations = service.pipelineRecreations,
                     lastRecreationReason = service.lastRecreationReason,
                     lastRecreationPackages = service.lastRecreationPackages.toList(),
@@ -1745,7 +1720,7 @@ class RootlessAudioProcessorService : BaseAudioProcessorService() {
                         if (it < 0) -1L else SystemClock.elapsedRealtime() - it
                     },
                     exclusionRechecksSkipped = service.exclusionRechecksSkipped,
-                    lastFlowAgeMs = service.lastSuccessfulWrite.let {
+                    lastFlowAgeMs = service.healthMonitor.lastWrite.let {
                         if (it < 0) -1L else SystemClock.elapsedRealtime() - it
                     },
                     pcmFloat = service.activePcmFloat,
