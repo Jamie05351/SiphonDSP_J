@@ -24,8 +24,10 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.siphondsp.BuildConfig
 import app.siphondsp.R
+import app.siphondsp.usbaudio.UsbAudioProbe
 import app.siphondsp.utils.extensions.PermissionExtensions.hasProjectMediaAppOp
 import app.siphondsp.utils.preferences.Preferences
 import com.hippo.unifile.UniFile
@@ -194,6 +196,21 @@ private fun AudioFormatPage(prefs: Preferences.App, actions: SettingsActions) = 
             }
         },
     )
+
+    // What a USB audio device (the DTX480E's U-OTG input) can play: the first step towards the app
+    // driving it directly. Reading it doesn't take it from Android.
+    val context = LocalContext.current
+    val usbReports by UsbAudioProbe.reports.collectAsStateWithLifecycle()
+    SettingsCategory(stringResource(R.string.usb_audio_section_header))
+    SettingsItem(
+        title = stringResource(if (usbReports == null) R.string.usb_audio_read else R.string.usb_audio_read_again),
+        summary = stringResource(if (usbReports?.isEmpty() == true) R.string.usb_audio_none else R.string.usb_audio_read_summary),
+        onClick = { UsbAudioProbe.probe(context) },
+    )
+    usbReports.orEmpty().forEach { report ->
+        val lines = report.lines()
+        SettingsItem(title = lines.first(), summary = lines.drop(1).joinToString("\n"))
+    }
 }
 
 @Composable
