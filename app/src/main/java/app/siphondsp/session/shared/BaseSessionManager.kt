@@ -31,7 +31,6 @@ import kotlinx.coroutines.withContext
 import dev.rikka.tools.refine.Refine
 import app.siphondsp.R
 import app.siphondsp.model.preference.SessionUpdateMode
-import app.siphondsp.service.NotificationListenerService
 import app.siphondsp.session.dump.DumpManager
 import app.siphondsp.session.dump.data.ISessionInfoDump
 import app.siphondsp.session.rootless.SessionMuteLog
@@ -43,7 +42,14 @@ import org.koin.core.component.inject
 import timber.log.Timber
 
 
-abstract class BaseSessionManager(protected val context: Context) : DumpManager.OnDumpMethodChangeListener,
+/**
+ * [notificationListener] is the app's notification listener: the media session callbacks need it
+ * (passed in, so this package doesn't depend on the service package that declares it).
+ */
+abstract class BaseSessionManager(
+    protected val context: Context,
+    private val notificationListener: ComponentName,
+) : DumpManager.OnDumpMethodChangeListener,
     MediaSessionManager.OnActiveSessionsChangedListener, KoinComponent
 {
     // System services
@@ -214,7 +220,7 @@ abstract class BaseSessionManager(protected val context: Context) : DumpManager.
             if (hasPermission) {
                 sessionManager.addOnActiveSessionsChangedListener(
                     this,
-                    ComponentName(context, NotificationListenerService::class.java)
+                    notificationListener,
                 )
             } else {
                 sessionManager.removeOnActiveSessionsChangedListener(this)

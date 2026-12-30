@@ -36,7 +36,7 @@ class RootlessPipelineLifecycleTest {
         worker = Thread { finish.await() }
         worker.start()
         set("recorderThread", worker)
-        set("activeTrack", track)
+        set("activeSink", AudioTrackSink(track))
     }
 
     @After
@@ -52,6 +52,8 @@ class RootlessPipelineLifecycleTest {
     private fun set(name: String, value: Any?) {
         service.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(service, value)
     }
+
+    private val monitor get() = get("healthMonitor") as PipelineHealthMonitor
 
     private fun start() {
         service.javaClass.getDeclaredMethod("requestAudioRecordRecreation", String::class.java)
@@ -71,15 +73,15 @@ class RootlessPipelineLifecycleTest {
         // configuration/session recreation requests. Keep presenting a stalled pipeline and
         // emulate the worker acknowledging each recreation without restoring progress.
         repeat(AudioPipelineHealth.MAX_RECOVERIES_PER_WINDOW) {
-            set("consecutiveWriteFailures", AudioPipelineHealth.MAX_CONSECUTIVE_FAILURES)
+            monitor.consecutiveWriteFailures = AudioPipelineHealth.MAX_CONSECUTIVE_FAILURES
             (get("healthWatchdog") as Runnable).run()
             assertEquals(true, get("recreateRecorderRequested"))
             set("recreateRecorderRequested", false)
             set("recreationInProgress", false)
-            set("consecutiveWriteFailures", 0)
+            monitor.consecutiveWriteFailures = 0
         }
 
-        set("consecutiveWriteFailures", AudioPipelineHealth.MAX_CONSECUTIVE_FAILURES)
+        monitor.consecutiveWriteFailures = AudioPipelineHealth.MAX_CONSECUTIVE_FAILURES
         (get("healthWatchdog") as Runnable).run()
         assertEquals(true, get("isServiceDisposing"))
         assertSame(worker, get("recorderThread"))
@@ -91,19 +93,19 @@ class RootlessPipelineLifecycleTest {
         (get("healthWatchdog") as Runnable).run()
         assertEquals(true, get("isServiceDisposing"))
         assertEquals(AudioPipelineHealth.State.FAILED,
-            (get("lastHealth") as AudioPipelineHealth.Result).state)
+            monitor.lastHealth!!.state)
     }
 
     private fun invokeWriteFully(lengthBytes: Int, bytesPerSample: Int) {
         service.javaClass.getDeclaredMethod(
             "writeFully",
-            AudioTrack::class.java,
+            AudioSink::class.java,
             ByteBuffer::class.java,
             Int::class.javaPrimitiveType,
             Int::class.javaPrimitiveType,
             StartupAudioDiagnostics::class.java,
         ).apply { isAccessible = true }
-            .invoke(service, track, ByteBuffer.allocateDirect(lengthBytes), lengthBytes, bytesPerSample, null)
+            .invoke(service, AudioTrackSink(track), ByteBuffer.allocateDirect(lengthBytes), lengthBytes, bytesPerSample, null)
     }
 
     @Test fun repeatedZeroFloatWritesYieldToRecoveryInsteadOfSpinningForever() {
@@ -115,7 +117,7 @@ class RootlessPipelineLifecycleTest {
         }
         invokeWriteFully(lengthBytes = 4 * Float.SIZE_BYTES, bytesPerSample = Float.SIZE_BYTES)
         assertEquals(4, calls)
-        assertEquals(3, get("consecutiveWriteFailures"))
+        assertEquals(3, monitor.consecutiveWriteFailures)
         assertEquals(true, get("recreateRecorderRequested"))
         verify(track).stop()
         verify(track, never()).release()
@@ -130,7 +132,7 @@ class RootlessPipelineLifecycleTest {
         }
         invokeWriteFully(lengthBytes = 4 * Short.SIZE_BYTES, bytesPerSample = Short.SIZE_BYTES)
         assertEquals(4, calls)
-        assertEquals(3, get("consecutiveWriteFailures"))
+        assertEquals(3, monitor.consecutiveWriteFailures)
         assertEquals(true, get("recreateRecorderRequested"))
     }
 }
