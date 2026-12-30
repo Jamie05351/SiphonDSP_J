@@ -36,7 +36,7 @@ class RootlessPipelineLifecycleTest {
         worker = Thread { finish.await() }
         worker.start()
         set("recorderThread", worker)
-        set("activeTrack", track)
+        set("activeSink", AudioTrackSink(track))
     }
 
     @After
@@ -97,13 +97,13 @@ class RootlessPipelineLifecycleTest {
     private fun invokeWriteFully(lengthBytes: Int, bytesPerSample: Int) {
         service.javaClass.getDeclaredMethod(
             "writeFully",
-            AudioTrack::class.java,
+            AudioSink::class.java,
             ByteBuffer::class.java,
             Int::class.javaPrimitiveType,
             Int::class.javaPrimitiveType,
             StartupAudioDiagnostics::class.java,
         ).apply { isAccessible = true }
-            .invoke(service, track, ByteBuffer.allocateDirect(lengthBytes), lengthBytes, bytesPerSample, null)
+            .invoke(service, AudioTrackSink(track), ByteBuffer.allocateDirect(lengthBytes), lengthBytes, bytesPerSample, null)
     }
 
     @Test fun repeatedZeroFloatWritesYieldToRecoveryInsteadOfSpinningForever() {
